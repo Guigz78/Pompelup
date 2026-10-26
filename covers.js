@@ -516,7 +516,7 @@ window.COVERS = {
 "s535":"d:2cca54876b4afd4aa639ffb0a1fa7993",
 "s536":"https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/d1/74/da/d174dacf-5782-dfe2-19f7-ce037dcd0237/00602527584935.rgb.jpg/600x600bb.jpg",
 "s537":"d:f3f28eaf22f4aa1382b1fe83c6723961",
-"s538":"https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/b4/2b/8e/b42b8e21-a15a-48e5-37e6-e8f1ef6740d6/22UMGIM91742.rgb.jpg/600x600bb.jpg",
+"s538":"d:ebbcc26be4391b139475aed5ce6a6c3e",
 "s539":"d:884908fd2fd1ea7fb6f98a5b345ad7d8",
 "s540":"d:d6aa47f4232363381dd4fc76fc4e65b0",
 "s541":"d:0b08015216f975dc7fb5be3d5dcc4d88",
