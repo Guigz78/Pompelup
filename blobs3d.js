@@ -980,9 +980,12 @@ const queue = new Map();
 let pumping = false;
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const hashKey = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return 'b' + h.toString(36); };
+// Écran d'ouverture : on laisse les lettres du titre s'animer avant de lancer les calculs 3D
+let holdUntil = 0;
 function pump() {
   pumping = false;
   const t0 = performance.now();
+  if (t0 < holdUntil) { pumping = true; setTimeout(pump, holdUntil - t0 + 5); return; }
   for (const [k, job] of queue) {
     queue.delete(k);
     let res = null;
@@ -1003,5 +1006,5 @@ function html(sk, opts, rawKey) {
   if (!pumping) { pumping = true; requestAnimationFrame(pump); }
   return `<img class="${cls}" data-ck="${k}" src="${BLANK}" alt="${alt}" draggable="false">`;
 }
-window.Pompe3D = { ok: () => ok && !!getRenderer(), html, render };
+window.Pompe3D = { ok: () => ok && !!getRenderer(), html, render, hold: ms => { holdUntil = performance.now() + ms; } };
 })();

@@ -18,6 +18,15 @@
 <link rel="stylesheet" href="quiz.css">
 </head>
 <body>
+<!-- ================= ÉCRAN D'OUVERTURE : le titre, le temps que le jeu se prépare ================= -->
+<div class="intro" id="intro" aria-hidden="true">
+  <i class="in-rays"></i>
+  <div class="in-logo" data-logo></div>
+  <div class="in-stage"><i class="in-plate"></i><span class="in-char" id="intro-char"></span></div>
+  <p class="in-tip" id="intro-tip"></p>
+</div>
+<script src="logo.js"></script>
+<script>/[?&](tv|cast|room|pay|code)\b/.test(location.search) || (/[?&]noauto\b/.test(location.search) && !/[?&]intro\b/.test(location.search)) || /access_token|error/.test(location.hash) ? document.getElementById('intro').remove() : 0</script>
 <div class="app" id="app">
 
   <!-- ================= ACCUEIL ================= -->
@@ -248,7 +257,7 @@
     <h2 class="sec-title">Les extraits de la partie</h2>
     <ol class="recap" id="recap"></ol>
     <div class="res-actions">
-      <button class="btn btn-ghost" id="btn-share" type="button"><svg class="ico"><use href="#i-g-share"/></svg>Partager</button>
+      <button class="btn btn-ghost" id="btn-share" type="button" aria-label="Partager mon score"><svg class="ico"><use href="#i-g-share"/></svg></button>
       <button class="btn btn-outline" id="btn-replay" type="button">Rejouer</button>
       <button class="btn btn-green" id="btn-home" type="button">Continuer</button>
     </div>
@@ -616,7 +625,7 @@
             <div class="sc-out">
               <div class="sc-art" aria-hidden="true"><i></i><i></i><i></i></div>
               <div class="pack-foil"></div>
-              <div class="pack-logo">pompelup</div>
+              <img class="pack-logo" src="assets/logo.svg" alt="Pompelup" draggable="false">
               <div class="pack-name">Booster<br>vinyle</div>
               <div class="pack-sub">3 vinyles · 1 rare garanti</div>
               <span class="sc-sticker">3<small>vinyles</small></span>
@@ -728,7 +737,7 @@
     <div class="auth-panel" id="auth-home">
       <div class="auth-hero">
         <span class="auth-host" id="auth-host" aria-hidden="true"></span>
-        <div class="logo auth-logo" aria-label="Pompelup"><i class="l0">p</i><i class="l1 lo" aria-hidden="true"></i><i class="l2">m</i><i class="l3">p</i><i class="l4">e</i><i class="l5">l</i><i class="l6">u</i><i class="l7">p</i></div>
+        <div class="auth-logo" data-logo></div>
         <p class="auth-tag">Le blind test qui fait collectionner les vinyles.</p>
       </div>
       <div class="auth-actions">
@@ -862,13 +871,13 @@
 <!-- ================= ÉCRAN TÉLÉ (multijoueur) ================= -->
 <div class="tv" id="tv-screen" hidden>
   <div class="tv-join" id="tv-join" hidden>
-    <div class="tv-logo">Pompelup</div>
+    <div class="tv-logo is-big" data-logo></div>
     <h1>Code de la salle</h1>
     <form id="tv-form" autocomplete="off"><input id="tv-code" maxlength="5" placeholder="ABCDE" aria-label="Code de la salle"><button class="btn btn-green" type="submit">Afficher</button></form>
     <p>Crée une salle « Multijoueur » sur ton téléphone, puis tape son code ici.</p>
   </div>
   <div class="tv-main" id="tv-main" hidden>
-    <header class="tv-head"><span class="tv-logo">Pompelup</span><span class="tv-round" id="tv-round"></span><span class="tv-join-hint" id="tv-hint"></span></header>
+    <header class="tv-head"><span class="tv-logo" data-logo></span><span class="tv-round" id="tv-round"></span><span class="tv-join-hint" id="tv-hint"></span></header>
     <div class="tv-body" id="tv-body"></div>
     <aside class="tv-board" id="tv-board"></aside>
   </div>

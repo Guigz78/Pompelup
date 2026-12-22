@@ -8,6 +8,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const ico = (n, c) => window.ico(n, c);
+const LOGO_SRC = 'assets/logo.svg';
 const SONGS = window.SONGS || [];
 const SONG = new Map(SONGS.map(s => [s.id, s]));
 const REDUCED = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -851,6 +852,7 @@ function nextToast() {
   const ms = toastQueue.length > 1 ? 1700 : 2300;
   const msg = toastQueue.shift();
   const t = $('#toast');
+  t.classList.toggle('is-up', currentScreen() === 'game' && G.phase === 'reveal');   // jamais par-dessus le verdict
   if (!msg) { toastBusy = false; return; }
   toastBusy = true;
   t.textContent = msg;
@@ -2292,7 +2294,7 @@ function cardHTML(c, i) {
     const a = c.acc;
     return `<div class="vc vc-acc r-${c.rarity}" data-i="${i}" role="button" tabindex="-1" aria-label="Carte ${i + 1} sur 3">
     <div class="vc-flip">
-      <div class="vc-back"><span class="vc-back-logo">pompelup</span><span class="vc-back-q">?</span><span class="vc-back-tap">Tape pour révéler</span></div>
+      <div class="vc-back"><img class="vc-back-logo" src="${LOGO_SRC}" alt="" draggable="false"><span class="vc-back-q">?</span><span class="vc-back-tap">Tape pour révéler</span></div>
       <div class="vc-front"><div class="vc-sleeve vc-acc-box">${charHTML(mySkin(), { mood: 'wow', accs: myAccs(a) })}</div></div>
     </div>
     <div class="vc-info">
@@ -2306,7 +2308,7 @@ function cardHTML(c, i) {
   const s = c.song;
   return `<div class="vc r-${c.rarity}" data-i="${i}" style="--sc:${s.color || '#6D28D9'}" role="button" tabindex="-1" aria-label="Vinyle ${i + 1} sur 3">
     <div class="vc-flip">
-      <div class="vc-back"><span class="vc-back-logo">pompelup</span><span class="vc-back-q">?</span><span class="vc-back-tap">Tape pour révéler</span></div>
+      <div class="vc-back"><img class="vc-back-logo" src="${LOGO_SRC}" alt="" draggable="false"><span class="vc-back-q">?</span><span class="vc-back-tap">Tape pour révéler</span></div>
       <div class="vc-front">
         <div class="vc-disc"><div class="vc-disc-spin"><div class="vc-label">${c.art ? `<img src="${esc(c.art)}" alt="">` : ''}</div></div></div>
         <div class="vc-sleeve">${coverHTML(s, c.art)}</div>${crestHTML(c.rarity)}
@@ -4141,7 +4143,7 @@ function tvBoot(code) {
   if (/[?&]cast\b/.test(location.search) || /CrKey/.test(navigator.userAgent)) startCastReceiver();
   $('#tv-sound').hidden = TVM.unlocked;
   if (code) tvJoin(code);
-  else if (/[?&]cast\b/.test(location.search)) { $('#tv-main').hidden = false; $('#tv-body').innerHTML = '<div class="tv-lobby"><div class="tv-logo">Pompelup</div><p>Connexion au téléphone…</p></div>'; }
+  else if (/[?&]cast\b/.test(location.search)) { $('#tv-main').hidden = false; $('#tv-body').innerHTML = '<div class="tv-lobby"><div class="tv-logo is-big">' + window.PompeLogo.html + '</div><p>Connexion au téléphone…</p></div>'; }
   else { $('#tv-join').hidden = false; setTimeout(() => $('#tv-code').focus(), 200); }
 }
 async function tvJoin(code) {
@@ -4620,6 +4622,27 @@ if (/[?&]debug\b/.test(location.search)) window.__PQ = { audio: () => ({ ctx: ac
 ensureMissions();
 applySkins();
 renderCoins();
+window.PompeLogo?.fill();
+/* ================= ÉCRAN D'OUVERTURE ================= */
+// Le titre danse pendant que le jeu se prépare ; il s'efface tout seul, ou dès qu'on touche l'écran
+const TIPS = ['Plus tu réponds vite, plus tu gagnes de points.', '10 bonnes réponses = 1 booster de 3 vinyles.', 'Crée ton salon et mets la partie sur ta télé !', 'La chanson mystère change tous les jours à minuit.', 'Touche un vinyle de ton salon pour l’écouter.', 'Reviens chaque jour : ta série te rapporte des cadeaux.'];
+(() => {
+  const el = $('#intro');
+  if (!el) return;
+  $('#intro-tip').textContent = pickOne(TIPS);
+  window.Pompe3D?.hold(REDUCED ? 0 : 1050);
+  $('#intro-char').innerHTML = meHTML({ mood: 'grin' });
+  requestAnimationFrame(() => el.classList.add('is-on'));
+  let gone = false;
+  const bye = () => { if (gone) return; gone = true; el.classList.add('is-out'); setTimeout(() => el.remove(), REDUCED ? 60 : 620); };
+  el.addEventListener('pointerdown', bye);
+  // un peu plus de 2 s de titre, puis on laisse la place dès que le personnage est dessiné (4,5 s au plus)
+  const t0 = performance.now();
+  (function wait() {
+    const ready = $('#intro-char img')?.classList.contains('is-ready') ?? true, t = performance.now() - t0;
+    if (t > 4500 || (ready && t > (REDUCED ? 900 : 2300))) bye(); else setTimeout(wait, 120);
+  })();
+})();
 const tvParam = location.search.match(/[?&]tv(?:=([A-Za-z0-9]{5}))?(?:&|$)/);
 if (tvParam) tvBoot((tvParam[1] || '').toUpperCase());   // cet écran est la télé de la salle
 else {
