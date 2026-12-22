@@ -36,7 +36,7 @@ const defaults = () => ({
   ach: {}, achSeen: {}, missions: null, pass: null,
   jokers: { x2: 2, steal: 1 }, bundles: [],
   room: { pins: [], wall: 'peach', couch: 'teal', frame: 'wood' },
-  settings: { sound: true, haptics: true },
+  settings: { sound: true, haptics: true, folie: true },
   prefs: { cat: 'all', mode: 'choice', rounds: 10 },
 });
 const store = (() => {
@@ -762,6 +762,10 @@ const sfx = {
   wrong: () => { tone(note(57), .32, 'sine', .14, 0, note(50)); mallet(50, .04, .05); },
   tick: last => mallet(last ? 96 : 91, 0, .045, .12),
   timeout: () => [67, 63, 60].forEach((m, i) => bell(m, i * .14, .07, 1)),
+  fever: () => { [60, 64, 67, 72, 76, 79, 84, 88].forEach((m, i) => bell(m, i * .05, .085, 1.4)); pad([60, 64, 67, 70], .1, .04, 2.4); noise(.8, 300, 5200, .07, 'bandpass'); },
+  scratch: () => { noise(.15, 900, 3400, .15, 'bandpass'); noise(.17, 2800, 700, .13, 'bandpass', .14); },
+  bubbles: () => [0, .09, .16, .27, .36].forEach((t, k) => tone(300 + k * 70, .09, 'sine', .06, t, 620 + k * 90)),
+  heart: () => { tone(62, .16, 'sine', .3, 0, 44); tone(56, .2, 'sine', .22, .22, 40); },
   tap: () => mallet(79, 0, .05, .18),
   pop: () => { mallet(84, 0, .06); mallet(91, .06, .05); },
   coin: () => { bell(88, 0, .07, .5); bell(95, .08, .07, .9); },
@@ -827,7 +831,7 @@ function startBeat(bpm) {
   beatTimer = setInterval(hit, period);
 }
 function stopBeat() { clearInterval(beatTimer); beatTimer = null; }
-function stopMusic() { stopBeat(); try { player.pause(); } catch (e) {} try { stemAudio.pause(); } catch (e) {} }
+function stopMusic() { stopBeat(); fxStop(); try { player.pause(); } catch (e) {} try { stemAudio.pause(); } catch (e) {} }
 function playPreview(url) {
   return new Promise(resolve => {
     let done = false;
@@ -967,6 +971,7 @@ const MODES = {
   type: { name: 'Saisie', desc: 'Écris le titre ou le nom du chanteur.', icon: 'g-keyboard', color: '#7B5CFF', lip: '#5A3DE0' },
   stems: { name: 'Piste par piste', desc: 'La musique arrive instrument par instrument, la voix en dernier.', icon: 'g-bolt', color: '#FF4FA3', lip: '#D6307F' },
   lyrics: { name: 'N’oubliez pas les paroles', desc: 'Trouve le mot qui manque dans la chanson.', icon: 'g-mic', color: '#FF9600', lip: '#CD7900' },
+  survie: { name: 'Survie', desc: '3 roues de secours et une route sans fin : jusqu’où iras-tu ?', icon: 'g-wheel', color: '#E5484D', lip: '#B4282D' },
 };
 const modeOf = () => MODES[store.prefs.mode] ? store.prefs.mode : 'choice';
 function renderModeBanner() {
@@ -975,7 +980,7 @@ function renderModeBanner() {
   b.style.setProperty('--mc', m.color); b.style.setProperty('--ml', m.lip);
   $('#mb-ico').innerHTML = ico(m.icon);
   $('#mb-name').textContent = m.name;
-  $('#play-sub').textContent = `${catById(store.prefs.cat).name}\u00A0· ${store.prefs.rounds}\u00A0chansons`;
+  $('#play-sub').textContent = `${catById(store.prefs.cat).name}\u00A0· ${modeOf() === 'survie' ? (store.bestRun ? `record\u00A0${store.bestRun}` : 'sans\u00A0fin') : `${store.prefs.rounds}\u00A0chansons`}`;
 }
 function renderModes() {
   const list = $('#cat-list');
@@ -989,6 +994,7 @@ function renderModes() {
   }
   $$('.cat', list).forEach(b => b.setAttribute('aria-checked', String(b.dataset.cat === store.prefs.cat)));
   $$('#rounds-seg button').forEach(b => b.setAttribute('aria-checked', String(+b.dataset.rounds === store.prefs.rounds)));
+  $('.rounds-row').classList.toggle('is-off', modeOf() === 'survie');   // la Survie n'a pas de fin
   const card = (k, m, sel, extra = '') => `<button class="mode-card${sel ? ' is-on' : ''}" type="button" role="radio" aria-checked="${sel}" data-mode="${k}" style="--mc:${m.color};--ml:${m.lip}">
       <span class="mcd-ico">${ico(m.icon)}</span><span class="mcd-txt"><b>${m.name}</b><small>${m.desc}</small></span>${sel ? `<span class="mcd-check">${ico('g-check')}</span>` : extra}</button>`;
   $('#mode-seg').innerHTML = Object.entries(MODES).map(([k, m]) => card(k, m, k === modeOf())).join('');
@@ -1113,20 +1119,25 @@ const NO_AUTO = /[?&]noauto\b/.test(location.search);   // tests automatisés un
 function startGame(cfg) {
   unlockAudio();
   const pool = cfg.daily ? cfg.candidates.slice() : cfg.fixed ? cfg.fixed.map(id => SONG.get(id)).filter(Boolean) : shuffle(poolFor(cfg.cat).slice());
-  const rounds = Math.min(cfg.rounds, pool.length);
+  const rounds = cfg.endless ? Math.max(5, pool.length - 40) : Math.min(cfg.rounds, pool.length), solo = !cfg.multi && !cfg.daily;
   Object.assign(G, {
     cfg, token: G.token + 1, phase: 'loading',
     songs: pool.slice(0, rounds), spares: cfg.fixed ? [] : pool.slice(rounds, rounds + (cfg.mode === 'lyrics' ? 40 : 12)),
     i: 0, score: 0, combo: 0, bestCombo: 0, results: [], boostersWon: 0, hintUsed: false, jkUsed: {}, x2: false,
     dur: cfg.dur || (cfg.daily ? 30 : cfg.mode === 'type' ? 25 : 20),
+    fever: false, tw: null, lastX2: false, qod: false, qodAsked: false, qodBonus: 0, hiker: null, rider: null, rideCoins: 0, lives: LIVES,
+    plan: solo && (store.settings.folie === false || store.games < 1) ? {} : twistPlan(cfg, rounds),   // la toute première partie reste simple
+    hikeAt: solo && store.games >= 2 ? (cfg.endless ? 5 : rounds >= 15 ? 6 : rounds >= 10 ? 4 : rounds >= 5 ? 1 : -1) : -1,
+    qodOk: solo && !cfg.endless && rounds >= 5 && store.games >= 1,
   });
   if (cfg.daily) { store.daily = { date: dayKey(), won: false, tries: 0, done: false }; save(); }
   $('#game-score').textContent = '0';
   $('#game-score').dataset.v = 0;
   $('#game-gauge').hidden = !!cfg.daily;
   $('.game-score').hidden = !!cfg.daily;
-  $('#game-combo').hidden = true;
-  $('#game-x2').hidden = true;
+  $('#lives').hidden = !cfg.endless; if (cfg.endless) { $('#game-gauge').hidden = true; $('#lives').innerHTML = Array.from({ length: LIVES }, () => `<img src="${SCN}roue-${busOf()}.webp" alt="">`).join(''); }
+  $('#rider').hidden = $('#hiker').hidden = $('#tw').hidden = $('#tw-tag').hidden = $('#qod').hidden = true;
+  paintFever();
   tripAt(0);
   updateGameGauge();
   applySkins();
@@ -1139,6 +1150,7 @@ function startGame(cfg) {
   player.muted = tvCtl;
   show('game');
   roadStart(cfg);
+  if (!cfg.multi) setTimeout(() => sfx.honk(), 120);
   G.songs.slice(0, 2).forEach(fetchPreview);
   startRound();
 }
@@ -1165,21 +1177,21 @@ function roadStart(cfg) {
   // Voyage différent à chaque partie ; la dernière étape se passe toujours sur la Lune
   const seed = cfg.fixed ? hashStr(cfg.fixed.join('')) : Math.floor(Math.random() * 1e6), all = ['foret', 'canyon', 'neige', 'plage', 'ville'];
   ROAD.order = all.map((d, k) => [d, hashStr(d + seed)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
-  $('#stage').classList.remove('is-fever', 'is-fail', 'is-boost', 'is-hurry');
+  $('#stage').classList.remove('is-fail', 'is-boost', 'is-hurry', 'is-hike'); twistClass(null);
   roadHead('happy'); roadLayout(); roadAnims(); roadSpeed(.35, 0);
 }
 function roadLayout() { const st = $('#stage'), h = st.clientHeight, w = st.clientWidth; if (!h) return; const bw = Math.min((h * .93 + 16) / .9, w * 1.14); st.style.setProperty('--sh', `${h}px`); st.style.setProperty('--bw', `${bw}px`); }
 function roadAnims() {
   ROAD.anims.forEach(a => a.cancel()); ROAD.anims = [];
   if (REDUCED || !$('#bus').animate) return;
-  const go = (el, to, ms) => { const a = el.animate([{ transform: 'translate3d(0,0,0)' }, { transform: `translate3d(${to},0,0)` }], { duration: ms, iterations: Infinity }); ROAD.anims.push(a); };
+  const go = (el, to, ms) => { const a = el.animate([{ transform: 'translate3d(0,0,0)' }, { transform: `translate3d(${to},0,0)` }], { duration: ms, iterations: Infinity }); a.currentTime = ms * 500; ROAD.anims.push(a); };
   $$('.rd-far').forEach(e => go(e, '-33.3333%', 52000)); $$('.rd-near').forEach(e => go(e, '-33.3333%', 9800)); go($('.rd-way'), '-33.3333%', 2600);
-  $$('#bus .bus-w').forEach(e => ROAD.anims.push(e.animate([{ transform: 'translate(-50%, -50%) rotate(0deg)' }, { transform: 'translate(-50%, -50%) rotate(360deg)' }], { duration: 1350, iterations: Infinity })));
+  $$('#bus .bus-w').forEach(e => { const a = e.animate([{ transform: 'translate(-50%, -50%) rotate(0deg)' }, { transform: 'translate(-50%, -50%) rotate(360deg)' }], { duration: 1350, iterations: Infinity }); a.currentTime = 1350 * 500; ROAD.anims.push(a); });
 }
 // Vitesse visée, atteinte en douceur
 function roadSpeed(v, ms = 450) {
   cancelAnimationFrame(ROAD.raf); const from = ROAD.v, t0 = performance.now();
-  const step = t => { const k = ms ? Math.min(1, (t - t0) / ms) : 1; ROAD.v = from + (v - from) * (1 - (1 - k) ** 2); ROAD.anims.forEach(a => { a.playbackRate = Math.max(.0001, ROAD.v); }); if (k < 1) ROAD.raf = requestAnimationFrame(step); };
+  const step = t => { const k = ms ? Math.min(1, (t - t0) / ms) : 1; ROAD.v = from + (v - from) * (1 - (1 - k) ** 2); ROAD.anims.forEach(a => { a.playbackRate = Math.abs(ROAD.v) < .0001 ? .0001 : ROAD.v; }); if (k < 1) ROAD.raf = requestAnimationFrame(step); };
   step(t0);
 }
 function roadHead(m) { $$('#bus-head [data-m]').forEach(s => { s.hidden = s.dataset.m !== m; }); }
@@ -1190,17 +1202,157 @@ function roadDecor(id) {
   $('.rd-far', next).style.backgroundImage = `url(${SCN}${id}-loin.webp)`; $('.rd-near', next).style.backgroundImage = `url(${SCN}${id}-pres.webp)`;
   next.classList.add('is-on'); prev.classList.remove('is-on'); $('#stage').classList.toggle('is-night', !!d.night);
 }
-const roadDecorOf = i => { const n = G.songs.length; return n > 1 && i === n - 1 && !G.cfg.endless ? 'lune' : ROAD.order[(n >= 10 ? i >> 1 : i) % ROAD.order.length]; };
+const roadDecorOf = i => { const n = G.songs.length; if (G.cfg.endless) return [...ROAD.order, 'lune'][Math.floor(i / 3) % (ROAD.order.length + 1)]; return n > 1 && i === n - 1 ? 'lune' : ROAD.order[(n >= 10 ? i >> 1 : i) % ROAD.order.length]; };
 function roadRound(i) {
-  const st = $('#stage'); st.classList.remove('is-fail', 'is-boost', 'is-hurry'); roadHead('happy'); roadLayout();
-  roadDecor(roadDecorOf(i)); roadSpeed(1, 600);
+  const st = $('#stage'); st.classList.remove('is-fail', 'is-boost', 'is-hurry', 'is-hike'); twistClass(null); roadHead('happy'); roadLayout();
+  roadDecor(roadDecorOf(i)); roadSpeed(G.i === G.hikeAt ? 0 : cruise(), 600);
   const nx = i + 1 < G.songs.length ? roadDecorOf(i + 1) : null; if (nx && nx !== ROAD.decor) ['loin', 'pres'].forEach(k => { new Image().src = `${SCN}${nx}-${k}.webp`; });   // prochain décor prêt d'avance
 }
-function roadWin() { const st = $('#stage'); st.classList.remove('is-hurry', 'is-boost'); void st.offsetWidth; st.classList.add('is-boost'); roadHead('grin'); roadSpeed(G.fever ? 6 : 4.2, 220); clearTimeout(ROAD.t); ROAD.t = setTimeout(() => roadSpeed(G.fever ? 2.6 : 1.5, 900), 900); puffs('note'); }
-function roadFail() { const st = $('#stage'); st.classList.remove('is-hurry', 'is-boost'); st.classList.add('is-fail'); roadHead('sad'); clearTimeout(ROAD.t); roadSpeed(0, 420); puffs('smoke'); }
+function roadWin() { const st = $('#stage'); st.classList.remove('is-hurry', 'is-boost'); void st.offsetWidth; st.classList.add('is-boost'); roadHead('grin'); roadSpeed(G.fever ? 6 : 4.2, 220); clearTimeout(ROAD.t); ROAD.t = setTimeout(() => roadSpeed(G.fever ? 2.6 : 1.5, 900), 900); puffs('note'); if (G.fever) sfx.vroom(); }
+function roadFail() { const st = $('#stage'); st.classList.remove('is-hurry', 'is-boost'); st.classList.add('is-fail'); roadHead('sad'); clearTimeout(ROAD.t); roadSpeed(0, 420); puffs('smoke'); setTimeout(sfx.putt, 160); }
 function puffs(kind) { if (REDUCED) return; const b = $('#bus-puff'); for (let k = 0; k < 6; k++) { const i = document.createElement('i'); i.className = `pf pf-${kind}`; i.style.setProperty('--d', `${k * .09}s`); i.style.setProperty('--y', `${-20 - Math.random() * 46}px`); i.style.setProperty('--x', `${-30 - Math.random() * 60}px`); if (kind === 'note') i.innerHTML = ico(['g-note', 'g-star', 'g-heart'][k % 3]); b.appendChild(i); setTimeout(() => i.remove(), 1500); } }
 // Le cadre change de taille (réponses qui arrivent, clavier, rotation) : le bus suit
 if (window.ResizeObserver) new ResizeObserver(() => roadLayout()).observe($('#stage')); else window.addEventListener('resize', () => { if (currentScreen() === 'game') roadLayout(); });
+
+/* ================= LE GRAIN DE FOLIE =================
+   Fièvre : 3 bonnes réponses d'affilée, points doublés jusqu'à la prochaine erreur.
+   Manches folles : une roue tire un effet, la chanson rapporte double.
+   Auto-stoppeur : un skin attend au bord de la route ; si on trouve, il danse sur le toit.
+   Quitte ou double : avant la dernière chanson, en solo.
+   Survie : 3 roues de secours et une route sans fin. */
+const FEVER_AT = 3, LIVES = 3, STATION = 5;
+const TWISTS = {
+  or: { name: 'Chanson en or', txt: 'Celle-là rapporte gros !', icon: 'g-vinyl', c: '#F2A413' },
+  vite: { name: 'En accéléré', txt: 'Le disque tourne trop vite !', icon: 'g-fwd', c: '#FF4F7B', rate: 1.5 },
+  lent: { name: 'Au ralenti', txt: 'Le disque est tout ramolli…', icon: 'g-snail', c: '#4FA65B', rate: .7 },
+  envers: { name: 'À l’envers', txt: 'La chanson part de la fin !', icon: 'g-rew', c: '#7B5CFF', fx: 1, alt: 'lent' },
+  eau: { name: 'Sous l’eau', txt: 'Plouf ! Le son est tout étouffé.', icon: 'g-wave', c: '#1C9FE0', fx: 1, alt: 'vite' },
+  radio: { name: 'Vieille radio', txt: 'Comme sur le poste de mamie.', icon: 'g-radio', c: '#A9692F', fx: 1, alt: 'panne' },
+  panne: { name: 'Faux contact', txt: 'Le son se coupe sans arrêt !', icon: 'g-plug', c: '#E8652B' },
+  eclair: { name: 'Éclair', txt: 'Trois secondes de musique, pas plus !', icon: 'g-bolt', c: '#2A9D8F' },
+};
+// À plusieurs, la graine vient de la liste des chansons : même tirage sur tous les téléphones et sur la télé
+function twistPlan(cfg, n) {
+  if (cfg.daily || cfg.mode === 'stems' || cfg.folie === false) return {};
+  const seed = cfg.fixed ? cfg.fixed.join('') : String(Math.random()), ids = Object.keys(TWISTS).filter(k => cfg.mode !== 'lyrics' || (k !== 'envers' && k !== 'eclair')).map(k => [k, hashStr(seed + k)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+  const at = cfg.endless ? Array.from({ length: 60 }, (_, k) => 3 + k * 4) : n >= 15 ? [2, 5, 8, 11] : n >= 8 ? [2, 5, 7] : n >= 5 ? [2] : [];
+  return Object.fromEntries(at.map((i, k) => [i, ids[k % ids.length]]));
+}
+const twistClass = tw => { const st = $('#stage'); [...st.classList].filter(c => c.startsWith('tw-')).forEach(c => st.classList.remove(c)); if (tw) st.classList.add(`tw-${tw}`); };
+const cruise = () => G.fever ? 1.9 : 1;
+// La roue : elle défile, ralentit et s'arrête sur l'effet
+function twistShow(box, tw, still) {
+  const T = TWISTS[tw], ks = Object.keys(TWISTS), seq = [...shuffle(ks), ...shuffle(ks)].filter(k => k !== tw).slice(0, 11), n = seq.length, tv = !!MP.isTv; seq.push(tw, ks.find(k => k !== tw));
+  box.className = 'tw'; box.hidden = false;
+  box.innerHTML = `<b class="tw-t gv">Manche folle !</b><span class="tw-win"><span class="tw-reel" style="--n:${n}">${seq.map(k => `<span style="--c:${TWISTS[k].c}">${ico(TWISTS[k].icon)}<b>${TWISTS[k].name}</b></span>`).join('')}</span></span><span class="tw-d"><em>${T.txt}</em><i>Points ×2</i></span>`;
+  void box.offsetWidth; box.classList.add('is-spin');
+  const spin = REDUCED ? 60 : 1350;
+  if (!tv && !REDUCED) for (let k = 0; k < n; k++) setTimeout(() => { if (still()) { mallet(72 + (k % 5) * 2, 0, .05, .1); buzz(8); } }, spin * (1 - (1 - (k + .5) / n) ** (1 / 2.6)));
+  return new Promise(done => {
+    setTimeout(() => { if (!still()) return; box.classList.add('is-done'); if (!tv) { sfx.reveal('rare'); buzz([30, 30, 60]); } }, spin);
+    setTimeout(() => { if (still()) { box.classList.add('is-out'); setTimeout(() => { if (still()) box.hidden = true; }, 260); if (!tv) twistScene(tw); } done(); }, spin + 1450);
+  });
+}
+// Ambiance de la manche : le décor, le disque et la vitesse suivent l'effet
+function twistScene(tw) {
+  const T = TWISTS[tw]; twistClass(tw); $('#rd-fx').innerHTML = tw === 'eau' ? Array.from({ length: 12 }, (_, k) => `<i style="left:${4 + k * 8}%;--d:${(k * .37 % 2.2).toFixed(2)}s;--s:${8 + k * 7 % 15}px"></i>`).join('') : '';
+  roadSpeed({ vite: 3.1, lent: .4, envers: -1 }[tw] ?? cruise(), 700);
+  const t = $('#tw-tag'); t.innerHTML = `${ico(T.icon)}${T.name}`; t.style.setProperty('--c', T.c); t.hidden = false; paintMult();
+  if (tw === 'eau') sfx.bubbles(); else if (tw === 'envers' || tw === 'vite') sfx.scratch();
+}
+/* --- le son trafiqué --- */
+const FX = { src: null, nodes: [], t: 0, el: null, mute: null };
+const setRate = (el, r) => { try { el.preservesPitch = el.webkitPreservesPitch = el.mozPreservesPitch = r === 1; el.defaultPlaybackRate = el.playbackRate = r; } catch (e) {} };
+function fxStop() {
+  clearTimeout(FX.t); FX.t = 0;
+  if (FX.src) { try { FX.src.stop(); } catch (e) {} FX.src = null; }
+  FX.nodes.forEach(n => { try { n.disconnect(); } catch (e) {} }); FX.nodes = [];
+  if (FX.el) { setRate(FX.el, 1); if (FX.mute != null) FX.el.muted = FX.mute; FX.el = FX.mute = null; }
+  $('#stage').classList.remove('is-cut', 'is-dark');
+}
+async function fxBuffer(url) {
+  const r = await fetch(url, { mode: 'cors' }); if (!r.ok) throw new Error('extrait');
+  const ab = await r.arrayBuffer(); return new Promise((ok, ko) => { const p = actx.decodeAudioData(ab, ok, ko); if (p?.catch) p.catch(ko); });
+}
+const playEl = (el, url) => el === player ? playPreview(url) : new Promise(ok => { el.src = url; el.currentTime = 0; el.play().then(() => ok(true), () => ok(false)); });
+async function playTwisted(tw, url, el, still = () => true) {
+  const T = TWISTS[tw]; fxStop();
+  if (el.muted) return playEl(el, url);   // téléphone-manette : c'est la télé qui joue le son
+  if (T.fx) {
+    try {
+      if (!actx) throw new Error('audio');
+      if (actx.state === 'suspended') actx.resume();
+      const b = await Promise.race([fxBuffer(url), new Promise((_, ko) => setTimeout(() => ko(new Error('lent')), 5000))]);
+      if (!still()) return false;
+      try { el.pause(); } catch (e) {}
+      const s = actx.createBufferSource(), g = actx.createGain(), N = [g], f = (type, freq, q = .8, gain) => { const x = actx.createBiquadFilter(); x.type = type; x.frequency.value = freq; x.Q.value = q; if (gain != null) x.gain.value = gain; N.push(x); return x; };
+      let last = s; const to = x => { last.connect(x); last = x; };
+      s.buffer = b;
+      if (tw === 'envers') for (let c = 0; c < b.numberOfChannels; c++) b.getChannelData(c).reverse();
+      if (tw === 'eau') { const lp = f('lowpass', 520, 1.4), lfo = actx.createOscillator(), lg = actx.createGain(); lfo.frequency.value = .55; lg.gain.value = 190; lfo.connect(lg).connect(lp.frequency); lfo.start(); N.push(lfo, lg); to(lp); to(f('lowpass', 900)); g.gain.value = 1.7; }
+      if (tw === 'radio') {
+        to(f('highpass', 520)); to(f('highpass', 420)); to(f('lowpass', 2300)); to(f('peaking', 1400, 1.2, 9)); g.gain.value = .95;
+        const L = actx.sampleRate * 2, nb = actx.createBuffer(1, L, actx.sampleRate), d = nb.getChannelData(0), ns = actx.createBufferSource(), ng = actx.createGain(); for (let i = 0; i < L; i++) d[i] = (Math.random() * 2 - 1) * .05 + (Math.random() < .0007 ? (Math.random() * 2 - 1) * .9 : 0);
+        ns.buffer = nb; ns.loop = true; ng.gain.value = .22; ns.connect(ng).connect(actx.destination); ns.start(); N.push(ns, ng);
+      }
+      to(g); g.connect(actx.destination); s.start(); FX.src = s; FX.nodes = N;
+      return true;
+    } catch (e) { return still() ? playTwisted(T.alt, url, el, still) : false; }   // extrait verrouillé : un effet qui marche partout
+  }
+  FX.el = el; FX.mute = null;
+  if (T.rate) el.defaultPlaybackRate = T.rate;
+  const ok = await playEl(el, url);
+  if (!ok || !still()) return ok;
+  if (T.rate) setRate(el, T.rate);
+  if (tw === 'panne') { FX.mute = false; const P = [950, 420, 620, 520, 1100, 380, 480, 600]; let k = 0; const step = () => { if (FX.el !== el) return; const cut = k % 2 === 1; el.muted = cut; if (el === player) $('#stage').classList.toggle('is-cut', cut); FX.t = setTimeout(step, P[k++ % P.length]); }; step(); }
+  if (tw === 'eclair') FX.t = setTimeout(() => { if (FX.el !== el) return; try { el.pause(); } catch (e) {} if (el === player) { $('#stage').classList.add('is-dark'); sfx.scratch(); say('C’est tout !'); } }, 3300);
+  return true;
+}
+/* --- multiplicateur et fièvre --- */
+const multOf = () => (G.x2 ? 2 : 1) * (G.fever ? 2 : 1) * (G.tw ? 2 : 1) * (G.lastX2 ? 2 : 1);
+function paintMult() { const m = $('#mult'), n = G.cfg.daily ? 1 : multOf(), t = `×${n}`; m.hidden = n === 1; if (m.textContent !== t) { m.textContent = t; m.classList.remove('is-pop'); void m.offsetWidth; m.classList.add('is-pop'); } }
+function paintFever() {
+  const n = G.fever ? FEVER_AT : Math.min(FEVER_AT, G.combo), f = $('#fever'); f.hidden = !!G.cfg.daily;
+  $$('.fv-i', f).forEach((e, k) => e.classList.toggle('is-on', k < n)); f.classList.toggle('is-hot', !!G.fever); $('#screen-game').classList.toggle('is-fever', !!G.fever); paintMult();
+}
+const popCombo = (html, big) => { const c = $('#combo'); c.innerHTML = html; c.classList.toggle('is-big', !!big); c.classList.remove('is-on'); void c.offsetWidth; c.classList.add('is-on'); };
+function feverOn() {
+  if (!G.combo || G.fever || G.phase === 'done') return;
+  G.fever = true; paintFever(); popCombo('FIÈVRE !<small>Tout compte double</small>', true);
+  sfx.fever(); buzz([40, 40, 40, 40, 90]); confetti(36, ['#FFD23F', '#FF7A1E', '#FF3D7F', '#FFFFFF']); roadSpeed(3.4, 300);
+}
+/* --- l'auto-stoppeur --- */
+function hikerPick() {
+  const free = COSMETICS.skin.filter(it => !isOwned('skin', it.id) && onSale(it) && (it.eur || it.price)), myth = free.filter(it => it.rarity === 'mythic'), pool = myth.length ? myth : free.filter(it => it.rarity === 'legendary' || it.rarity === 'epic');
+  return pool.length ? pickOne(pool) : null;
+}
+function hikerCome() {
+  const sk = hikerPick(); if (!sk) { G.hikeAt = -1; roadSpeed(cruise(), 400); return; }
+  G.hiker = sk; const h = $('#hiker'); h.className = 'hiker'; h.innerHTML = `<b class="hk-sign">Je monte&nbsp;?</b><span class="hk-in">${charHTML(sk)}</span>`; h.hidden = false; $('#stage').classList.add('is-hike');
+}
+function hikerHop() {
+  const sk = G.hiker, h = $('#hiker'), r = $('#rider'); G.hiker = null; G.rider = sk; G.rideCoins = 50; store.coins += 50;
+  const a = h.querySelector('.hk-in').getBoundingClientRect(); h.hidden = true; $('#stage').classList.remove('is-hike');
+  r.innerHTML = `<span>${charHTML(sk, { mood: 'grin' })}</span>`; r.hidden = false;
+  if (r.animate && !REDUCED) { const b = r.getBoundingClientRect(), k = a.width / b.width, dx = a.left + a.width / 2 - b.left - b.width / 2, dy = a.bottom - b.bottom; r.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${k})`, easing: 'cubic-bezier(.2,.7,.4,1)' }, { transform: `translate(${dx * .4}px, ${Math.min(dy, 0) - b.height * .9}px) scale(${(k + 1) / 2}) rotate(-200deg)`, offset: .55, easing: 'cubic-bezier(.6,0,.9,.6)' }, { transform: 'scale(1.1, .8) rotate(-360deg)', offset: .9 }, { transform: 'none' }], { duration: 760 }); }
+  setTimeout(() => { sfx.pop(); toast(`${sk.name} monte à bord : +50 jetons !`); }, 700);
+}
+function hikerBye() { const sk = G.hiker, h = $('#hiker'); G.hiker = null; h.querySelector('.hk-in').innerHTML = charHTML(sk, { mood: 'sad' }); h.classList.add('is-bye'); setTimeout(() => { h.hidden = true; }, 1500); }
+/* --- quitte ou double --- */
+function askQod() {
+  G.qodAsked = true; const keep = fmt(G.score);
+  $('#qod-bus').innerHTML = busHTML(busOf(), { head: meHTML({ head: true, mood: 'grin' }) });
+  $('#qod-win').textContent = `${fmt(G.score * 2)} pts`; $('#qod-lose').textContent = `${fmt(Math.round(G.score / 20) * 10)} pts`; $('#qod-keep').textContent = keep;
+  $('#reveal').hidden = true; $('#qod').hidden = false; stopMusic(); sfx.heart(); clearInterval(askQod.t); askQod.t = setInterval(() => { if ($('#qod').hidden) clearInterval(askQod.t); else sfx.heart(); }, 1100); kbFocus($('#qod-go'));
+}
+function answerQod(yes) { if ($('#qod').hidden) return; clearInterval(askQod.t); $('#qod').hidden = true; G.qod = yes; yes ? (sfx.honk(), buzz([30, 30, 80])) : sfx.tap(); G.i++; startRound(); }
+/* --- Survie : roues de secours et stations-service --- */
+function loseLife() { G.lives--; const w = $$('#lives img')[G.lives]; if (w) w.classList.add('is-lost'); $('#lives').setAttribute('aria-label', plural(Math.max(0, G.lives), 'roue de secours', 'roues de secours')); if (G.lives === 1) setTimeout(() => toast('Plus qu’une roue de secours !'), 500); }
+function station() {
+  const heal = G.lives < LIVES;
+  if (heal) { const w = $$('#lives img')[G.lives]; G.lives++; w.classList.remove('is-lost'); w.classList.add('is-back'); } else { store.coins += 40; G.rideCoins += 40; }
+  setTimeout(() => { popCombo(`STATION !<small>${heal ? '+1 roue de secours' : '+40 jetons'}</small>`, true); sfx.booster(); }, G.combo === FEVER_AT ? 2100 : 450);
+}
 
 async function resolveRound(i) {
   const lyr = G.cfg.mode === 'lyrics';
@@ -1290,13 +1442,19 @@ async function startRound() {
   $('#clues').hidden = true;
   $('#rapid').hidden = true;
   $('#btn-next').hidden = true;
-  tripAt(G.i / G.songs.length);
+  tripAt(G.cfg.endless ? (G.i % STATION) / STATION : G.i / G.songs.length);
   roadRound(G.i);
+  const tw = G.tw = G.plan[G.i] || null;
+  G.lastX2 = !!(G.cfg.multi && G.cfg.folie !== false && G.i > 0 && G.i === G.songs.length - 1);   // à plusieurs, la dernière chanson compte double
+  if (G.cfg.endless) G.dur = Math.max(7, 16 - Math.floor(G.i / 3));
+  paintFever();
+  const roulette = tw ? twistShow($('#tw'), tw, () => token === G.token) : null;
+  if (G.i === G.hikeAt) hikerCome();
   $('#game-title').textContent = G.cfg.daily ? 'Chanson mystère du jour' : G.cfg.mode === 'type' ? 'Trouve le titre et l’artiste' : G.cfg.mode === 'stems' ? 'Maintiens le disque pour écouter' : G.cfg.mode === 'lyrics' ? 'Trouve le mot qui manque' : 'Quelle est cette chanson ?';
   G.holding = false;
-  if (!G.cfg.daily) say(G.i === G.songs.length - 1 && G.i > 0 ? HOST_LINES.last() : HOST_LINES.start(G.i + 1));
-  else say('Le défi du jour : 3 essais, pas un de plus !');
-  $('#game-round').textContent = G.cfg.daily ? 'Défi du jour' : `Manche ${G.i + 1}/${G.songs.length}`;
+  if (!G.cfg.daily) say(G.hiker ? 'Trouve, et il monte !' : G.qod ? 'Quitte ou double !' : G.lastX2 ? 'La dernière compte double !' : isLast() && G.i > 0 && !G.cfg.endless ? HOST_LINES.last() : HOST_LINES.start(G.i + 1));
+  else say('3 essais, pas un de plus !');
+  $('#game-round').textContent = G.cfg.daily ? 'Défi du jour' : G.cfg.endless ? `Chanson ${G.i + 1}` : `Manche ${G.i + 1}/${G.songs.length}`;
   $('#stage-status').textContent = G.i === 0 ? 'On démarre…' : 'La radio cherche…';
   setTimer(1, G.dur);
   $('#choices').innerHTML = '';
@@ -1309,6 +1467,7 @@ async function startRound() {
 
   $('#lyric').hidden = true;
   const { song, pv, ly } = await resolveRound(G.i);
+  if (roulette) await roulette;   // la roue va au bout avant que la musique parte
   if (token !== G.token) return;
   G.song = song;
   G.pv = pv;
@@ -1316,7 +1475,7 @@ async function startRound() {
   const art = pv?.art || knownArt(song.id);
   if (art) { img.onload = () => img.classList.add('has-src'); img.src = art; }
   $('#disc-label').style.background = song.color || 'var(--orange)';
-  $('#btn-replay-audio').hidden = G.cfg.mode === 'stems';
+  $('#btn-replay-audio').hidden = G.cfg.mode === 'stems' || tw === 'eclair';
 
   G.typePart = null;
   if (G.cfg.mode === 'type') {
@@ -1351,11 +1510,12 @@ async function startRound() {
   sfx.needle();
   if (G.cfg.mode === 'stems') { await startRapidRound(token, song, pv); return; }
   let playing = false;
-  if (pv) playing = await playPreview(pv.url);
+  const go = url => tw ? playTwisted(tw, url, player, () => token === G.token) : playPreview(url);
+  if (pv) playing = await go(pv.url);
   if (!playing && pv?.catalog && token === G.token) {
     const lv = await livePreview(song);
     if (token !== G.token) return;
-    if (lv) { G.pv = lv; playing = await playPreview(lv.url); }
+    if (lv) { G.pv = lv; playing = await go(lv.url); }
   }
   if (token !== G.token) return;
   if (!playing) {
@@ -1411,15 +1571,13 @@ function loop(token) {
 }
 
 function points() {
-  if (G.cfg.mode === 'stems') return Math.round(rapidPoints() * (1 + Math.min(.5, .1 * (G.combo - 1))) / 10) * 10;
+  if (G.cfg.mode === 'stems') return rapidPoints();
   const left = Math.max(0, G.dur - (performance.now() - G.t0) / 1000);
   const base = 100 + 900 * (left / G.dur);
-  const comboMult = 1 + Math.min(.5, .1 * (G.combo - 1));
-  const modeMult = 1;
   const hintMult = G.hint ? .7 : 1;
   // Saisie : titre seul ×1, artiste seul ×0,6, les deux ×1,5
   const partMult = G.typePart === 'both' ? 1.5 : G.typePart === 'artist' ? .6 : 1;
-  return Math.round(base * comboMult * modeMult * hintMult * partMult / 10) * 10;
+  return Math.round(base * hintMult * partMult / 10) * 10;
 }
 
 function finishRound(ok, reason, sourceEl) {
@@ -1432,11 +1590,11 @@ function finishRound(ok, reason, sourceEl) {
   if (ok) {
     G.combo++;
     G.bestCombo = Math.max(G.bestCombo, G.combo);
-    pts = points() * (G.x2 ? 2 : 1);
+    const m = multOf(); pts = points() * m;
     G.score += pts;
     sfx.right(G.combo);
     buzz(35);
-    flyPoints(`+${fmt(pts)}${G.x2 ? ' ×2' : ''}`, sourceEl || $('#disc'));
+    flyPoints(`+${fmt(pts)}${m > 1 ? ` ×${m}` : ''}`, sourceEl || $('#disc'));
     winFx(sourceEl || $('#disc'));
     roadWin();
     store.stats.bestCombo = Math.max(store.stats.bestCombo, G.combo);
@@ -1446,13 +1604,10 @@ function finishRound(ok, reason, sourceEl) {
     missionEvent('combo', G.combo);
     if (elapsed < 5) missionEvent('fast5');
     if (G.cfg.mode === 'type') missionEvent('typeFound');
-    if (G.combo >= 2) {
-      const c = $('#combo');
-      c.innerHTML = `${ico('flame')} COMBO ×${G.combo}`;
-      c.classList.remove('is-on'); void c.offsetWidth; c.classList.add('is-on');
-      $('#game-combo').hidden = false;
-      $('#game-combo-n').textContent = G.combo;
-    }
+    if (!G.cfg.daily && !G.fever && G.combo >= FEVER_AT && !isLast()) setTimeout(feverOn, 420);
+    else if (G.combo > FEVER_AT) popCombo(`${ico('flame')} COMBO ×${G.combo}`);
+    paintFever();
+    if (G.hiker) hikerHop();
     animateScore();
     if (!G.cfg.daily) {
       const won = addGauge(1);
@@ -1466,16 +1621,24 @@ function finishRound(ok, reason, sourceEl) {
       }
     }
   } else {
-    if (G.combo >= 3) toast(`Combo ×${G.combo} cassé…`);
-    G.combo = 0;
-    $('#game-combo').hidden = true;
+    if (G.fever) toast('La fièvre retombe…');
+    G.combo = 0; G.fever = false; paintFever();
+    if (G.hiker) hikerBye();
+    if (G.cfg.endless) loseLife();
     reason === 'timeout' ? sfx.timeout() : sfx.wrong();
     roadFail();
     buzz([50, 40, 50]);
   }
-  if (G.x2) { G.x2 = false; $('#game-x2').hidden = true; }
+  G.x2 = false;
+  if (G.qod) {   // quitte ou double : tout se joue ici
+    const was = G.score; G.score = ok ? G.score * 2 : Math.round(G.score / 20) * 10; G.qodBonus = G.score - was; animateScore();
+    setTimeout(() => { popCombo(ok ? `DOUBLÉ !<small>${fmt(G.score)} points</small>` : 'AÏE !<small>Moitié perdue…</small>', true); ok ? (sfx.fanfare(), confetti(90)) : sfx.putt(); }, 500);
+  }
+  if (G.cfg.endless && ok && G.i % STATION === STATION - 1) station();
   if (G.cfg.mode === 'lyrics' && G.ly) renderLyric(G.ly, true);
   G.results.push({ song, ok, pts, time: elapsed, art: G.pv?.art || knownArt(song.id) });
+  if (G.tw && !rapid && !player.muted && G.pv) { const u = G.pv.url, tk = G.token; fxStop(); setTimeout(() => { if (tk === G.token && G.phase === 'reveal') playPreview(u); }, 260); }   // récompense : la vraie chanson, enfin
+  $('#tw-tag').hidden = true;
   if (G.cfg.multi && MP.stolenBy && MP.stolenBy.round === G.i) {
     // Un voleur nous visait : s'il y a des points, ils partent chez lui
     const th = MP.stolenBy; MP.stolenBy = null;
@@ -1497,7 +1660,7 @@ function finishRound(ok, reason, sourceEl) {
   $('#type-input').blur();
   $('#suggest').innerHTML = '';
   if (!rapid) setTimer(ok ? (G.dur - elapsed) / G.dur : 0, ok ? G.dur - elapsed : 0);
-  say(ok ? HOST_LINES.right(G.combo, elapsed < 3) : reason === 'timeout' ? HOST_LINES.timeout(song) : HOST_LINES.wrong(song), ok ? (G.combo >= 3 ? 'wow' : 'happy') : 'sad', 2600);
+  say(ok ? (G.combo === FEVER_AT - 1 && !G.cfg.daily ? 'Encore une et c’est la Fièvre !' : HOST_LINES.right(G.combo, elapsed < 3)) : reason === 'timeout' ? HOST_LINES.timeout(song) : HOST_LINES.wrong(song), ok ? (G.combo >= 3 ? 'wow' : 'happy') : 'sad', 2600);
   if (rapid) {
     renderStems();
     $('#rapid').hidden = true;
@@ -1512,23 +1675,23 @@ function finishRound(ok, reason, sourceEl) {
   // Feuille de verdict en bas de l'écran, verte ou rouge
   const v = $('#reveal-verdict');
   v.className = `reveal-verdict ${ok ? 'ok' : 'ko'}`;
-  v.textContent = ok ? (G.combo >= 3 ? `${G.combo} d’affilée !` : pickOne(['Excellent !', 'Bien joué !', 'Trop fort !', 'Parfait !']))
+  v.textContent = ok ? (G.combo > FEVER_AT ? `${G.combo} d’affilée !` : pickOne(['Excellent !', 'Bien joué !', 'Trop fort !', 'Parfait !']))
     : reason === 'timeout' ? 'Temps écoulé !' : 'Presque !';
   $('#reveal-title').textContent = ok ? song.title : `Réponse : ${song.title}`;
   $('#reveal-artist').textContent = `${song.artist} · ${song.year}${ok && pts ? ` · +${fmt(pts)} pts` : ''}`;
   $('#reveal').className = `feedback ${ok ? 'is-ok' : 'is-ko'}`;
   $('#reveal').hidden = false;
   $('#screen-game').classList.add('is-reveal');
-  tripAt((G.i + 1) / G.songs.length);
+  tripAt(G.cfg.endless ? (G.i % STATION + 1) / STATION : (G.i + 1) / G.songs.length);
   $('#clues').hidden = true;
   $('#stage-status').textContent = '';
 
-  const last = G.i >= G.songs.length - 1;
+  const last = isLast();
   const next = $('#btn-next');
   next.querySelector('span').textContent = last ? 'Voir les résultats' : 'Continuer';
   next.hidden = false;
   const bar = $('#next-progress');
-  const wait = G.cfg.daily ? 4200 : 3600;
+  const wait = G.cfg.daily || (last && G.qod) ? 4600 : 3600;
   bar.style.transition = 'none'; bar.style.width = '0';
   void bar.offsetWidth;
   bar.style.transition = `width ${wait}ms linear`; bar.style.width = '100%';
@@ -1557,10 +1720,12 @@ function nextRound() {
   $('#mp-board-ov').hidden = true;
   if (G.cfg.multi && $('#btn-next').disabled) return;
   clearTimeout(G.autoNext);
-  if (G.i >= G.songs.length - 1) return endGame();
+  if (isLast()) return endGame();
+  if (G.qodOk && !G.qodAsked && G.i === G.songs.length - 2 && G.score >= 800) return askQod();
   G.i++;
   startRound();
 }
+const isLast = () => G.cfg.endless ? G.lives <= 0 : G.i >= G.songs.length - 1;
 
 /* ================= PRÉSENTATRICE ================= */
 // Bandeau de messages de la partie (plus de présentateur à l'écran)
@@ -1568,7 +1733,7 @@ const host = {
   timer: null,
   say(text) {
     const bubble = $('#host-bubble');
-    $('#host-text').textContent = text;
+    $('#host-text').textContent = String(text).replace(/ ([!?:;»])/g, '\u00A0$1');   // la ponctuation ne part jamais seule à la ligne
     bubble.classList.remove('is-pop'); void bubble.offsetWidth; bubble.classList.add('is-pop');
   },
 };
@@ -1890,9 +2055,8 @@ function useJoker(k) {
   }
   if (k === 'x2') {
     if (G.phase !== 'playing') return;
-    G.x2 = true;
-    $('#game-x2').hidden = false;
-    say('Double ou rien ! La prochaine vaut deux fois plus.', 'wink', 2200);
+    G.x2 = true; paintMult();
+    say('Points doublés, vas-y !', 'wink', 2200);
   } else {
     // Voleur : on choisit un joueur ; s'il trouve, ses points de la manche sont pour nous
     if (!G.cfg.multi || G.phase !== 'playing') return;
@@ -2039,6 +2203,14 @@ function mpShowBoard() {
 }
 
 /* ----- Fin de partie ----- */
+// Comme dans la vraie vie : disque de bronze, d'argent, d'or, de platine, de diamant (ou rayé…)
+const AWARDS = [
+  { id: 'raye', name: 'Disque rayé…', min: 0, run: 0 }, { id: 'bronze', name: 'Disque de bronze', min: .2, run: 4 }, { id: 'argent', name: 'Disque d’argent', min: .4, run: 8 },
+  { id: 'or', name: 'Disque d’or !', min: .6, run: 15 }, { id: 'platine', name: 'Disque de platine !', min: .8, run: 25 }, { id: 'diamant', name: 'Disque de diamant !', min: 1, run: 40 },
+];
+const awardOf = (found, n, endless) => AWARDS.slice().reverse().find(a => endless ? found >= a.run : n && found / n >= a.min) || AWARDS[0];
+const awardHTML = id => `<span class="aw aw-${id}"><i class="aw-rays"></i><span class="aw-disc"><i class="aw-lab">${ico('g-note')}</i></span></span>`;
+const RIDE_WORDS = ['Super balade, merci !', 'On remet ça quand ?', 'Ton camping-car, quelle ambiance !', 'J’ai adoré le toit !'];
 function endGame() {
   G.phase = 'done';
   G.token++;
@@ -2053,9 +2225,10 @@ function endGame() {
     if (won) { store.boosters++; G.boostersWon++; store.stats.dailyWins++; missionEvent('dailyWin'); addPassPts(50); }
     store.daily = { date: dayKey(), won, tries: won ? G.tries + 1 : G.cfg.attempts, done: true, title: G.song.title, artist: G.song.artist };
   } else {
-    xp = Math.round(G.score / 25) + found * 5;
-    coins = Math.round(G.score / 100) + found * 5;
-    if (n >= 5 && found === n) store.stats.perfect++;
+    // la fièvre et les manches folles gonflent les scores : les gains suivent, sans exploser
+    xp = Math.round(Math.min(G.score, 30000) / 45) + found * 5;
+    coins = Math.round(Math.min(G.score, 30000) / 180) + found * 5;
+    if (n >= 5 && found === n && !G.cfg.endless) store.stats.perfect++;
     missionEvent('game');
     addPassPts(30);
     missionEvent('score', G.score);
@@ -2063,8 +2236,10 @@ function endGame() {
     if (!G.hintUsed) missionEvent('noHint');
   }
   store.coins += coins;
-  const record = !G.cfg.daily && G.score > store.best && G.score > 0;
-  if (record) store.best = G.score;
+  const run = !!G.cfg.endless, record = run ? found > (store.bestRun || 0) : !G.cfg.daily && G.score > store.best && G.score > 0;
+  if (record) { if (run) store.bestRun = found; else store.best = G.score; }
+  const award = G.cfg.daily ? null : awardOf(found, n, run); G.award = award;
+  if (award) { store.awards = store.awards || {}; store.awards[award.id] = (store.awards[award.id] || 0) + 1; }
   if (!G.cfg.daily) store.games++;
   store.found += found;
   store.played += n;
@@ -2076,15 +2251,21 @@ function endGame() {
   const after = levelOf(store.xp);
 
   const ratio = n ? found / n : 0;
-  $('#res-char').innerHTML = meHTML({ mood: record ? 'grin' : ratio >= .6 ? 'happy' : ratio >= .3 ? 'smirk' : 'sad' });
-  $('#res-title').textContent = G.cfg.daily ? (found ? 'Défi réussi !' : 'Défi raté…') : found === n && n > 0 ? 'Partie parfaite !' : ratio >= .5 ? 'Partie terminée !' : 'On remet ça ?';
-  $('#res-kicker').textContent = G.cfg.daily ? 'Défi du jour' : `${catById(G.cfg.cat).name} · ${G.cfg.mode === 'type' ? 'saisie' : G.cfg.mode === 'stems' ? 'piste par piste' : G.cfg.mode === 'lyrics' ? 'paroles' : '4 choix'}`;
+  const good = G.cfg.daily ? !!found : run ? found >= 8 || record : ratio >= .4, sk = mySkin();
+  $('#res-award').innerHTML = award ? awardHTML(award.id) : ''; $('#res-scene').classList.toggle('no-award', !award);
+  const { heure } = campFill($('#res-camp')); $('#res-scene').dataset.heure = heure;
+  $('#res-rider').innerHTML = G.rider ? charHTML(G.rider, { mood: good ? 'grin' : 'happy' }) : '';
+  $('#res-pass').hidden = !G.rider;
+  if (G.rider) { $('#rp-char').innerHTML = charHTML(G.rider, { head: true, mood: 'grin' }); $('#rp-name').textContent = G.rider.name; $('#rp-say').textContent = `« ${pickOne(RIDE_WORDS)} »`; $('#rp-cta').innerHTML = isOwned('skin', G.rider.id) ? 'Voir' : skinPriceTag(G.rider); paintStage($('#res-pass'), G.rider); }
+  $('#res-title').textContent = G.cfg.daily ? (found ? 'Défi réussi !' : 'Défi raté…') : award.name;
+  $('#res-kicker').textContent = G.cfg.daily ? 'Défi du jour' : `${catById(G.cfg.cat).name} · ${run ? 'survie' : G.cfg.mode === 'type' ? 'saisie' : G.cfg.mode === 'stems' ? 'piste par piste' : G.cfg.mode === 'lyrics' ? 'paroles' : '4 choix'}`;
   $('#res-record').hidden = !record;
   $('#res-acc').textContent = `${Math.round(ratio * 100)} %`;
   $('#res-acc-label').textContent = ratio === 1 ? 'Parfait' : ratio >= .8 ? 'Génial' : ratio >= .5 ? 'Bien' : 'Précision';
   $('#res-line').textContent = G.cfg.daily
     ? (found ? `Trouvé en ${plural(G.tries + 1, 'essai', 'essais')} !` : 'Pas cette fois… reviens demain !')
-    : `${found}/${n} trouvée${found > 1 ? 's' : ''}${found === n && n > 0 ? ' — sans faute !' : ''}`;
+    : run ? `${plural(found, 'chanson trouvée', 'chansons trouvées')}${record ? '' : ` · record : ${store.bestRun}`}`
+    : `${found}/${n} trouvée${found > 1 ? 's' : ''}${found === n && n > 0 ? ', sans faute !' : ''}${G.qod ? (G.qodBonus > 0 ? ' · score doublé !' : ' · quitte ou double raté') : ''}`;
   $('#res-combo').textContent = `×${G.bestCombo}`;
   const okTimes = G.results.filter(r => r.ok).map(r => r.time), avg = okTimes.length ? okTimes.reduce((a, b) => a + b, 0) / okTimes.length : 0;
   $('#res-time').textContent = okTimes.length ? `${avg.toFixed(1).replace('.', ',')} s` : '–';
@@ -2105,6 +2286,8 @@ function endGame() {
   if (G.cfg.multi) { MP.inGame = false; mpReport(true); renderRank(); }
   renderResBooster();
   show('results');
+  $('#screen-results').scrollTop = 0; window.scrollTo(0, 0);
+  mountChar($('#res-char'), sk, { accs: myAccs(), heure, mood: good ? 'happy' : 'sad', pad: 1.1, padY: 1.34, up: .1, feet: .86, dance: good ? sk.dance || 'victory' : 'sad', beats: good ? 24 : 1e5, delay: 40 });
 
   const el = $('#res-score');
   if (G.cfg.daily) el.textContent = found ? '+150' : '0';
@@ -2115,7 +2298,7 @@ function endGame() {
   }
   setTimeout(() => { $('#res-level-fill').style.width = `${Math.round(after.pct * 100)}%`; }, 250);
 
-  if (record || (G.cfg.daily && found) || (found === n && n >= 5)) { sfx.fanfare(); confetti(); }
+  if (record || (G.cfg.daily && found) || (award && ['or', 'platine', 'diamant'].includes(award.id))) { setTimeout(() => { sfx.fanfare(); confetti(); }, 350); }
   if (levels) setTimeout(() => { toast(`Niveau ${after.lvl} atteint ! ${lvlBoosters ? `+${plural(lvlBoosters, 'booster', 'boosters')} et ` : ''}+${100 * levels} jetons`); confetti(40); }, 900);
   if (streakUp) setTimeout(showStreak, 1300);
   setTimeout(checkAchievements, 1500);
@@ -3484,7 +3667,7 @@ function renderProfile() {
   if (PF_TAB === 'ach') renderAchPanel();
   if (PF_TAB === 'skins') renderSkinsPanel();
   if (PF_TAB === 'stats') renderStatsPanel();
-  if (PF_TAB === 'settings') { $('#set-sound').checked = store.settings.sound; $('#set-haptics').checked = store.settings.haptics; }
+  if (PF_TAB === 'settings') { $('#set-sound').checked = store.settings.sound; $('#set-haptics').checked = store.settings.haptics; $('#set-folie').checked = store.settings.folie !== false; }
 }
 function renderAchPanel() {
   const rows = ACHS.map(a => ({ a, st: achState(a) }))
@@ -3924,7 +4107,7 @@ function playDaily() {
 // présence par battements, l'hôte (le plus ancien arrivé) choisit les extraits et les réponses.
 const MP_LOCAL = /[?&]localmp\b/.test(location.search);   // tests : BroadcastChannel entre onglets
 const MP_MAX = 8;
-const MP = { code: null, me: null, players: new Map(), tx: null, hb: null, cfg: { cat: 'all', rounds: 10, mode: 'choice', dur: 20, board: true, tone: 'trash', jokers: true }, inGame: false, game: null };
+const MP = { code: null, me: null, players: new Map(), tx: null, hb: null, cfg: { cat: 'all', rounds: 10, mode: 'choice', dur: 20, board: true, tone: 'trash', jokers: true, folie: true }, inGame: false, game: null };
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
 // Joueurs (la télé n'est pas un joueur)
@@ -4030,7 +4213,7 @@ function mpStart() {
   const pool = [...all.filter(s => hasCatalogPreview(s.id)), ...all.filter(s => !hasCatalogPreview(s.id))];
   const songs = pool.slice(0, Math.min(MP.cfg.rounds, pool.length));
   const src = poolFor(MP.cfg.cat);
-  const game = { id: Math.random().toString(36).slice(2, 8), cat: MP.cfg.cat, mode: MP.cfg.mode, dur: MP.cfg.dur, board: MP.cfg.board, tone: MP.cfg.tone, jokers: MP.cfg.jokers, songs: songs.map(s => s.id), options: songs.map(s => shuffle([s, ...distractors(s, 3, src)]).map(x => x.id)) };
+  const game = { id: Math.random().toString(36).slice(2, 8), cat: MP.cfg.cat, mode: MP.cfg.mode, dur: MP.cfg.dur, board: MP.cfg.board, tone: MP.cfg.tone, jokers: MP.cfg.jokers, folie: MP.cfg.folie !== false, songs: songs.map(s => s.id), options: songs.map(s => shuffle([s, ...distractors(s, 3, src)]).map(x => x.id)) };
   MP.tx.send({ t: 'start', game });
   if (MP.pub) MP.pubSt = { phase: 'play', gid: game.id, tot: game.songs.length, startedAt: Date.now(), at: 0 };
   if (!MP.pub || pubCanPlay()) mpPlay(game);
@@ -4048,7 +4231,7 @@ function mpPlay(game) {
   const meP = MP.players.get(MP.me.id); if (meP) Object.assign(meP, mpSelf());
   MP.tx?.send({ t: 'here', p: mpSelf() });   // les autres savent tout de suite qu'on joue cette partie
   MP.prevScores = {};
-  startGame({ cat: game.cat, mode: game.mode || 'choice', dur: game.dur, noJokers: game.jokers === false, board: game.board !== false, tone: game.tone || 'trash', rounds: game.songs.length, fixed: game.songs, fixedOptions: game.options, multi: true });
+  startGame({ cat: game.cat, mode: game.mode || 'choice', dur: game.dur, noJokers: game.jokers === false, folie: game.folie !== false, board: game.board !== false, tone: game.tone || 'trash', rounds: game.songs.length, fixed: game.songs, fixedOptions: game.options, multi: true });
   renderLive();
 }
 function mpReport(done) {
@@ -4134,10 +4317,11 @@ function renderMulti() {
     $$('#mp-tone button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.v === (MP.cfg.tone || 'trash'))));
     $('#mp-tone-row').hidden = MP.cfg.board === false;
     $('#mp-jokers').checked = MP.cfg.jokers !== false;
+    $('#mp-folie').checked = MP.cfg.folie !== false;
   }
   // Résumé des règles, visible par tous
   const c = MP.cfg, mn = { choice: '4 choix', type: 'Saisie', stems: 'Piste par piste' }[c.mode || 'choice'];
-  $('#mp-rules').innerHTML = `<span>${ico('g-note')}${esc(catById(c.cat).name)}</span><span>${c.rounds} manches</span><span>${mn}</span><span>${c.dur || 20} s</span>${c.board !== false ? `<span>Piques ${c.tone === 'soft' ? 'gentilles 😇' : 'trash 🤡'}</span>` : ''}${c.jokers === false ? '<span>Sans jokers</span>' : ''}`;
+  $('#mp-rules').innerHTML = `<span>${ico('g-note')}${esc(catById(c.cat).name)}</span><span>${c.rounds} manches</span><span>${mn}</span><span>${c.dur || 20} s</span>${c.board !== false ? `<span>Piques ${c.tone === 'soft' ? 'gentilles 😇' : 'trash 🤡'}</span>` : ''}${c.folie !== false ? '<span>Manches folles 🎡</span>' : ''}${c.jokers === false ? '<span>Sans jokers</span>' : ''}`;
   const ready = list.filter(p => p.ready).length, allReady = list.length >= 2 && ready === list.length;
   $('#mp-wait').textContent = list.length < 2 ? 'Invite au moins un ami avec le bouton « Inviter ».'
     : allReady ? 'Tout le monde est prêt : la partie commence !'
@@ -4181,7 +4365,7 @@ function pubParse(code) {
   const mode = PUB_MODES.find(x => x.l === m[1]), cat = CATS[+m[2]];
   return mode && cat ? { code, mode: mode.id, cat: cat.id } : null;
 }
-const pubCfg = pub => ({ cat: pub.cat, rounds: PUB_ROUNDS, mode: pub.mode, dur: pub.mode === 'type' ? 25 : 20, board: true, tone: 'soft', jokers: true });
+const pubCfg = pub => ({ cat: pub.cat, rounds: PUB_ROUNDS, mode: pub.mode, dur: pub.mode === 'type' ? 25 : 20, board: true, tone: 'soft', jokers: true, folie: true });
 // On ne lance un joueur dans la partie que s'il est dans le salon (pas s'il est parti en boutique…)
 const pubCanPlay = () => !MP.inGame && ['multi', 'results'].includes(currentScreen());
 // Les heures ne sont pas les mêmes d'un téléphone à l'autre : on transmet des durées restantes
@@ -4392,6 +4576,7 @@ async function tvJoin(code) {
 }
 function tvStart(game) {
   MP.inGame = true; TVM.game = game; TVM.round = 0; TVM.shown = -1; TVM.phase = 'play';
+  TVM.plan = twistPlan({ fixed: game.songs, mode: game.mode || 'choice', folie: game.folie }, game.songs.length);
   mpPeople().forEach(p => Object.assign(p, { score: 0, found: 0, i: 0, done: false, ready: false }));
   tvPlayRound();
 }
@@ -4401,9 +4586,12 @@ async function tvPlayRound() {
   TVM.base = Object.fromEntries(mpPeople().map(p => [p.id, p.found || 0]));
   TVM.prevScore = Object.fromEntries(mpPeople().map(p => [p.id, p.score || 0]));
   tvRender();
-  try { TVM.audio.pause(); } catch (e) {}
+  fxStop(); try { TVM.audio.pause(); } catch (e) {}
+  const r = TVM.round, still = () => TVM.game === g && TVM.round === r && TVM.phase === 'play', tw = TVM.tw = TVM.plan?.[r] || null;
+  const wheel = tw ? twistShow($('#tv-tw'), tw, still) : null;
   const pv = s && await fetchPreview(s);
-  if (pv && TVM.game === g && TVM.phase === 'play') { TVM.audio.src = pv.url; TVM.audio.currentTime = 0; TVM.audio.play().catch(() => {}); }
+  if (wheel) await wheel;
+  if (pv && still()) { if (tw) playTwisted(tw, pv.url, TVM.audio, still); else { TVM.audio.src = pv.url; TVM.audio.currentTime = 0; TVM.audio.play().catch(() => {}); } }
 }
 // Tout le monde a répondu à la manche en cours : on révèle, puis manche suivante (même rythme que les téléphones)
 function tvCheck() {
@@ -4411,6 +4599,7 @@ function tvCheck() {
   const ps = mpPeople();
   if (!ps.length || !ps.every(p => (p.i || 0) > TVM.round)) { tvRender(); return; }
   TVM.phase = 'reveal'; TVM.shown = TVM.round;
+  if (TVM.tw) { const u = TVM.audio.src, pv = previewCache?.get?.(TVM.game.songs[TVM.round]); fxStop(); Promise.resolve(pv).then(p => { if (TVM.phase !== 'play' && (p?.url || u)) { TVM.audio.src = p?.url || u; TVM.audio.play().catch(() => {}); } }); }   // la vraie chanson, enfin
   tvRender();
   clearTimeout(TVM.t);
   const boardOn = TVM.game.board !== false && TVM.round < TVM.game.songs.length - 1;
@@ -4460,7 +4649,7 @@ function tvRender() {
 </div></div>`;
     return;
   }
-  body.innerHTML = `<div class="tv-play"><div class="tv-disc"><div class="tv-disc-in">?</div></div><h1>Quelle est cette chanson ?</h1>
+  body.innerHTML = `<div class="tv-play"><div class="tv-disc"><div class="tv-disc-in">?</div></div>${TVM.tw ? `<div class="tv-twist" style="--c:${TWISTS[TVM.tw].c}">${ico(TWISTS[TVM.tw].icon)}${TWISTS[TVM.tw].name} · points ×2</div>` : TVM.round && TVM.round === g.songs.length - 1 && g.folie !== false ? '<div class="tv-twist" style="--c:#E5484D">Dernière chanson · points ×2</div>' : ''}<h1>Quelle est cette chanson ?</h1>
     <div class="tv-answered">${ps.map(p => `<span class="${(p.i || 0) > TVM.round ? 'is-done' : ''}">${av(p)}${(p.i || 0) > TVM.round ? '✓' : '…'}</span>`).join('')}</div>
     <p class="tv-status">${answered}/${ps.length} ont répondu</p></div>`;
 }
@@ -4526,7 +4715,8 @@ if (window.visualViewport) {
 }
 
 /* ---------------- Événements ---------------- */
-const quickPlay = () => { const p = store.prefs; unlockAudio(); startGame({ cat: p.cat, mode: modeOf(), rounds: p.rounds }); };
+const soloCfg = () => { const p = store.prefs, m = modeOf(); return m === 'survie' ? { cat: p.cat, mode: 'choice', endless: true, rounds: 9999 } : { cat: p.cat, mode: m, rounds: p.rounds }; };
+const quickPlay = () => { unlockAudio(); startGame(soloCfg()); };
 $('#btn-play').addEventListener('click', quickPlay);
 $('#home-boosters').addEventListener('click', () => { totalBoosters() ? openBooster() : show('shop'); });
 $('#tabbar').addEventListener('click', e => { const t = e.target.closest('.tab'); if (t && t.dataset.tab !== currentScreen()) { unlockAudio(); show(t.dataset.tab); } });
@@ -4577,7 +4767,8 @@ $('#jk-steal').addEventListener('click', () => useJoker('steal'));
 $('#btn-replay-audio').addEventListener('click', () => {
   if (!G.pv || G.cfg?.mode === 'stems' || (G.phase !== 'playing' && G.phase !== 'reveal')) return;
   unlockAudio();
-  try { player.currentTime = 0; player.play().catch(() => {}); } catch (e) {}
+  if (G.tw && G.phase === 'playing') playTwisted(G.tw, G.pv.url, player);
+  else try { player.currentTime = 0; player.play().catch(() => {}); } catch (e) {}
   const b = $('#btn-replay-audio');
   b.classList.remove('is-playing'); void b.offsetWidth; b.classList.add('is-playing');
   setTimeout(() => b.classList.remove('is-playing'), 1600);
@@ -4602,6 +4793,10 @@ $('#quit-sheet').addEventListener('click', e => { if (e.target.id === 'quit-shee
 $('#btn-home').addEventListener('click', () => { if (G.cfg?.multi && MP.pub) mpLeave(true); show('home'); });
 $('#btn-replay').addEventListener('click', () => { if (G.cfg?.daily) show('home'); else if (G.cfg?.multi) show('multi'); else startGame(G.cfg); });
 $('#btn-share').addEventListener('click', share);
+$('#qod-go').addEventListener('click', () => answerQod(true));
+$('#qod-no').addEventListener('click', () => answerQod(false));
+$('#res-pass').addEventListener('click', () => { if (G.rider) { unlockAudio(); sfx.tap(); openSkin(G.rider.id); } });
+$('#mp-folie').addEventListener('change', e => mpSetCfg('folie', e.target.checked));
 $('#rb-open').addEventListener('click', openBooster);
 $('#streak-ok').addEventListener('click', () => { $('#streak-overlay').hidden = true; });
 
@@ -4626,7 +4821,7 @@ $('#bo-to-coll').addEventListener('click', () => { closeBooster(); show('collect
 $('#coll-open').addEventListener('click', openBooster);
 $('#coll-empty-play').addEventListener('click', () => {
   if (totalBoosters()) openBooster();
-  else { const p = store.prefs; startGame({ cat: p.cat, mode: p.mode, rounds: p.rounds }); }
+  else quickPlay();
 });
 $('#rar-filter').addEventListener('click', e => { const b = e.target.closest('.rf'); if (!b) return; COLL.filter = b.dataset.r; COLL.shown = 60; COLL.wall = 0; renderCollection(); });
 $('#coll-top').addEventListener('scroll', e => { const t = e.target, p = Math.round(t.scrollLeft / Math.max(1, t.clientWidth)); if (p !== COLL.wall) { COLL.wall = p; $$('#wall-dots i').forEach((d, k) => d.classList.toggle('is-on', k === p)); } }, { passive: true });
@@ -4817,6 +5012,7 @@ $('#pf-ach').addEventListener('click', e => { const b = e.target.closest('.ach-c
 $('#pf-gear').addEventListener('click', () => { PF_TAB = 'settings'; renderProfile(); $('#pf-tabs').scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' }); });
 $('#pf-skins').addEventListener('click', e => { const it = e.target.closest('.item'); if (it) openItem(it.dataset.kind, it.dataset.id); });
 $('#set-sound').addEventListener('change', e => { store.settings.sound = e.target.checked; save(); if (e.target.checked) { unlockAudio(); sfx.tap(); } else ambience.stop(); });
+$('#set-folie').addEventListener('change', e => { store.settings.folie = e.target.checked; save(); sfx.tap(); });
 $('#set-haptics').addEventListener('change', e => { store.settings.haptics = e.target.checked; save(); buzz(40); });
 $('#set-reset').addEventListener('click', () => { $('#reset-sheet').hidden = false; kbFocus($('#rs-cancel')); });
 $('#rs-cancel').addEventListener('click', () => { $('#reset-sheet').hidden = true; });
@@ -4864,7 +5060,7 @@ document.addEventListener('visibilitychange', () => {
   } else if (G.phase === 'playing' && G.pv) player.play().catch(() => {});
 });
 
-if (/[?&]debug\b/.test(location.search)) window.__PQ = { audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements };
+if (/[?&]debug\b/.test(location.search)) window.__PQ = { audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, MP, TVM, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements };
 // Le son se débloque au tout premier toucher, quel que soit l'endroit (iOS / WebView)
 ['pointerdown', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { once: true, passive: true }));
 ensureMissions();

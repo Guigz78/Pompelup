@@ -120,15 +120,15 @@ window.PompeCamp = (() => {
   <!-- ================= PARTIE ================= -->
   <section class="screen screen-game" id="screen-game" aria-label="Partie">
     <header class="game-head">
+      <span class="lives" id="lives" role="img" aria-label="3 roues de secours" hidden></span>
       <span class="game-gauge" id="game-gauge" aria-label="Jauge booster"><svg class="ico"><use href="#i-booster"/></svg><b id="game-gauge-n">0/10</b></span>
       <span class="trip" id="trip" aria-hidden="true"><i class="trip-way"><i id="game-prog"></i></i><img class="trip-bus" id="trip-bus" alt=""><svg class="ico trip-flag"><use href="#i-g-flag"/></svg></span>
-      <span class="game-x2" id="game-x2" hidden>×2</span>
-      <span class="game-combo" id="game-combo" hidden><svg class="ico"><use href="#i-flame"/></svg><b id="game-combo-n">2</b></span>
       <button class="icon-btn" id="btn-quit" type="button" aria-label="Quitter la partie"><svg class="ico"><use href="#i-g-close"/></svg></button>
     </header>
     <div class="game-meta">
       <span class="game-round" id="game-round">Manche 1/10</span>
-      <span class="game-score" aria-live="polite"><svg class="ico"><use href="#i-xp"/></svg><span id="game-score">0</span></span>
+      <span class="fever" id="fever" role="img" aria-label="Fièvre : 3 bonnes réponses d’affilée doublent les points"><i class="fv-i"><svg class="ico"><use href="#i-flame"/></svg></i><i class="fv-i"><svg class="ico"><use href="#i-flame"/></svg></i><i class="fv-i"><svg class="ico"><use href="#i-flame"/></svg></i><b>Fièvre</b></span>
+      <span class="game-score" aria-live="polite"><b class="mult" id="mult" hidden>×2</b><svg class="ico"><use href="#i-xp"/></svg><span id="game-score">0</span></span>
     </div>
     <div class="mp-live" id="mp-live" hidden></div>
     <div class="mp-react" id="mp-react" hidden></div>
@@ -139,7 +139,7 @@ window.PompeCamp = (() => {
       <div class="rd-clip" aria-hidden="true">
         <div class="rd-land is-on"><i class="rd-sky"></i><i class="rd-sun"></i><i class="rd-far"></i><i class="rd-near"></i></div>
         <div class="rd-land"><i class="rd-sky"></i><i class="rd-sun"></i><i class="rd-far"></i><i class="rd-near"></i></div>
-        <i class="rd-way"></i><i class="rd-wind"></i>
+        <i class="rd-way"></i><i class="rd-wind"></i><span class="rd-disco"><i></i><i></i><i></i></span><span class="rd-fx" id="rd-fx"></span>
       </div>
       <button class="speaker" id="btn-replay-audio" type="button" aria-label="Réécouter l’extrait"><svg class="ico"><use href="#i-g-speaker"/></svg></button>
       <div class="host-bubble" id="host-bubble" aria-live="polite"><span id="host-text">En route !</span></div>
@@ -147,7 +147,8 @@ window.PompeCamp = (() => {
         <i class="bus-in"></i><img class="bus-body" id="bus-body" alt="" draggable="false">
         <span class="bus-head" id="bus-head" aria-hidden="true"></span>
         <img class="bus-w w1" alt="" draggable="false"><img class="bus-w w2" alt="" draggable="false">
-        <span class="bus-puff" id="bus-puff" aria-hidden="true"></span>
+        <span class="bus-puff" id="bus-puff" aria-hidden="true"></span><span class="bus-fire" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="rider" id="rider" aria-hidden="true" hidden></span>
         <div class="disc-wrap" id="hold">
           <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
             <circle class="ring-bg" cx="50" cy="50" r="47"></circle>
@@ -161,8 +162,11 @@ window.PompeCamp = (() => {
           <div class="timer-num" id="timer-num" aria-live="off">20</div>
         </div>
       </div>
+      <div class="hiker" id="hiker" aria-hidden="true" hidden></div>
       <div class="stage-status" id="stage-status">On démarre…</div>
+      <div class="tw-tag" id="tw-tag" hidden></div>
       <div class="combo" id="combo" aria-live="polite"></div>
+      <div class="tw" id="tw" aria-live="polite" hidden></div>
     </div>
     <div class="under" id="under">
       <div class="rapid" id="rapid" hidden>
@@ -211,10 +215,27 @@ window.PompeCamp = (() => {
     </div>
   </section>
 
+  <!-- ================= QUITTE OU DOUBLE ================= -->
+  <div class="qod" id="qod" role="dialog" aria-modal="true" aria-labelledby="qod-t" hidden>
+    <div class="qod-in">
+      <div class="qod-art" aria-hidden="true"><i class="qod-land"></i><span class="qod-bus" id="qod-bus"></span></div>
+      <h2 class="qod-t gv" id="qod-t">Quitte ou double ?</h2>
+      <p class="qod-p">Plus qu’une chanson ! Tu tentes le coup ?</p>
+      <div class="qod-rows"><span class="is-win"><small>Tu la trouves</small><b id="qod-win">0</b></span><span class="is-lose"><small>Tu la rates</small><b id="qod-lose">0</b></span></div>
+      <button class="btn btn-block btn-gold qod-go" id="qod-go" type="button">Je double !</button>
+      <button class="btn btn-block btn-outline" id="qod-no" type="button">Non, je garde mes <b id="qod-keep">0</b> points</button>
+    </div>
+  </div>
+
   <!-- ================= RÉSULTATS ================= -->
   <section class="screen" id="screen-results" aria-label="Résultats">
     <div class="res-hero">
-      <div class="res-char" id="res-char" aria-hidden="true"></div>
+      <div class="res-scene" id="res-scene" aria-hidden="true">
+        <div class="camp" id="res-camp"></div>
+        <div class="res-rider" id="res-rider"></div>
+        <div class="hm-char res-char" id="res-char"></div>
+        <div class="res-award" id="res-award"></div>
+      </div>
       <h1 class="res-title" id="res-title">Partie terminée !</h1>
       <div class="res-kicker" id="res-kicker">Tout mélangé · 4 choix</div>
       <div class="res-line" id="res-line">0/10 trouvées</div>
@@ -238,6 +259,11 @@ window.PompeCamp = (() => {
         <span><svg class="ico"><use href="#i-flame"/></svg>Combo <b id="res-combo">×0</b></span>
       </div>
     </div>
+    <button class="res-pass" id="res-pass" type="button" hidden>
+      <span class="rp-char" id="rp-char" aria-hidden="true"></span>
+      <span class="rp-txt"><small>Ton passager · +50 jetons</small><b id="rp-name">—</b><em id="rp-say"></em></span>
+      <span class="rp-cta" id="rp-cta">Voir</span>
+    </button>
     <div class="panel res-booster" id="res-booster">
       <svg class="ico rb-ico" aria-hidden="true"><use href="#i-booster"/></svg>
       <div class="rb-body">
@@ -409,6 +435,7 @@ window.PompeCamp = (() => {
           <div class="mp-opt"><b>Temps pour répondre</b><div class="seg" id="mp-dur"><button type="button" data-v="10">10 s</button><button type="button" data-v="20">20 s</button><button type="button" data-v="30">30 s</button></div></div>
           <label class="mp-opt mp-switch"><span><b>Classement après chaque manche</b><small>Avec des piques : qui est le boss, qui est le gros bolosse…</small></span><input type="checkbox" id="mp-board" class="switch" checked></label>
           <div class="mp-opt" id="mp-tone-row"><b>Ton des piques</b><div class="seg" id="mp-tone"><button type="button" data-v="soft">😇 Gentil</button><button type="button" data-v="trash">🤡 Trash</button></div></div>
+          <label class="mp-opt mp-switch"><span><b>Manches folles</b><small>Des chansons à l’envers, sous l’eau, accélérées… points doublés</small></span><input type="checkbox" id="mp-folie" class="switch" checked></label>
           <label class="mp-opt mp-switch"><span><b>Jokers autorisés</b><small>Points doublés et Voleur</small></span><input type="checkbox" id="mp-jokers" class="switch" checked></label>
         </div>
         <div class="mp-rules" id="mp-rules"></div>
@@ -569,6 +596,7 @@ window.PompeCamp = (() => {
       <div class="pf-panel" id="pf-settings" hidden>
         <div class="panel set-list">
           <label class="set-row"><span><b>Effets sonores</b><small>Bips, jingles et fanfares</small></span><input type="checkbox" id="set-sound" class="switch"></label>
+          <label class="set-row"><span><b>Manches folles</b><small>Des chansons à l’envers, accélérées, sous l’eau…</small></span><input type="checkbox" id="set-folie" class="switch"></label>
           <label class="set-row"><span><b>Vibrations</b><small>Retour haptique sur mobile</small></span><input type="checkbox" id="set-haptics" class="switch"></label>
           <div class="set-row" id="set-account"><span><b id="acc-title">Compte</b><small id="acc-sub">Non connecté</small></span><button class="btn btn-sm btn-outline" id="acc-btn" type="button">Se connecter</button></div>
         <button class="set-row" id="set-tuto" type="button"><span><b>Revoir le tutoriel</b><small>Comment marche Pompelup</small></span><svg class="ico" aria-hidden="true"><use href="#i-g-chevron"/></svg></button>
@@ -906,6 +934,7 @@ window.PompeCamp = (() => {
   <div class="tv-main" id="tv-main" hidden>
     <header class="tv-head"><span class="tv-logo" data-logo></span><span class="tv-round" id="tv-round"></span><span class="tv-join-hint" id="tv-hint"></span></header>
     <div class="tv-body" id="tv-body"></div>
+    <div class="tw" id="tv-tw" hidden></div>
     <aside class="tv-board" id="tv-board"></aside>
   </div>
   <button class="tv-sound" id="tv-sound" type="button">🔊 Appuie pour activer le son</button>
