@@ -733,4 +733,7 @@ P3.BUILD.carat = (sk, opts) => {
   headBox(g, 1.24, 1.55, 3.5);
   return g;
 };
+
+// Pièces réutilisées par les décors (scripts/scenes3d.js, hors ligne)
+K.parts = { rbox, cyl, tor, lathe, record, capsule3, merge, chain, V3, rng, GOLD, metal };
 })();

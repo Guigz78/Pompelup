@@ -20,11 +20,21 @@
 <body>
 <!-- ================= ÉCRAN D'OUVERTURE : le titre, le temps que le jeu se prépare ================= -->
 <div class="intro" id="intro" aria-hidden="true">
-  <i class="in-rays"></i>
+  <div class="camp" id="intro-camp"></div>
   <div class="in-logo" data-logo></div>
-  <div class="in-stage"><i class="in-plate"></i><span class="in-char" id="intro-char"></span></div>
+  <div class="in-stage"><span class="in-char" id="intro-char"></span></div>
   <p class="in-tip" id="intro-tip"></p>
 </div>
+<script>
+/* Le campement change avec l'heure et la saison ; posé ici pour s'afficher dès la première image */
+window.PompeCamp = (() => {
+  const S = 'assets/scenes/';
+  const now = () => { const d = new Date(), m = d.getMonth(), h = d.getHours() + d.getMinutes() / 60, w = m === 11 || m < 2; return { fam: w ? 'hiver' : 'camp', heure: h >= (w ? 8 : 7) && h < (w ? 17 : 19.5) ? 'jour' : h >= 7 && h < (w ? 19.5 : 22) ? 'soir' : 'nuit' }; };
+  const fill = (el, bus) => { const o = now(), sig = o.fam + o.heure; if (el.dataset.sig !== sig) { el.dataset.sig = sig; el.className = `camp is-${o.heure} is-${o.fam}`; el.innerHTML = `<span class="cp-in"><img class="cp-f" src="${S}${o.fam}-${o.heure}-fond.webp" alt="" draggable="false"><span class="cp-bus"><img class="cp-b" alt="" draggable="false"><i class="cp-disc"></i></span><img class="cp-a" src="${S}${o.fam}-${o.heure}-avant.webp" alt="" draggable="false"><i class="cp-fire"></i></span><span class="cp-air"><i></i><i></i><i></i></span>`; } if (bus) { const b = el.querySelector('.cp-b'), u = `${S}gare-${o.heure}-${bus}.webp`; if (b.getAttribute('src') !== u) { b.onload = () => el.classList.add('has-bus'); b.src = u; } } return o; };
+  return { now, fill };
+})();
+{ const c = document.getElementById('intro-camp'); if (c) PompeCamp.fill(c); }
+</script>
 <script src="logo.js"></script>
 <script>/[?&](tv|cast|room|pay|code)\b/.test(location.search) || (/[?&]noauto\b/.test(location.search) && !/[?&]intro\b/.test(location.search)) || /access_token|error/.test(location.hash) ? document.getElementById('intro').remove() : 0</script>
 <div class="app" id="app">
@@ -33,7 +43,9 @@
   <section class="screen is-active" id="screen-home" aria-label="Accueil">
     <div class="hm">
     <div class="hm-stage" id="hm-stage">
-      <span class="hm-rays" aria-hidden="true"></span><span class="hm-spot is-l" aria-hidden="true"></span><span class="hm-spot is-r" aria-hidden="true"></span>
+      <div class="camp" id="hm-camp" aria-hidden="true"></div>
+      <button class="cp-tap" id="hm-bus" type="button" aria-label="Mon camping-car : klaxonner"></button>
+      <button class="cp-cta" id="hm-bus-cta" type="button" hidden><svg class="ico" aria-hidden="true"><use href="#i-palette"/></svg>Changer de camping-car</button>
       <header class="hm-top">
         <button class="hm-me" id="me-btn" type="button" aria-label="Mon profil">
           <span class="hm-ring" id="hm-ring"><span class="tab-avatar" id="tab-avatar" aria-hidden="true"></span><b class="hm-lvl" id="hh-lvl">1</b></span>
@@ -109,7 +121,7 @@
   <section class="screen screen-game" id="screen-game" aria-label="Partie">
     <header class="game-head">
       <span class="game-gauge" id="game-gauge" aria-label="Jauge booster"><svg class="ico"><use href="#i-booster"/></svg><b id="game-gauge-n">0/10</b></span>
-      <span class="bar bar-lesson" aria-hidden="true"><span id="game-prog"></span></span>
+      <span class="trip" id="trip" aria-hidden="true"><i class="trip-way"><i id="game-prog"></i></i><img class="trip-bus" id="trip-bus" alt=""><svg class="ico trip-flag"><use href="#i-g-flag"/></svg></span>
       <span class="game-x2" id="game-x2" hidden>×2</span>
       <span class="game-combo" id="game-combo" hidden><svg class="ico"><use href="#i-flame"/></svg><b id="game-combo-n">2</b></span>
       <button class="icon-btn" id="btn-quit" type="button" aria-label="Quitter la partie"><svg class="ico"><use href="#i-g-close"/></svg></button>
@@ -122,33 +134,42 @@
     <div class="mp-react" id="mp-react" hidden></div>
     <h1 class="game-title" id="game-title">Quelle est cette chanson ?</h1>
 
-    <div class="host" id="host">
-      <div class="host-bubble" id="host-bubble" aria-live="polite">
-        <button class="speaker" id="btn-replay-audio" type="button" aria-label="Réécouter l’extrait"><svg class="ico"><use href="#i-g-speaker"/></svg></button>
-        <span class="host-say"><span id="host-text">Prêt·e pour le blind test ?</span></span>
+    <!-- Le Pompebus roule dans le paysage, la platine tourne sur son flanc -->
+    <div class="stage road" id="stage">
+      <div class="rd-clip" aria-hidden="true">
+        <div class="rd-land is-on"><i class="rd-sky"></i><i class="rd-sun"></i><i class="rd-far"></i><i class="rd-near"></i></div>
+        <div class="rd-land"><i class="rd-sky"></i><i class="rd-sun"></i><i class="rd-far"></i><i class="rd-near"></i></div>
+        <i class="rd-way"></i><i class="rd-wind"></i>
       </div>
-    </div>
-
-    <div class="stage" id="stage">
-      <div class="disc-wrap" id="hold">
-        <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
-          <circle class="ring-bg" cx="50" cy="50" r="47"></circle>
-          <circle class="ring-fg" id="ring-fg" cx="50" cy="50" r="47" pathLength="100"></circle>
-        </svg>
-        <div class="disc" id="disc">
-          <div class="disc-label" id="disc-label"><span class="disc-q" id="disc-emoji">?</span></div>
-          <img class="disc-art" id="disc-art" alt="">
+      <button class="speaker" id="btn-replay-audio" type="button" aria-label="Réécouter l’extrait"><svg class="ico"><use href="#i-g-speaker"/></svg></button>
+      <div class="host-bubble" id="host-bubble" aria-live="polite"><span id="host-text">En route !</span></div>
+      <div class="bus" id="bus">
+        <i class="bus-in"></i><img class="bus-body" id="bus-body" alt="" draggable="false">
+        <span class="bus-head" id="bus-head" aria-hidden="true"></span>
+        <img class="bus-w w1" alt="" draggable="false"><img class="bus-w w2" alt="" draggable="false">
+        <span class="bus-puff" id="bus-puff" aria-hidden="true"></span>
+        <div class="disc-wrap" id="hold">
+          <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
+            <circle class="ring-bg" cx="50" cy="50" r="47"></circle>
+            <circle class="ring-fg" id="ring-fg" cx="50" cy="50" r="47" pathLength="100"></circle>
+          </svg>
+          <div class="disc" id="disc">
+            <div class="disc-label" id="disc-label"><span class="disc-q" id="disc-emoji">?</span></div>
+            <img class="disc-art" id="disc-art" alt="">
+          </div>
+          <div class="tonearm" id="tonearm" aria-hidden="true"><i class="ta-base"></i><i class="ta-rod"></i><i class="ta-head"></i></div>
+          <div class="timer-num" id="timer-num" aria-live="off">20</div>
         </div>
-        <div class="tonearm" id="tonearm" aria-hidden="true"><i class="ta-base"></i><i class="ta-rod"></i><i class="ta-head"></i></div>
-        <div class="timer-num" id="timer-num" aria-live="off">20</div>
       </div>
-      <div class="stage-status" id="stage-status">On chauffe les platines…</div>
+      <div class="stage-status" id="stage-status">On démarre…</div>
+      <div class="combo" id="combo" aria-live="polite"></div>
+    </div>
+    <div class="under" id="under">
       <div class="rapid" id="rapid" hidden>
         <div class="hold-hint" id="hold-hint">Maintiens le disque pour écouter</div>
         <div class="stems" id="stems" role="group" aria-label="Pistes"></div>
       </div>
       <div class="clues" id="clues" hidden></div>
-      <div class="combo" id="combo" aria-live="polite"></div>
     </div>
 
     <div class="answer" id="answer">
@@ -422,6 +443,7 @@
         <button type="button" data-go="coin-shop" id="nav-coins">Jetons</button>
         <button type="button" data-go="sh-boosters">Boosters</button>
         <button type="button" data-go="sh-skins">Skins</button>
+        <button type="button" data-go="sh-bus">Camping-cars</button>
         <button type="button" data-go="sh-vinyls">Vinyles</button>
         <button type="button" data-go="sh-jokers">Jokers</button>
         <button type="button" data-go="sh-style">Style</button>
@@ -477,6 +499,11 @@
         <div class="item-grid" id="shop-skin"></div>
       </section>
 
+      <section id="sh-bus" class="shop-sec">
+        <h2 class="shop-h">Camping-cars <small>ils roulent pendant tes parties</small></h2>
+        <div class="item-grid" id="shop-theme"></div>
+      </section>
+
       <section id="sh-vinyls" class="shop-sec">
         <h2 class="shop-h">Vinyles <small>complète ta collection</small></h2>
         <div class="vshop">
@@ -498,9 +525,6 @@
 
       <h2 class="shop-h">Vinyles de platine <small>le disque en partie</small></h2>
       <div class="item-grid item-grid-3" id="shop-disc"></div>
-
-      <h2 class="shop-h">Scènes <small>le fond de la partie</small></h2>
-      <div class="item-grid item-grid-3" id="shop-theme"></div>
 
       <h2 class="shop-h">Effets de victoire <small>quand tu trouves</small></h2>
       <div class="item-grid item-grid-3" id="shop-fx"></div>

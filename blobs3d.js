@@ -924,25 +924,33 @@ function boxOf(o, box = new T.Box3()) {
   return box;
 }
 // Cadre la caméra sur une boîte (personnage entier, tête seule…)
-function fitCamera(cam, box, pad, up = .04) {
+function fitCamera(cam, box, pad, up = .04, padY = pad) {
   const size = box.getSize(new T.Vector3()), c = box.getCenter(new T.Vector3());
   const t = Math.tan(T.MathUtils.degToRad(cam.fov / 2));
-  const dist = Math.max(size.y / (2 * t), size.x / (2 * t * cam.aspect)) * pad + size.z / 2;
+  const dist = Math.max(size.y / (2 * t) * padY, size.x / (2 * t * cam.aspect) * pad) + size.z / 2;
   cam.position.set(c.x, c.y + size.y * up, c.z + dist);
   cam.lookAt(c.x, c.y, c.z);
   cam.updateProjectionMatrix();
 }
 // Lumières communes aux images fixes et à la 3D en direct (réglées pour garder des couleurs franches)
 const EXPO = .77;
-function lights(scene, res) {
-  scene.add(new T.HemisphereLight(0xDDEBFF, 0xE2CDB6, .45));
-  const key = new T.DirectionalLight(0xFFF1E0, 1.14); key.position.set(-3, 5, 5);
+// jour (par défaut), soir ou nuit : mêmes lampes, autres couleurs. La nuit, l'appoint devient le feu de camp
+const LUM = {
+  jour: { hemi: [0xDDEBFF, 0xE2CDB6, .45], key: [0xFFF1E0, 1.14, -3, 5, 5], fill: [0xFFFFFF, .22, 3, 1.5, 4], rim: [0xFFFFFF, .45], rim2: [0xE4DCFF, .3] },
+  soir: { hemi: [0xFFD9BC, 0xC99A86, .42], key: [0xFFD0A0, 1.12, -4, 3.4, 4.4], fill: [0xFFA25C, .34, 3, .8, 4], rim: [0xFFB27A, .7], rim2: [0xB79BE8, .5] },
+  nuit: { hemi: [0x9FB2FF, 0x6A5A8A, .4], key: [0xC9D6FF, .66, -2.4, 5, 5], fill: [0xFF9A48, .74, 3.4, .6, 3.4], rim: [0xFFCB8A, .85], rim2: [0x8FA6FF, .6] },
+};
+function lights(scene, res, heure) {
+  const L = LUM[heure] || LUM.jour;
+  scene.add(new T.HemisphereLight(...L.hemi));
+  const key = new T.DirectionalLight(L.key[0], L.key[1]); key.position.set(...L.key.slice(2));
   key.castShadow = true; key.shadow.mapSize.set(res, res); key.shadow.bias = -.0003; key.shadow.normalBias = .02; key.shadow.radius = 3;
   Object.assign(key.shadow.camera, { left: -3, right: 3, top: 4, bottom: -1, near: .5, far: 20 });
   scene.add(key);
-  const fill = new T.DirectionalLight(0xFFFFFF, .22); fill.position.set(3, 1.5, 4); scene.add(fill);
-  const rim = new T.DirectionalLight(0xFFFFFF, .45); rim.position.set(1, 3, -4); scene.add(rim);
-  const rim2 = new T.DirectionalLight(0xE4DCFF, .3); rim2.position.set(-3.5, 2.5, -2); scene.add(rim2);   // contre-jour froid : reflets sur les cheveux
+  const fill = new T.DirectionalLight(L.fill[0], L.fill[1]); fill.position.set(...L.fill.slice(2)); scene.add(fill);
+  const rim = new T.DirectionalLight(...L.rim); rim.position.set(1, 3, -4); scene.add(rim);
+  const rim2 = new T.DirectionalLight(...L.rim2); rim2.position.set(-3.5, 2.5, -2); scene.add(rim2);   // contre-jour froid : reflets sur les cheveux
+  key.userData.feu = heure === 'nuit' ? fill : null;
   return key;
 }
 const castAll = ch => ch.traverse(o => { if (!o.isMesh) return; let q = o, fx = false; while (q && q !== ch) { if (q.userData.fx) { fx = true; break; } q = q.parent; } o.castShadow = o.receiveShadow = !fx && !o.material.transparent; });
@@ -1079,7 +1087,7 @@ function live(host, sk, opts = {}) {
   const r = liveRenderer(); if (!r) return null;
   const n0 = trash.length, scene = new T.Scene(), turn = new T.Group(), rest = opts.turn ?? sk.turn ?? -.22;
   let ch, stage = null;
-  const key = lights(scene, 1024);
+  const key = lights(scene, 1024, opts.heure), feu = key.userData.feu;
   try {
     ch = build(sk, Object.assign({}, opts, { live: true, head: false, sit: false, lying: false }));
     if (opts.stage) { stage = vinylStage(typeof opts.stage === 'string' ? opts.stage : undefined); const k = sk.podium || .85; stage.scale.set(k, 1, k); }
@@ -1098,8 +1106,9 @@ function live(host, sk, opts = {}) {
   const size = () => {
     const W = host.clientWidth, H = host.clientHeight; if (!W || !H) return;
     r.setPixelRatio(L.dpr); r.setSize(W * (1 + 2 * m.x), H * (1 + m.top + m.bottom), false);
-    cam.aspect = W / H; fitCamera(cam, box, opts.pad || 1.1, stage ? .22 : .04);
-    cam.setViewOffset(W, H, -W * m.x, -H * m.top, W * (1 + 2 * m.x), H * (1 + m.top + m.bottom));
+    cam.aspect = W / H; fitCamera(cam, box, opts.pad || 1.1, opts.up ?? (stage ? .22 : .04), opts.padY);
+    let dy = 0; if (opts.feet) { cam.clearViewOffset(); cam.updateMatrixWorld(); dy = ((1 - new T.Vector3(0, 0, 0).project(cam).y) / 2 - opts.feet) * H; }   // pieds posés toujours à la même hauteur
+    cam.setViewOffset(W, H, -W * m.x, -H * m.top + dy, W * (1 + 2 * m.x), H * (1 + m.top + m.bottom));
   };
   const setMood = md => { if (L.mood === md || !R.moods[md]) return; Object.entries(R.moods).forEach(([k, v]) => { v.visible = k === md; }); L.mood = md; };
   const play = (name, beats = 8) => { const n = DANCES[name] ? name : 'groove'; if (L.dance !== n) { L.prev = L.pose; L.mix = 0; } L.dance = n; L.b0 = L.t * bpm / 60; L.until = L.t + beats * 60 / bpm; setMood(n === 'idle' || n === 'wave' ? (opts.mood || 'happy') : n === 'sad' ? 'sad' : 'grin'); };
@@ -1134,6 +1143,7 @@ function live(host, sk, opts = {}) {
     R.eyes.forEach(e => { e.scale.y = Math.min(1, cl); });
     if (stage) stage.userData.disc.rotation.y = -L.t * 1.1;
     R.tick.forEach(f => f(L.t, b, dt));
+    if (feu) feu.intensity = .74 + .1 * Math.sin(L.t * 9) + .07 * Math.sin(L.t * 23 + 1);   // le feu vacille
     if (opts.onFrame) opts.onFrame(L.t, b);
     r.render(scene, cam);
     if (L.n === 0) { host.classList.add('is-live'); opts.onReady?.(); }
@@ -1143,7 +1153,7 @@ function live(host, sk, opts = {}) {
   // le doigt : glisser = tourner, taper = danser
   const down = e => { L.drag = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, lx: e.clientX, lt: performance.now() }; L.vyaw = 0; };
   const move = e => { const d = L.drag; if (!d) return; const dx = e.clientX - d.lx, now = performance.now(); if (Math.abs(e.clientX - d.x) > 6) { d.moved = true; if (cv.setPointerCapture) { try { cv.setPointerCapture(e.pointerId); } catch (er) {} } } if (d.moved) { L.yaw += dx * .012; L.vyaw = L.vyaw * .5 + dx * .012 / Math.max(.008, (now - d.lt) / 1000) * .5; } d.lx = e.clientX; d.lt = now; };
-  const up = e => { const d = L.drag; L.drag = null; L.hold = 1.6; if (!d) return; if (!d.moved && e.type === 'pointerup' && performance.now() - d.t < 500) { opts.onTap ? opts.onTap(H) : play(sig, 8); } };
+  const up = e => { const d = L.drag; L.drag = null; L.hold = 1.6; if (!d) return; if (!d.moved && e.type === 'pointerup' && performance.now() - d.t < 500) { const q = host.getBoundingClientRect(); opts.onTap ? opts.onTap(H, { x: (e.clientX - q.left) / q.width, y: (e.clientY - q.top) / q.height }) : play(sig, 8); } };
   if (opts.touch !== false) { [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up]].forEach(([n, f]) => { cv.addEventListener(n, f); L.off.push(() => cv.removeEventListener(n, f)); }); cv.style.pointerEvents = 'auto'; cv.style.cursor = 'grab'; }
   else cv.style.pointerEvents = 'none';
   const H = { play, mood: setMood, stop: () => { if (LV.cur === L) stopLive(); }, host, sk, get on() { return LV.cur === L; }, get dance() { return L.dance; } };

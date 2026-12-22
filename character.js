@@ -76,8 +76,6 @@ const ACCESSORIES = [
   { id: 'chain', slot: 'neck', type: 'chain', color: '#FBBF24', name: 'Chaîne en or', rarity: 'rare', price: 350 },
   { id: 'medal', slot: 'neck', type: 'medal', color: '#F97316', name: 'Médaille vinyle', rarity: 'epic', price: 600 },
 ];
-const SLOTS_UNUSED = { head: 'Tête', eyes: 'Yeux', ears: 'Oreilles', neck: 'Cou' };
-
 const SLOTS = { head: 'Tête', eyes: 'Yeux', ears: 'Oreilles', neck: 'Cou' };
 const accById = id => ACCESSORIES.find(a => a.id === id);
 
@@ -95,18 +93,19 @@ function keyOf(sk, opts) {
   return JSON.stringify([sk.id || '', sk.kind || sk.shape, sk.color || sk.top, opts.mood || 'happy', opts.head ? 1 : opts.lying ? 2 : opts.sit ? 3 : 0, opts.pose || '', Object.keys(a).sort().map(k => a[k] && (a[k].id || a[k].type + a[k].color))]);
 }
 // Images déjà prêtes (skins.js + assets/skins) : affichage immédiat, aucun calcul 3D sur le téléphone.
-// Elles servent pour la tenue et l'humeur d'origine ; le reste (accessoires, assis, triste…) est calculé.
-const PRE = window.PompeSkins || null, tag = a => a ? a.id || a.type + a.color : '';
+// Elles servent pour la tenue d'origine, content, ravi ou triste ; le reste (accessoires, assis…) est calculé.
+const PRE = window.PompeSkins || null, tag = a => a ? a.id || a.type + a.color : '', SUF = { happy: '', grin: 'g', sad: 's' };
 function ready(sk, opts) {
-  if (!PRE || !PRE.ids.includes(sk.id) || opts.sit || opts.lying || opts.pose || opts.dance || opts.turn != null || (opts.mood && opts.mood !== 'happy')) return null;
+  if (!PRE || !PRE.ids.includes(sk.id) || opts.sit || opts.lying || opts.pose || opts.dance || opts.turn != null || !((opts.mood || 'happy') in SUF)) return null;
   const base = sk.acc || {}, a = mergeAccs(sk, opts.accs);
   if (sk.kind === 'human') for (const k of Object.keys(Object.assign({}, a, base))) if (tag(a[k]) !== tag(base[k])) return null;
-  return `${PRE.dir}${sk.id}${opts.head ? '-h' : ''}.webp?v=${PRE.v}`;
+  const x = (opts.head ? 'h' : '') + SUF[opts.mood || 'happy'];
+  return `${PRE.dir}${sk.id}${x ? '-' + x : ''}.webp?v=${PRE.v}`;
 }
 const altOf = sk => String(sk.name || '').replace(/"/g, '&quot;');
 function html(sk, opts = {}) {
   const url = ready(sk, opts);
-  if (url) return `<img class="char char3d is-ready${opts.head ? ' char-head' : ''}" src="${url}" alt="${altOf(sk)}" draggable="false" data-pre="${sk.id}${opts.head ? '-h' : ''}" onerror="PompeChar.fix(this)">`;
+  if (url) return `<img class="char char3d is-ready${opts.head ? ' char-head' : ''}" src="${url}" alt="${altOf(sk)}" draggable="false" data-pre="${sk.id}|${opts.mood || 'happy'}|${opts.head ? 1 : ''}" onerror="PompeChar.fix(this)">`;
   return draw(sk, opts);
 }
 function draw(sk, opts = {}) {
@@ -116,8 +115,8 @@ function draw(sk, opts = {}) {
 }
 // Image introuvable (hors ligne…) : on la calcule sur place
 function fix(img) {
-  const k = img.dataset.pre || '', head = k.endsWith('-h'), sk = SKINS.find(s => s.id === (head ? k.slice(0, -2) : k)); img.onerror = null;
-  if (sk) { const t = document.createElement('template'); t.innerHTML = draw(sk, { head }); img.replaceWith(t.content.firstChild); }
+  const [id, mood, h] = (img.dataset.pre || '').split('|'), sk = SKINS.find(s => s.id === id); img.onerror = null;
+  if (sk) { const t = document.createElement('template'); t.innerHTML = draw(sk, { head: !!h, mood }); img.replaceWith(t.content.firstChild); }
 }
 // Personnage vivant (3D en direct) posé par-dessus l'image fixe de « host »
 const live = (host, sk, opts = {}) => window.Pompe3D?.live ? window.Pompe3D.live(host, sk, Object.assign({}, opts, { accs: mergeAccs(sk, opts.accs) })) : null;

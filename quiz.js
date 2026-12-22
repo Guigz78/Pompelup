@@ -164,12 +164,18 @@ const COSMETICS = {
     { id: 'gold', name: 'Disque d’or', rarity: 'legendary', unlock: 'level', desc: 'Réservé aux légendes du blind test.' },
   ],
   theme: [
-    { id: 'nuit', name: 'Nuit violette', rarity: 'common', price: 0, desc: 'La scène d’origine de Pompelup.' },
-    { id: 'sunset', name: 'Coucher de soleil', rarity: 'rare', price: 400, desc: 'Orange et rose, ambiance plage.' },
-    { id: 'ocean', name: 'Océan', rarity: 'rare', price: 400, desc: 'Bleu profond et reflets turquoise.' },
-    { id: 'retro', name: 'Rétro 70s', rarity: 'epic', price: 650, desc: 'Brun, moutarde et boule à facettes.' },
-    { id: 'club', name: 'Club laser', rarity: 'epic', unlock: 'perfect', desc: 'Noir total, lasers vert et violet.' },
-    { id: 'aurora', name: 'Aurore boréale', rarity: 'legendary', unlock: 'streak', desc: 'Le ciel du Grand Nord en fond de scène.' },
+    { id: 'nuit', bus: 'classic', name: 'Le Pompebus', rarity: 'common', price: 0, desc: 'Le camping-car d’origine : bandes années 70 et pavillon de gramophone sur le toit.' },
+    { id: 'sunset', bus: 'sunset', name: 'Coucher de soleil', rarity: 'rare', price: 400, desc: 'Deux planches de surf, un palmier et la plage à chaque virage.' },
+    { id: 'retro', bus: 'retro', name: 'Moutarde 70', rarity: 'rare', price: 650, desc: 'Moutarde, orange et boule à facettes : le bus de mamie, version discothèque.' },
+    { id: 'burger', bus: 'burger', name: 'Pompe-Burger', rarity: 'rare', price: 700, desc: 'Un burger géant sur le toit. Oui, il est livré avec la sauce.' },
+    { id: 'ocean', bus: 'requin', name: 'Le Requin', rarity: 'epic', price: 1200, desc: 'Aileron, dents et mauvaise humeur. Personne ne te doublera.' },
+    { id: 'safari', bus: 'safari', name: 'Zébré', rarity: 'epic', price: 1200, desc: 'Impossible à perdre sur un parking. Ou alors dans un troupeau.' },
+    { id: 'flammes', bus: 'flammes', name: 'Hot-Rod', rarity: 'epic', price: 1500, desc: 'Flammes peintes à la main et pots d’échappement qui crachent du feu.' },
+    { id: 'club', bus: 'club', name: 'Club laser', rarity: 'epic', unlock: 'perfect', desc: 'Néons vert et violet, gyrophares : une boîte de nuit sur roues.' },
+    { id: 'aurora', bus: 'aurora', name: 'Aurore boréale', rarity: 'legendary', unlock: 'streak', desc: 'Le ciel du Grand Nord sur la carrosserie et deux pingouins sur le toit.' },
+    { id: 'galaxie', bus: 'galaxie', name: 'La Soucoupe', rarity: 'legendary', price: 3500, desc: 'Peinture galaxie et un copilote… venu de très loin.' },
+    { id: 'or', bus: 'or', name: 'Tout en or', rarity: 'legendary', price: 5000, desc: 'Une couronne sur le toit. Discret, donc.' },
+    { id: 'noel', bus: 'noel', name: 'Traîneau de Noël', rarity: 'legendary', price: 2500, season: 'noel', desc: 'Des cadeaux plein le toit, des bois de renne et un nez rouge qui brille.' },
   ],
   fx: [
     { id: 'sparks', name: 'Étincelles', rarity: 'common', price: 0, glyphs: ['sparkle', 'star', 'sparkle'], desc: 'Une gerbe d’étoiles dorées.' },
@@ -182,8 +188,8 @@ const COSMETICS = {
   acc: window.PompeChar.ACCESSORIES,
 };
 const KINDS = ['skin', 'acc', 'disc', 'theme', 'fx'];
-const KIND_NAME = { skin: 'Skin', acc: 'Accessoire', disc: 'Vinyle de platine', theme: 'Scène', fx: 'Effet de victoire' };
-const KIND_NAMES = { skin: 'Skins', acc: 'Accessoires', disc: 'Vinyles de platine', theme: 'Scènes', fx: 'Effets de victoire' };
+const KIND_NAME = { skin: 'Skin', acc: 'Accessoire', disc: 'Vinyle de platine', theme: 'Camping-car', fx: 'Effet de victoire' };
+const KIND_NAMES = { skin: 'Skins', acc: 'Accessoires', disc: 'Vinyles de platine', theme: 'Camping-cars', fx: 'Effets de victoire' };
 const itemOf = (kind, id) => COSMETICS[kind]?.find(i => i.id === id);
 const itemName = (kind, it) => it.name;
 const mySkin = () => window.PompeChar.byId(store.equip.skin);
@@ -208,6 +214,7 @@ function seasonEnd(it, now = new Date()) {
   return null;
 }
 const onSale = it => !it.season || !!seasonEnd(it);
+const forSale = kind => COSMETICS[kind].filter(it => isOwned(kind, it.id) || onSale(it));   // hors saison, un objet de saison n'apparaît que si on l'a
 const seasonDays = it => { const e = seasonEnd(it); return e ? Math.max(1, Math.ceil((e - Date.now()) / 864e5)) : 0; };
 // Couleurs de la scène derrière un personnage : les mythiques ont chacun la leur
 const STAGES = { epic: ['#DFA0FF', '#8C43E6', '#351A7E'], legendary: ['#FFD98A', '#D9702E', '#4A1B66'] };
@@ -217,7 +224,7 @@ const paintStage = (el, it) => stageOf(it).forEach((col, k) => el.style.setPrope
 /* Pose un personnage dans « host » : l'image tout de suite, puis la 3D vivante par-dessus.
    Rien ne se passe si c'est déjà le bon personnage. */
 function mountChar(host, sk, o = {}) {
-  const sig = JSON.stringify([sk.id, o.accs || 0, o.mood || '', o.stage || '']);
+  const sig = JSON.stringify([sk.id, o.accs || 0, o.mood || '', o.stage || '', o.heure || '']);
   if (host.dataset.sig === sig && (host._wait || host._live?.on || host._flat)) return;
   host._live?.stop(); clearTimeout(host._wait);
   if (host.dataset.sig !== sig || !host.firstElementChild) host.innerHTML = charHTML(sk, { mood: o.mood, accs: o.accs });
@@ -225,7 +232,7 @@ function mountChar(host, sk, o = {}) {
   host._wait = setTimeout(() => {
     host._wait = null;
     if (!host.offsetParent) { host.dataset.sig = ''; return; }
-    host._live = window.PompeChar.live(host, sk, Object.assign({ mood: 'happy' }, o, { onTap: h => { o.onTap?.(); h.play(sk.dance || 'groove', 8); danceSound(); buzz(15); } }));
+    host._live = window.PompeChar.live(host, sk, Object.assign({ mood: 'happy' }, o, { onTap: (h, p) => { if (o.onSide && p && (p.x < .1 || p.x > .9)) return o.onSide(); o.onTap?.(); h.play(sk.dance || 'groove', 8); danceSound(); buzz(15); } }));
     host._flat = !host._live;   // appareil trop lent : on garde l'image
   }, Math.max(o.delay ?? 90, INTRO_END - performance.now()));
 }
@@ -246,7 +253,7 @@ function danceSound(beats = 8, bpm = 112) {
 function discPrevHTML(id) { return `<span class="disc-prev skin-${id}"></span>`; }
 function itemPreviewHTML(kind, it) {
   if (kind === 'disc') return discPrevHTML(it.id);
-  if (kind === 'theme') return `<span class="theme-prev theme-${it.id}">${discPrevHTML(store.equip.disc)}</span>`;
+  if (kind === 'theme') return `<span class="bus-prev">${busHTML(it.bus)}</span>`;
   if (kind === 'fx') return `<span class="fx-prev">${[0, 1, 2].map(i => it.glyphs[i % it.glyphs.length]).map(g => g === 'coin' ? '<i class="coin"></i>' : `<i>${ico(g)}</i>`).join('')}</span>`;
   if (kind === 'acc') { const me = mySkin().kind === 'human' ? mySkin() : itemOf('skin', 'rookie'); return `<span class="char-prev acc-prev">${charHTML(me, { accs: myAccs(it) })}</span>`; }   // les mythiques gardent leur tenue
   return `<span class="char-prev">${charHTML(it)}</span>`;
@@ -469,7 +476,7 @@ function claimMissionBonus() {
 /* Offre du jour */
 function dealOfTheDay() {
   const cands = [];
-  for (const kind of KINDS) COSMETICS[kind].forEach(it => { if (it.price > 0 && it.rarity !== 'mythic' && !isOwned(kind, it.id)) cands.push({ kind, it }); });
+  for (const kind of KINDS) COSMETICS[kind].forEach(it => { if (it.price > 0 && it.rarity !== 'mythic' && !it.season && !isOwned(kind, it.id)) cands.push({ kind, it }); });
   if (!cands.length) return null;
   const d = cands[hashStr(`deal-${dayKey()}`) % cands.length];
   return Object.assign(d, { price: Math.round(d.it.price * .6 / 10) * 10 });
@@ -762,6 +769,11 @@ const sfx = {
   booster: () => { [84, 88, 91, 96].forEach((m, i) => bell(m, i * .05, .06, .9)); pad([72, 76, 79], 0, .02, 1.2); },
   needle: () => { noise(.08, 2500, 1800, .05, 'highpass'); tone(90, .18, 'sine', .08, .02, 55); },
   whoosh: () => noise(.5, 500, 2200, .07, 'bandpass'),
+  // Le camping-car : klaxon deux tons, moteur qui s'emballe, pneus qui crissent, pot d'échappement
+  honk: () => [[0, .12], [.18, .32]].forEach(([t, d]) => [349, 440, 523].forEach((f, k) => { rawTone(f, d, 'square', .034 - k * .006, t); rawTone(f * 1.006, d, 'sawtooth', .02, t); })),
+  vroom: (d = .55) => { tone(58, d, 'sawtooth', .075, 0, 150); tone(87, d, 'square', .03, 0, 224); noise(d, 180, 900, .1, 'lowpass'); },
+  skid: () => { noise(.42, 2600, 1300, .075, 'bandpass'); tone(980, .34, 'triangle', .03, 0, 620); },
+  putt: () => [0, .11, .24].forEach((t, k) => { noise(.09, 420, 130, .24 - k * .04, 'lowpass', t); tone(92 - k * 12, .1, 'square', .04, t, 48); }),
   // La pochette qui glisse : papier + petit bruit sourd
   tear: () => { noise(.6, 900, 2600, .09, 'bandpass'); tone(110, .25, 'sine', .08, .45, 70); },
   zip: p => mallet(55 + Math.round(p * 17), 0, .03, .12),
@@ -1014,7 +1026,23 @@ function renderHomeStage() {
   const sk = mySkin();
   paintStage($('#hm-stage'), sk);
   $('#hm-gift').hidden = store.gift === dayKey();
-  mountChar($('#hm-char'), sk, { accs: myAccs(), stage: stageOf(sk)[0] });
+  const { heure } = campFill($('#hm-camp'));
+  $('#hm-stage').dataset.heure = heure;
+  mountChar($('#hm-char'), sk, { accs: myAccs(), heure, pad: 1.1, padY: 1.34, up: .1, feet: .86, onSide: honkBus });
+}
+if (window.ResizeObserver) new ResizeObserver(() => { const e = $('#hm-stage'); if (e.clientHeight) { e.style.setProperty('--sh', `${e.clientHeight}px`); e.style.setProperty('--sw', `${e.clientWidth}px`); } }).observe($('#hm-stage'));
+// Le campement du joueur : la vallée, son camping-car et son disque sur la platine
+function campFill(el) {
+  const o = window.PompeCamp.fill(el, busOf()), d = $('.cp-disc', el);
+  if (d.dataset.d !== store.equip.disc) { d.dataset.d = store.equip.disc; d.innerHTML = discPrevHTML(store.equip.disc); }
+  return o;
+}
+// Un petit coup de klaxon, et le raccourci pour changer de camping-car
+let ctaT = 0;
+function honkBus() {
+  unlockAudio(); sfx.honk(); buzz([25, 40, 25]);
+  const c = $('#hm-camp'); c.classList.remove('is-honk'); void c.offsetWidth; c.classList.add('is-honk');
+  const b = $('#hm-bus-cta'); b.hidden = false; clearTimeout(ctaT); ctaT = setTimeout(() => { b.hidden = true; }, 5000);
 }
 function ownedIds() { return Object.keys(store.coll).filter(id => SONG.has(id)); }
 function renderMissionsCard() {
@@ -1099,7 +1127,7 @@ function startGame(cfg) {
   $('.game-score').hidden = !!cfg.daily;
   $('#game-combo').hidden = true;
   $('#game-x2').hidden = true;
-  $('#game-prog').style.width = '0';
+  tripAt(0);
   updateGameGauge();
   applySkins();
   $('#screen-game').classList.toggle('is-rapid', cfg.mode === 'stems');
@@ -1110,10 +1138,69 @@ function startGame(cfg) {
   $('#screen-game').classList.toggle('is-tv', tvCtl);
   player.muted = tvCtl;
   show('game');
+  roadStart(cfg);
   G.songs.slice(0, 2).forEach(fetchPreview);
   startRound();
 }
+// Trajet en haut de l'écran : le petit camping-car avance à chaque chanson
+function tripAt(k) { $('#trip').style.setProperty('--p', Math.max(0, Math.min(1, k)).toFixed(4)); }
 function updateGameGauge() { $('#game-gauge-n').textContent = `${store.gauge}/${GAUGE_MAX}`; }
+
+/* ================= LA ROUTE : le Pompebus roule pendant la partie =================
+   Deux paysages superposés (l'un s'efface pendant que l'autre arrive), la route et les roues :
+   tout avance à la même vitesse, qu'on accélère ou qu'on freine sans à-coup. */
+const DECORS = {
+  foret: { sky: ['#4FB0E8', '#C9EDF8'], sun: '#FFF6CF' }, canyon: { sky: ['#FF9A5E', '#FFE6B8'], sun: '#FFF3C9' }, neige: { sky: ['#8EC5F2', '#EAF5FF'], sun: '#FFFFFF' },
+  plage: { sky: ['#37B7E6', '#CDF3F7'], sun: '#FFF2B8' }, ville: { sky: ['#160E3C', '#6A3FA0'], sun: '#F6E9C9', night: true }, lune: { sky: ['#07061C', '#322A6B'], sun: '#8FC8FF', night: true },
+};
+const SCN = 'assets/scenes/';
+const busOf = () => itemOf('theme', store.equip.theme)?.bus || 'classic';
+// Petit camping-car réutilisable (boutique, salon…) : carrosserie, roues et platine
+const busHTML = (id, o = {}) => `<span class="bus is-static"><i class="bus-in"></i><img class="bus-body" src="${SCN}bus-${id}.webp" alt="" loading="lazy" draggable="false">${o.head ? `<span class="bus-head">${o.head}</span>` : ''}<img class="bus-w w1" src="${SCN}roue-${id}.webp" alt="" loading="lazy"><img class="bus-w w2" src="${SCN}roue-${id}.webp" alt="" loading="lazy"><span class="bus-disc">${discPrevHTML(store.equip.disc)}</span></span>`;
+const ROAD = { anims: [], v: 0, to: 0, raf: 0, on: 0, decor: null, order: [] };
+function roadStart(cfg) {
+  const id = busOf();
+  $('#bus-body').src = $('#trip-bus').src = `${SCN}bus-${id}.webp`; $$('#bus .bus-w').forEach(w => { w.src = `${SCN}roue-${id}.webp`; });
+  $('#bus-head').innerHTML = ['happy', 'grin', 'sad'].map(m => `<span data-m="${m}">${meHTML({ head: true, mood: m })}</span>`).join('');
+  // Voyage différent à chaque partie ; la dernière étape se passe toujours sur la Lune
+  const seed = cfg.fixed ? hashStr(cfg.fixed.join('')) : Math.floor(Math.random() * 1e6), all = ['foret', 'canyon', 'neige', 'plage', 'ville'];
+  ROAD.order = all.map((d, k) => [d, hashStr(d + seed)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+  $('#stage').classList.remove('is-fever', 'is-fail', 'is-boost', 'is-hurry');
+  roadHead('happy'); roadLayout(); roadAnims(); roadSpeed(.35, 0);
+}
+function roadLayout() { const st = $('#stage'), h = st.clientHeight, w = st.clientWidth; if (!h) return; const bw = Math.min((h * .93 + 16) / .9, w * 1.14); st.style.setProperty('--sh', `${h}px`); st.style.setProperty('--bw', `${bw}px`); }
+function roadAnims() {
+  ROAD.anims.forEach(a => a.cancel()); ROAD.anims = [];
+  if (REDUCED || !$('#bus').animate) return;
+  const go = (el, to, ms) => { const a = el.animate([{ transform: 'translate3d(0,0,0)' }, { transform: `translate3d(${to},0,0)` }], { duration: ms, iterations: Infinity }); ROAD.anims.push(a); };
+  $$('.rd-far').forEach(e => go(e, '-33.3333%', 52000)); $$('.rd-near').forEach(e => go(e, '-33.3333%', 9800)); go($('.rd-way'), '-33.3333%', 2600);
+  $$('#bus .bus-w').forEach(e => ROAD.anims.push(e.animate([{ transform: 'translate(-50%, -50%) rotate(0deg)' }, { transform: 'translate(-50%, -50%) rotate(360deg)' }], { duration: 1350, iterations: Infinity })));
+}
+// Vitesse visée, atteinte en douceur
+function roadSpeed(v, ms = 450) {
+  cancelAnimationFrame(ROAD.raf); const from = ROAD.v, t0 = performance.now();
+  const step = t => { const k = ms ? Math.min(1, (t - t0) / ms) : 1; ROAD.v = from + (v - from) * (1 - (1 - k) ** 2); ROAD.anims.forEach(a => { a.playbackRate = Math.max(.0001, ROAD.v); }); if (k < 1) ROAD.raf = requestAnimationFrame(step); };
+  step(t0);
+}
+function roadHead(m) { $$('#bus-head [data-m]').forEach(s => { s.hidden = s.dataset.m !== m; }); }
+function roadDecor(id) {
+  if (!DECORS[id] || ROAD.decor === id) return;
+  const L = $$('.rd-land'), d = DECORS[id], next = L[ROAD.on = 1 - ROAD.on], prev = L[1 - ROAD.on]; ROAD.decor = id;
+  next.style.setProperty('--k1', d.sky[0]); next.style.setProperty('--k2', d.sky[1]); next.style.setProperty('--sun', d.sun); next.dataset.d = id;
+  $('.rd-far', next).style.backgroundImage = `url(${SCN}${id}-loin.webp)`; $('.rd-near', next).style.backgroundImage = `url(${SCN}${id}-pres.webp)`;
+  next.classList.add('is-on'); prev.classList.remove('is-on'); $('#stage').classList.toggle('is-night', !!d.night);
+}
+const roadDecorOf = i => { const n = G.songs.length; return n > 1 && i === n - 1 && !G.cfg.endless ? 'lune' : ROAD.order[(n >= 10 ? i >> 1 : i) % ROAD.order.length]; };
+function roadRound(i) {
+  const st = $('#stage'); st.classList.remove('is-fail', 'is-boost', 'is-hurry'); roadHead('happy'); roadLayout();
+  roadDecor(roadDecorOf(i)); roadSpeed(1, 600);
+  const nx = i + 1 < G.songs.length ? roadDecorOf(i + 1) : null; if (nx && nx !== ROAD.decor) ['loin', 'pres'].forEach(k => { new Image().src = `${SCN}${nx}-${k}.webp`; });   // prochain décor prêt d'avance
+}
+function roadWin() { const st = $('#stage'); st.classList.remove('is-hurry', 'is-boost'); void st.offsetWidth; st.classList.add('is-boost'); roadHead('grin'); roadSpeed(G.fever ? 6 : 4.2, 220); clearTimeout(ROAD.t); ROAD.t = setTimeout(() => roadSpeed(G.fever ? 2.6 : 1.5, 900), 900); puffs('note'); }
+function roadFail() { const st = $('#stage'); st.classList.remove('is-hurry', 'is-boost'); st.classList.add('is-fail'); roadHead('sad'); clearTimeout(ROAD.t); roadSpeed(0, 420); puffs('smoke'); }
+function puffs(kind) { if (REDUCED) return; const b = $('#bus-puff'); for (let k = 0; k < 6; k++) { const i = document.createElement('i'); i.className = `pf pf-${kind}`; i.style.setProperty('--d', `${k * .09}s`); i.style.setProperty('--y', `${-20 - Math.random() * 46}px`); i.style.setProperty('--x', `${-30 - Math.random() * 60}px`); if (kind === 'note') i.innerHTML = ico(['g-note', 'g-star', 'g-heart'][k % 3]); b.appendChild(i); setTimeout(() => i.remove(), 1500); } }
+// Le cadre change de taille (réponses qui arrivent, clavier, rotation) : le bus suit
+if (window.ResizeObserver) new ResizeObserver(() => roadLayout()).observe($('#stage')); else window.addEventListener('resize', () => { if (currentScreen() === 'game') roadLayout(); });
 
 async function resolveRound(i) {
   const lyr = G.cfg.mode === 'lyrics';
@@ -1203,13 +1290,14 @@ async function startRound() {
   $('#clues').hidden = true;
   $('#rapid').hidden = true;
   $('#btn-next').hidden = true;
-  $('#game-prog').style.width = `${G.i / G.songs.length * 100}%`;
+  tripAt(G.i / G.songs.length);
+  roadRound(G.i);
   $('#game-title').textContent = G.cfg.daily ? 'Chanson mystère du jour' : G.cfg.mode === 'type' ? 'Trouve le titre et l’artiste' : G.cfg.mode === 'stems' ? 'Maintiens le disque pour écouter' : G.cfg.mode === 'lyrics' ? 'Trouve le mot qui manque' : 'Quelle est cette chanson ?';
   G.holding = false;
   if (!G.cfg.daily) say(G.i === G.songs.length - 1 && G.i > 0 ? HOST_LINES.last() : HOST_LINES.start(G.i + 1));
   else say('Le défi du jour : 3 essais, pas un de plus !');
   $('#game-round').textContent = G.cfg.daily ? 'Défi du jour' : `Manche ${G.i + 1}/${G.songs.length}`;
-  $('#stage-status').textContent = G.i === 0 ? 'On chauffe les platines…' : 'Chargement de l’extrait…';
+  $('#stage-status').textContent = G.i === 0 ? 'On démarre…' : 'La radio cherche…';
   setTimer(1, G.dur);
   $('#choices').innerHTML = '';
   $('#type-box').hidden = true;
@@ -1275,9 +1363,9 @@ async function startRound() {
     startBeat(song.bpm);
     $('#clues').hidden = false;
     $('#clues').innerHTML = `<span class="clue">Année <b>${song.year}</b></span><span class="clue">${esc(song.genre)}</span>`;
-    $('#stage-status').textContent = 'Extrait indisponible — devine avec les indices';
+    $('#stage-status').textContent = 'Pas d’extrait : aide-toi des indices';
   } else {
-    $('#stage-status').textContent = G.cfg.daily ? 'Quelle est cette chanson ?' : 'Écoute bien…';
+    $('#stage-status').textContent = '';
   }
 
   G.phase = 'playing';
@@ -1311,7 +1399,7 @@ function loop(token) {
   const sec = Math.ceil(left);
   if (sec !== G.lastSec) {
     G.lastSec = sec;
-    if (sec === 5) say(HOST_LINES.hurry(), 'wow', 1500);
+    if (sec === 5) { say(HOST_LINES.hurry(), 'wow', 1500); $('#stage').classList.add('is-hurry'); }
     if (sec <= 5 && sec > 0) {
       sfx.tick(sec === 1);
       const n = $('#timer-num');
@@ -1350,6 +1438,7 @@ function finishRound(ok, reason, sourceEl) {
     buzz(35);
     flyPoints(`+${fmt(pts)}${G.x2 ? ' ×2' : ''}`, sourceEl || $('#disc'));
     winFx(sourceEl || $('#disc'));
+    roadWin();
     store.stats.bestCombo = Math.max(store.stats.bestCombo, G.combo);
     if (elapsed < 3) store.stats.fast++;
     missionEvent('found');
@@ -1381,6 +1470,7 @@ function finishRound(ok, reason, sourceEl) {
     G.combo = 0;
     $('#game-combo').hidden = true;
     reason === 'timeout' ? sfx.timeout() : sfx.wrong();
+    roadFail();
     buzz([50, 40, 50]);
   }
   if (G.x2) { G.x2 = false; $('#game-x2').hidden = true; }
@@ -1429,7 +1519,7 @@ function finishRound(ok, reason, sourceEl) {
   $('#reveal').className = `feedback ${ok ? 'is-ok' : 'is-ko'}`;
   $('#reveal').hidden = false;
   $('#screen-game').classList.add('is-reveal');
-  $('#game-prog').style.width = `${(G.i + 1) / G.songs.length * 100}%`;
+  tripAt((G.i + 1) / G.songs.length);
   $('#clues').hidden = true;
   $('#stage-status').textContent = '';
 
@@ -1484,13 +1574,13 @@ const host = {
 };
 const say = (...a) => host.say(...a);
 const HOST_LINES = {
-  start: n => pickOne([`Manche ${n} ! Tends l’oreille…`, 'Attention, ça démarre !', 'Voilà le prochain extrait !', 'Tu la connais, celle-là ?']),
-  last: () => 'Dernière manche, tout se joue maintenant !',
-  hurry: () => pickOne(['Plus que 5 secondes !', 'Vite, vite !', 'Le temps file…']),
-  right: (combo, fast) => combo >= 3 ? `Combo ×${combo} ! Tu es en feu !` : fast ? pickOne(['Réflexe de DJ !', 'Trop rapide !', 'Instantané !']) : pickOne(['Bien joué !', 'Exactement !', `Bravo ${displayName()} !`, 'Oreille d’or !']),
-  wrong: s => pickOne(['Aïe, raté…', 'Pas cette fois !', 'Presque !']) + ` C’était « ${s.title} ».`,
-  timeout: s => `Temps écoulé ! C’était « ${s.title} ».`,
-  hint: () => pickOne(['Un petit coup de pouce…', 'Je t’aide un peu !']),
+  start: n => n === 1 ? pickOne(['En route !', 'Monte le son !', 'C’est parti !']) : pickOne(['C’est quoi, ça ?', 'Je la connais…', 'Tends l’oreille !', 'Et celle-là ?', 'Chut, écoute !']),
+  last: () => 'Dernière étape : la Lune !',
+  hurry: () => pickOne(['Vite, vite !', 'Plus que 5 s !', 'Accélère !']),
+  right: (combo, fast) => fast ? pickOne(['Instantané !', 'Quelle oreille !', 'Trop rapide !']) : pickOne(['Ouaiiis !', 'Bien joué !', 'Je le savais !', 'On roule !']),
+  wrong: () => pickOne(['Aïe…', 'Oups !', 'La panne…', 'Mince !']),
+  timeout: () => pickOne(['Trop tard…', 'Zut, le temps !']),
+  hint: () => pickOne(['Un coup de pouce !', 'Je t’aide !']),
   end: ratio => ratio >= .8 ? 'Quelle partie, bravo !' : ratio >= .5 ? 'Belle partie !' : 'On remet ça ?',
 };
 
@@ -2683,7 +2773,7 @@ function renderShop() {
   $('#shop-premium').innerHTML = COSMETICS.skin.filter(it => it.premium).map(it => itemCardHTML('skin', it, d)).join('');
   const myth = COSMETICS.skin.filter(it => it.rarity === 'mythic' && (isOwned('skin', it.id) || onSale(it))).sort((a, b) => !!b.season - !!a.season || isOwned('skin', a.id) - isOwned('skin', b.id));
   $('#shop-mythic').innerHTML = myth.map(it => itemCardHTML('skin', it, d)).join('');
-  for (const kind of KINDS) $(`#shop-${kind}`).innerHTML = COSMETICS[kind].filter(it => !it.premium && it.rarity !== 'mythic').map(it => itemCardHTML(kind, it, d)).join('');
+  for (const kind of KINDS) $(`#shop-${kind}`).innerHTML = forSale(kind).filter(it => !it.premium && it.rarity !== 'mythic').map(it => itemCardHTML(kind, it, d)).join('');
   renderShowcase();
   renderBundles();
   renderCoinShop();
@@ -3417,7 +3507,7 @@ function renderAchPanel() {
 function renderSkinsPanel() {
   const order = (kind, it) => (isEquipped(kind, it.id) ? 0 : isOwned(kind, it.id) ? 1 : 2);
   $('#pf-skins').innerHTML = KINDS.map(kind => {
-    const items = COSMETICS[kind].slice().sort((x, y) => order(kind, x) - order(kind, y));
+    const items = forSale(kind).sort((x, y) => order(kind, x) - order(kind, y));
     const have = items.filter(it => isOwned(kind, it.id)).length;
     return `<h3 id="pf-sec-${kind}">${KIND_NAMES[kind]} · ${have}/${items.length}</h3>
       <div class="item-grid">${items.map(it => itemCardHTML(kind, it, null)).join('')}</div>`;
@@ -4445,6 +4535,8 @@ $('#mis-card').addEventListener('click', openMissions);
 $('#daily-card').addEventListener('click', playDaily);
 $('#upsell').addEventListener('click', openUpsell);
 $('#hm-skins').addEventListener('click', () => { unlockAudio(); sfx.tap(); openSkin(mySkin().id); });
+$('#hm-bus').addEventListener('click', honkBus);
+$('#hm-bus-cta').addEventListener('click', () => { $('#hm-bus-cta').hidden = true; sfx.tap(); show('shop'); shopNavTo('sh-bus'); });
 $('#hm-gift').addEventListener('click', () => { unlockAudio(); claimGift(); renderHomeStage(); });
 $('#home-streak').addEventListener('click', () => {
   const s = currentStreak();
@@ -4789,6 +4881,7 @@ const TIPS = ['Plus tu réponds vite, plus tu gagnes de points.', '10 bonnes ré
   window.Pompe3D?.hold(REDUCED ? 0 : 1050);
   INTRO_END = performance.now() + (REDUCED ? 0 : 1300);
   $('#intro-char').innerHTML = meHTML({ mood: 'grin' });
+  if ($('#intro-camp')) campFill($('#intro-camp'));
   requestAnimationFrame(() => el.classList.add('is-on'));
   let gone = false;
   const bye = () => { if (gone) return; gone = true; el.classList.add('is-out'); setTimeout(() => el.remove(), REDUCED ? 60 : 620); };
