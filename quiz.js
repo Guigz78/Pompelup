@@ -863,8 +863,9 @@ function currentScreen() { return $('.screen.is-active')?.id.replace('screen-', 
 const TAB_SCREENS = ['home', 'boosters', 'pass', 'collection', 'shop', 'profile', 'multi'];
 function show(id) {
   $$('.screen').forEach(s => s.classList.toggle('is-active', s.id === `screen-${id}`));
-  $('meta[name="theme-color"]')?.setAttribute('content', id === 'profile' ? '#DDF4FF' : '#FFFFFF');
-  window.PompeNative?.post('theme', 'light');
+  const h = ['home', 'profile', 'results'].includes(id) ? window.PompeCamp.now().heure : null;
+  $('meta[name="theme-color"]')?.setAttribute('content', { jour: '#2F7FB8', soir: '#4A3C82', nuit: '#0A0F30' }[h] || '#FFF7EC');
+  window.PompeNative?.post('theme', h ? 'dark' : 'light');
   $('#tabbar').hidden = !TAB_SCREENS.includes(id);
   // Salon public : on n'y reste que tant qu'on est dans le salon, en partie ou sur les résultats
   if (MP.pub && !['multi', 'game', 'results'].includes(id)) mpLeave(true);
@@ -1132,7 +1133,7 @@ const NO_AUTO = /[?&]noauto\b/.test(location.search);   // tests automatisés un
 function startGame(cfg) {
   unlockAudio();
   const pool = cfg.daily ? cfg.candidates.slice() : cfg.fixed ? cfg.fixed.map(id => SONG.get(id)).filter(Boolean) : shuffle(poolFor(cfg.cat).slice());
-  const rounds = cfg.endless ? Math.max(5, pool.length - 40) : Math.min(cfg.rounds, pool.length), solo = !cfg.multi && !cfg.daily;
+  const rounds = cfg.endless ? Math.ceil(pool.length * .85) : Math.min(cfg.rounds, pool.length), solo = !cfg.multi && !cfg.daily;
   Object.assign(G, {
     cfg, token: G.token + 1, phase: 'loading',
     songs: pool.slice(0, rounds), spares: cfg.fixed ? [] : pool.slice(rounds, rounds + (cfg.mode === 'lyrics' ? 40 : 12)),
@@ -1742,6 +1743,7 @@ function nextRound() {
   if (isLast()) return endGame();
   if (G.qodOk && !G.qodAsked && G.i === G.songs.length - 2 && G.score >= 800) return askQod();
   G.i++;
+  if (G.cfg.endless && G.i >= G.songs.length) { const seen = new Set(G.results.slice(-12).map(r => r.song.id)); G.songs.push(...shuffle(poolFor(G.cfg.cat)).filter(q => !seen.has(q.id))); }   // petite playlist : on la rejoue dans un autre ordre
   startRound();
 }
 const isLast = () => G.cfg.endless ? G.lives <= 0 : G.i >= G.songs.length - 1;
@@ -2185,7 +2187,7 @@ function animateBoard(box, list, prev, opts = {}) {
   const before = list.slice().sort((a, b) => (prev[b.id] ?? 0) - (prev[a.id] ?? 0));
   const after = list.slice().sort((a, b) => (b.score || 0) - (a.score || 0));
   const rowH = opts.rowH || 60;
-  box.style.height = `${list.length * rowH}px`;
+  box.style.height = `${list.length * rowH}px`; box.style.setProperty('--rh', `${rowH}px`);
   box.innerHTML = before.map((p, k) => {
     const g = (p.score || 0) - (prev[p.id] ?? 0);
     return `<div class="ab-row${p.id === opts.me ? ' is-me' : ''}" data-id="${p.id}" style="transform:translateY(${k * rowH}px)">
@@ -4793,7 +4795,7 @@ function tvRender() {
     TVM.boardDone = TVM.round;
     body.innerHTML = `<div class="tv-boardscr"><h1>Classement après la manche ${TVM.round + 1}</h1><div class="ab-list tv-ab" id="tv-ab"></div>
       <div class="tv-banter">${mpBanter(TVM.round, ps, TVM.prevScore || {}, g.tone).map((t, k) => `<p style="animation-delay:${2.1 + k * .9}s">${esc(t)}</p>`).join('')}</div></div>`;
-    animateBoard($('#tv-ab'), ps, TVM.prevScore || {}, { rowH: Math.round(innerHeight * .1) });
+    animateBoard($('#tv-ab'), ps, TVM.prevScore || {}, { rowH: Math.round(innerHeight * Math.min(.1, .54 / Math.max(1, ps.length))) });   // la place des piques est gardée en dessous
     return;
   }
   if (TVM.phase === 'reveal' && s) {
@@ -5216,7 +5218,7 @@ document.addEventListener('visibilitychange', () => {
   } else if (G.phase === 'playing' && G.pv) player.play().catch(() => {});
 });
 
-if (/[?&]debug\b/.test(location.search)) window.__PQ = { audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, MP, TVM, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements };
+if (/[?&]debug\b/.test(location.search)) Object.assign(window, { __tvStart: tvStart, __tvCheck: tvCheck }), window.__PQ = { audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, MP, TVM, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements };
 // Le son se débloque au tout premier toucher, quel que soit l'endroit (iOS / WebView)
 ['pointerdown', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { once: true, passive: true }));
 ensureMissions();
