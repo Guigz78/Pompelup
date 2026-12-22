@@ -1182,7 +1182,7 @@ const DECORS = {
 const SCN = 'assets/scenes/';
 const busOf = () => itemOf('theme', store.equip.theme)?.bus || 'classic';
 // Petit camping-car réutilisable (boutique, salon…) : carrosserie, roues et platine
-const busHTML = (id, o = {}) => `<span class="bus is-static"><i class="bus-in"></i><img class="bus-body" src="${SCN}bus-${id}.webp" alt="" loading="lazy" draggable="false">${o.head ? `<span class="bus-head">${o.head}</span>` : ''}<img class="bus-w w1" src="${SCN}roue-${id}.webp" alt="" loading="lazy"><img class="bus-w w2" src="${SCN}roue-${id}.webp" alt="" loading="lazy"><span class="bus-disc">${discPrevHTML(store.equip.disc)}</span></span>`;
+const busHTML = (id, o = {}) => `<span class="bus is-static"><i class="bus-in"></i><img class="bus-body" src="${SCN}bus-${id}.webp" alt="" loading="lazy" draggable="false" onload="this.parentNode.classList.add('is-ok')">${o.head ? `<span class="bus-head">${o.head}</span>` : ''}<img class="bus-w w1" src="${SCN}roue-${id}.webp" alt="" loading="lazy"><img class="bus-w w2" src="${SCN}roue-${id}.webp" alt="" loading="lazy"><span class="bus-disc">${discPrevHTML(store.equip.disc)}</span></span>`;
 const ROAD = { anims: [], v: 0, to: 0, raf: 0, on: 0, decor: null, order: [] };
 const BUS_IDS = [...new Set(COSMETICS.theme.map(t => t.bus))], busSafe = id => BUS_IDS.includes(id) ? id : 'classic';
 // Carrosserie et conducteur : les nôtres, ou ceux du leader sur la télé
@@ -1315,7 +1315,11 @@ async function playTwisted(tw, url, el, still = () => true) {
       }
       to(g); g.connect(actx.destination); s.start(); FX.src = s; FX.nodes = N;
       return true;
-    } catch (e) { return still() ? playTwisted(T.alt, url, el, still) : false; }   // extrait verrouillé : un effet qui marche partout
+    } catch (e) {   // extrait verrouillé : on prend un effet qui marche partout, et l'étiquette suit
+      if (!still()) return false;
+      if (el === player) { G.tw = T.alt; twistScene(T.alt); }
+      return playTwisted(T.alt, url, el, still);
+    }
   }
   FX.el = el; FX.mute = null;
   if (T.rate) el.defaultPlaybackRate = T.rate;
@@ -3161,7 +3165,8 @@ const shopTopOffset = () => ($('#screen-shop .topbar')?.offsetHeight || 0) + ($(
 function shopNavTo(id) {
   const el = document.getElementById(id);
   if (!el) return;
-  window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - shopTopOffset(), behavior: REDUCED ? 'auto' : 'smooth' });
+  const go = () => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - shopTopOffset(), behavior: REDUCED ? 'auto' : 'smooth' });
+  go(); clearTimeout(shopNavTo.t); shopNavTo.t = setTimeout(() => { if (currentScreen() === 'shop' && Math.abs(el.getBoundingClientRect().top - shopTopOffset()) > 14) go(); }, 750);   // des images ont pu se charger en chemin
 }
 function shopNavSync() {
   if (currentScreen() !== 'shop') return;
@@ -5218,7 +5223,7 @@ document.addEventListener('visibilitychange', () => {
   } else if (G.phase === 'playing' && G.pv) player.play().catch(() => {});
 });
 
-if (/[?&]debug\b/.test(location.search)) Object.assign(window, { __tvStart: tvStart, __tvCheck: tvCheck }), window.__PQ = { audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, MP, TVM, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements };
+if (/[?&]debug\b/.test(location.search)) Object.assign(window, { __tvStart: tvStart, __tvCheck: tvCheck }), window.__PQ = { audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, FX, MP, TVM, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements };
 // Le son se débloque au tout premier toucher, quel que soit l'endroit (iOS / WebView)
 ['pointerdown', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { once: true, passive: true }));
 ensureMissions();

@@ -3149,7 +3149,8 @@ body.has-sv { overflow: hidden; }
 .item.r-epic .bus-prev { background: linear-gradient(transparent 80%, #5B5468 80% 81.5%, #6A6278 81.5%), linear-gradient(#FF9A5E, #FFE6B8 80%); }
 .item.r-legendary .bus-prev { background: linear-gradient(transparent 80%, #3B3450 80% 81.5%, #4A4263 81.5%), linear-gradient(#2A1B63, #A35BC0 80%); }
 .item.is-locked .bus-prev .bus { filter: grayscale(.5) brightness(.92); }
-.is-preview .bus-prev, .rw-visual .bus-prev { width: 250px; margin: 0 auto; }
+.is-preview .bus-prev { width: 250px; margin: 0 -30px; } .rw-visual .bus-prev { width: 250px; margin: 0 auto; }
+.bus.is-static { opacity: 0; transition: opacity .2s; } .bus.is-static.is-ok { opacity: 1; }
 
 /* ================= LE GRAIN DE FOLIE : fièvre, manches folles, auto-stoppeur ================= */
 .game-meta { gap: 10px; }
