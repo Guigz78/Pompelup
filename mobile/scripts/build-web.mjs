@@ -12,9 +12,10 @@ const MIME = { '.png': 'image/png', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg
 const read = p => fs.readFileSync(path.join(WEB, p), 'utf8');
 const assets = {};
 // Vidéos du tutoriel (lourdes, vues une seule fois) : chargées depuis le site au moment du tutoriel,
-// pour ne pas alourdir la page que l'appli lit à chaque ouverture.
+// pour ne pas alourdir la page que l'appli lit à chaque ouverture. Même chose pour les images des skins
+// (hors ligne, le jeu les recalcule tout seul).
 const SITE = 'https://pompelup.vercel.app/';
-const REMOTE = ['assets/onboarding'];
+const REMOTE = ['assets/onboarding', 'assets/skins'];
 // assets/ et ses sous-dossiers, fonts/
 const walk = dir => fs.readdirSync(path.join(WEB, dir), { withFileTypes: true }).forEach(e => {
   const rel = `${dir}/${e.name}`;

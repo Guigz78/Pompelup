@@ -78,6 +78,7 @@ begin
   with claimed as (
     update public.coin_purchases set credited = true
     where user_id = (select auth.uid()) and status = 'paid' and not credited
+      and pack_id <> 'pass' and pack_id not like 'skin%'
     returning coins
   )
   select coalesce(sum(coins), 0)::int into total from claimed;
@@ -87,8 +88,17 @@ $$;
 revoke all on function public.claim_coin_purchases() from public, anon;
 grant execute on function public.claim_coin_purchases() to authenticated;
 
--- Pass de saison Or (0,99 €) : ligne pack_id = 'pass', encaissée à part
--- (claim_coin_purchases ignore désormais les lignes 'pass').
+-- Skins mythiques achetés en euros : lignes « skin_<id> » (un skin) ou « skins_<a>-<b>-<c> » (trio).
+-- Relus à chaque connexion : le joueur les retrouve sur tous ses appareils.
+create or replace function public.my_skin_purchases()
+returns text[] language sql stable security definer set search_path = '' as $$
+  select coalesce(array_agg(distinct pack_id), '{}'::text[]) from public.coin_purchases
+  where user_id = (select auth.uid()) and status = 'paid' and pack_id like 'skin%';
+$$;
+revoke all on function public.my_skin_purchases() from public, anon;
+grant execute on function public.my_skin_purchases() to authenticated;
+
+-- Pass de saison Or (0,99 €) : ligne pack_id = 'pass', encaissée à part.
 create or replace function public.claim_pass_purchases()
 returns int language plpgsql security definer set search_path = '' as $$
 declare n int;

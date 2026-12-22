@@ -124,10 +124,10 @@ const poolFor = id => SONGS.filter(catById(id).test);
 
 /* ---------------- Raretés des vinyles ---------------- */
 const RARITIES = ['common', 'rare', 'epic', 'legendary'];
-const RANK = { common: 0, rare: 1, epic: 2, legendary: 3 };
-const R_NAME = { common: 'Commune', rare: 'Rare', epic: 'Épique', legendary: 'Légendaire' };
+const RANK = { common: 0, rare: 1, epic: 2, legendary: 3, mythic: 4 };   // « mythic » : seulement pour les skins
+const R_NAME = { common: 'Commune', rare: 'Rare', epic: 'Épique', legendary: 'Légendaire', mythic: 'Mythique' };
 const R_NAMES = { common: 'Communes', rare: 'Rares', epic: 'Épiques', legendary: 'Légendaires' };
-const R_COLOR = { common: '#AFAFAF', rare: '#1CB0F6', epic: '#CE82FF', legendary: '#FFC800' };
+const R_COLOR = { common: '#AFAFAF', rare: '#1CB0F6', epic: '#CE82FF', legendary: '#FFC800', mythic: '#FF4FA3' };
 const R_GLOW = { common: 'rgba(175,175,175,.28)', rare: 'rgba(28,176,246,.55)', epic: 'rgba(206,130,255,.6)', legendary: 'rgba(255,200,0,.7)' };
 const R_RAY = { common: 'rgba(255,255,255,.05)', rare: 'rgba(28,176,246,.14)', epic: 'rgba(206,130,255,.18)', legendary: 'rgba(255,200,0,.24)' };
 const DUP_COINS = { common: 15, rare: 40, epic: 100, legendary: 250 };
@@ -200,12 +200,55 @@ const isEquipped = (kind, id) => kind === 'acc' ? Object.values(store.equip.acc)
 const isOwned = (kind, id) => store.owned[kind].includes(id);
 function own(kind, id) { if (!isOwned(kind, id)) store.owned[kind].push(id); }
 
+// Skins de saison : en vente seulement à leur période (on les garde pour toujours quand on les a)
+const SEASONS = { noel: { name: 'Édition de Noël', from: [12, 1], to: [1, 6] } };
+function seasonEnd(it, now = new Date()) {
+  const s = SEASONS[it.season]; if (!s) return null;
+  for (const y of [now.getFullYear() - 1, now.getFullYear()]) { const a = new Date(y, s.from[0] - 1, s.from[1]), b = new Date(y + (s.to[0] < s.from[0] ? 1 : 0), s.to[0] - 1, s.to[1] + 1); if (now >= a && now < b) return b; }
+  return null;
+}
+const onSale = it => !it.season || !!seasonEnd(it);
+const seasonDays = it => { const e = seasonEnd(it); return e ? Math.max(1, Math.ceil((e - Date.now()) / 864e5)) : 0; };
+// Couleurs de la scène derrière un personnage : les mythiques ont chacun la leur
+const STAGES = { epic: ['#DFA0FF', '#8C43E6', '#351A7E'], legendary: ['#FFD98A', '#D9702E', '#4A1B66'] };
+const stageOf = it => it.stage || STAGES[it.rarity] || ['#A98BFF', '#6D49F2', '#33208F'];
+const stageVars = it => stageOf(it).map((x, k) => `--s${k + 1}:${x}`).join(';');
+const paintStage = (el, it) => stageOf(it).forEach((col, k) => el.style.setProperty(`--s${k + 1}`, col));
+/* Pose un personnage dans « host » : l'image tout de suite, puis la 3D vivante par-dessus.
+   Rien ne se passe si c'est déjà le bon personnage. */
+function mountChar(host, sk, o = {}) {
+  const sig = JSON.stringify([sk.id, o.accs || 0, o.mood || '', o.stage || '']);
+  if (host.dataset.sig === sig && (host._wait || host._live?.on || host._flat)) return;
+  host._live?.stop(); clearTimeout(host._wait);
+  if (host.dataset.sig !== sig || !host.firstElementChild) host.innerHTML = charHTML(sk, { mood: o.mood, accs: o.accs });
+  host.dataset.sig = sig; host._flat = false;
+  host._wait = setTimeout(() => {
+    host._wait = null;
+    if (!host.offsetParent) { host.dataset.sig = ''; return; }
+    host._live = window.PompeChar.live(host, sk, Object.assign({ mood: 'happy' }, o, { onTap: h => { o.onTap?.(); h.play(sk.dance || 'groove', 8); danceSound(); buzz(15); } }));
+    host._flat = !host._live;   // appareil trop lent : on garde l'image
+  }, Math.max(o.delay ?? 90, INTRO_END - performance.now()));
+}
+let INTRO_END = 0;   // pendant l'écran d'ouverture, le titre passe avant la 3D
+// Petite boucle funky de 8 temps quand un personnage danse
+function danceSound(beats = 8, bpm = 112) {
+  if (!soundOn()) return;
+  const q = 60 / bpm, bass = [0, null, 0, 3, 5, null, 3, -2];
+  for (let b = 0; b < beats; b++) {
+    rawTone(125, .15, 'sine', .3, b * q, 44);
+    if (b % 2) noise(.13, 2400, 1300, .13, 'bandpass', b * q);
+    noise(.045, 9500, 8000, .05, 'highpass', (b + .5) * q);
+    const n = bass[b % 8]; if (n !== null) rawTone(note(41 + n), .2, 'triangle', .15, b * q);
+    if (b % 4 === 1 || b % 8 === 6) [65, 68, 72].forEach(m => mallet(m, (b + .5) * q, .035, .16));
+  }
+}
+
 function discPrevHTML(id) { return `<span class="disc-prev skin-${id}"></span>`; }
 function itemPreviewHTML(kind, it) {
   if (kind === 'disc') return discPrevHTML(it.id);
   if (kind === 'theme') return `<span class="theme-prev theme-${it.id}">${discPrevHTML(store.equip.disc)}</span>`;
   if (kind === 'fx') return `<span class="fx-prev">${[0, 1, 2].map(i => it.glyphs[i % it.glyphs.length]).map(g => g === 'coin' ? '<i class="coin"></i>' : `<i>${ico(g)}</i>`).join('')}</span>`;
-  if (kind === 'acc') return `<span class="char-prev acc-prev">${charHTML(mySkin(), { accs: myAccs(it) })}</span>`;
+  if (kind === 'acc') { const me = mySkin().kind === 'human' ? mySkin() : itemOf('skin', 'rookie'); return `<span class="char-prev acc-prev">${charHTML(me, { accs: myAccs(it) })}</span>`; }   // les mythiques gardent leur tenue
   return `<span class="char-prev">${charHTML(it)}</span>`;
 }
 function applySkins() {
@@ -426,7 +469,7 @@ function claimMissionBonus() {
 /* Offre du jour */
 function dealOfTheDay() {
   const cands = [];
-  for (const kind of KINDS) COSMETICS[kind].forEach(it => { if (it.price > 0 && !isOwned(kind, it.id)) cands.push({ kind, it }); });
+  for (const kind of KINDS) COSMETICS[kind].forEach(it => { if (it.price > 0 && it.rarity !== 'mythic' && !isOwned(kind, it.id)) cands.push({ kind, it }); });
   if (!cands.length) return null;
   const d = cands[hashStr(`deal-${dayKey()}`) % cands.length];
   return Object.assign(d, { price: Math.round(d.it.price * .6 / 10) * 10 });
@@ -852,7 +895,8 @@ function nextToast() {
   const ms = toastQueue.length > 1 ? 1700 : 2300;
   const msg = toastQueue.shift();
   const t = $('#toast');
-  t.classList.toggle('is-up', currentScreen() === 'game' && G.phase === 'reveal');   // jamais par-dessus le verdict
+  t.classList.toggle('is-up', currentScreen() === 'game' && G.phase === 'reveal');
+  t.classList.toggle('is-top', currentScreen() === 'home' || document.body.classList.contains('has-sv'));   // jamais par-dessus le verdict
   if (!msg) { toastBusy = false; return; }
   toastBusy = true;
   t.textContent = msg;
@@ -861,7 +905,7 @@ function nextToast() {
 }
 function winFx(el) {
   if (REDUCED) return;
-  const it = itemOf('fx', store.equip.fx) || COSMETICS.fx[0], r = el?.getBoundingClientRect();
+  const me = mySkin(), it = me.fxg ? { glyphs: me.fxg } : itemOf('fx', store.equip.fx) || COSMETICS.fx[0], r = el?.getBoundingClientRect();   // un skin mythique a son propre effet
   const x = r ? r.left + r.width / 2 : innerWidth / 2, y = r ? r.top + r.height / 2 : innerHeight / 2;
   const layer = $('#fx-layer');
   for (let i = 0; i < 16; i++) {
@@ -956,7 +1000,7 @@ function renderHome() {
   renderCoins();
 
   renderModeBanner();
-  renderBoosterCard();
+  renderHomeStage();
   renderMissionsCard();
   renderHomeHeader();
   renderUpsell();
@@ -965,30 +1009,19 @@ function renderHome() {
   dailyTicker = setInterval(() => { if (currentScreen() === 'home') renderDaily(); else clearInterval(dailyTicker); }, 1000);
 }
 const totalBoosters = () => store.boosters + store.goldBoosters;
-function renderBoosterCard() {
-  const n = totalBoosters(), card = $('#booster-card');
-  card.classList.toggle('is-empty', n === 0);
-  $$('.hero-pack use', card).forEach(u => u.setAttribute('href', store.goldBoosters ? '#i-booster-gold' : '#i-booster'));
-  $('.hp-2', card).style.display = n < 2 ? 'none' : '';
-  $('.hp-3', card).style.display = n < 3 ? 'none' : '';
-  $('#bcard-badge').hidden = n < 2;
-  $('#bcard-badge').textContent = n;
-  const welcome = store.opened === 0 && n > 0;
-  $('.hero-kicker', card).textContent = welcome ? 'Cadeau de bienvenue' : store.goldBoosters ? 'Booster Or disponible !' : 'Boosters de vinyles';
-  $('#bcard-title').textContent = welcome ? '1 booster offert\u00A0!' : n ? `${plural(n, 'booster', 'boosters')} à ouvrir` : 'Prochain booster';
-  $('#bcard-gauge-fill').style.width = `${store.gauge / GAUGE_MAX * 100}%`;
-  $('#bcard-gauge-txt').textContent = n
-    ? `Prochain : ${store.gauge}/${GAUGE_MAX} bonnes réponses`
-    : `${store.gauge}/${GAUGE_MAX} bonnes réponses · encore ${GAUGE_MAX - store.gauge} !`;
-  $('#btn-open-booster').textContent = n ? 'Ouvrir' : 'Boutique';
+// Scène de l'accueil : ton personnage vivant, aux couleurs de son skin
+function renderHomeStage() {
+  const sk = mySkin();
+  paintStage($('#hm-stage'), sk);
+  $('#hm-gift').hidden = store.gift === dayKey();
+  mountChar($('#hm-char'), sk, { accs: myAccs(), stage: stageOf(sk)[0] });
 }
 function ownedIds() { return Object.keys(store.coll).filter(id => SONG.has(id)); }
 function renderMissionsCard() {
-  const M = ensureMissions(), done = M.list.filter(m => m.p >= m.target).length;
-  const next = M.list.find(m => m.p < m.target), claim = missionsClaimable(), todo = M.list.find(m => !m.claimed);
-  $('#mis-next').textContent = claim ? `${plural(claim, 'récompense', 'récompenses')} à récupérer !` : done === 0 ? 'Prêt à relever le défi ?' : next ? `${done}/3 · ${next.text}` : 'Toutes les quêtes sont faites !';
-  $('#hh-q-btn').textContent = todo ? `+${todo.reward}` : 'OK';
+  const M = ensureMissions(), done = M.list.filter(m => m.p >= m.target).length, claim = missionsClaimable();
+  $('#mis-next').textContent = claim ? 'À prendre !' : `${done}/3`;
   $('#mis-card').classList.toggle('is-claim', !!claim);
+  $('#mis-card').setAttribute('aria-label', claim ? `Quêtes : ${plural(claim, 'récompense', 'récompenses')} à récupérer` : `Quêtes du jour : ${done} sur 3`);
   $('#mis-badge').hidden = !claim;
 }
 // En-tête de l'accueil : carte joueur, niveau, quête du jour
@@ -998,46 +1031,31 @@ function renderHomeHeader() {
   $('#hh-status').innerHTML = P.gold ? `${ico('crown')}<span>Premium</span>` : `${ico('note')}<span>${esc(titleFor(L.lvl))}</span>`;
   $('#hh-status').classList.toggle('is-premium', P.gold);
   $('#hh-lvl').textContent = L.lvl;
-  $('#hh-xp-fill').style.width = `${Math.round(L.pct * 100)}%`;
-  $('#hh-xp-txt').textContent = `${fmt(L.rest)}/${fmt(L.need)}`;
+  $('#hm-ring').style.setProperty('--p', `${Math.round(L.pct * 100)}%`);   // anneau d'XP autour de l'avatar
 }
-// Carte d'offre de l'accueil : la plus pertinente selon la situation du joueur
+// Offre de l'accueil : le skin de saison d'abord, sinon un mythique différent chaque jour, sinon le Pass
 function upsellOffer() {
-  const P = passState(), t = passTier();
-  if (!P.gold) {
-    const waiting = Array.from({ length: t }, (_, k) => k + 1).filter(k => passReward(k, true)).length;
-    return { id: 'pass', kicker: 'Pass Premium', title: waiting ? `${plural(waiting, 'cadeau bloqué', 'cadeaux bloqués')}` : 'Double tes gains',
-      sub: 'Skins exclusifs et Boosters Or', cta: passInEuro() ? PASS_EURO : `${fmt(PASS_PRICE)}<i class="coin"></i>`, art: charHTML(itemOf('skin', 'crooner'), { head: true, mood: 'happy' }), cls: 'is-pass' };
-  }
-  if (coinShopOn() && store.coins < 700) {
-    return { id: 'coins', kicker: 'Offre populaire', title: '3 000 jetons', sub: 'Boosters et vinyles sans attendre', cta: '4,99 €', art: '<i class="coin"></i><i class="coin"></i><i class="coin"></i>', cls: 'is-coins' };
-  }
-  const d = dealOfTheDay();
-  if (d) return { id: 'deal', kicker: 'Offre du jour · −40 %', title: itemName(d.kind, d.it), sub: `${fmt(d.it.price)} → ${fmt(d.price)} jetons`, cta: 'Voir', art: itemPreviewHTML(d.kind, d.it), cls: 'is-deal', deal: d };
+  const free = COSMETICS.skin.filter(it => it.rarity === 'mythic' && onSale(it) && !isOwned('skin', it.id));
+  const season = free.find(it => it.season), it = season || (free.length ? free[hashStr(dayKey()) % free.length] : null);
+  if (it) return { id: it.id, skin: it, kicker: season ? `Encore ${seasonDays(it)} j` : 'Mythique', title: it.name, cta: skinPriceTag(it) };
+  if (!passState().gold) return { id: 'pass', kicker: 'Pass', title: 'Skins exclusifs', cta: passInEuro() ? PASS_EURO : `<i class="coin"></i>${fmt(PASS_PRICE)}`, skin: itemOf('skin', 'passking') };
   return null;
 }
 let UPSELL = null;
 function renderUpsell() {
   const box = $('#upsell');
-  UPSELL = store.upsellHidden === dayKey() || !store.onboarded ? null : upsellOffer();
+  UPSELL = store.onboarded ? upsellOffer() : null;
   box.hidden = !UPSELL;
   if (!UPSELL) return;
-  box.className = `upsell ${UPSELL.cls}`;
-  if (box.dataset.id !== UPSELL.id + UPSELL.title) {
-    box.dataset.id = UPSELL.id + UPSELL.title;
-    $('#upsell-art').innerHTML = UPSELL.art;
-  }
+  if (box.dataset.id !== UPSELL.id) { box.dataset.id = UPSELL.id; $('#upsell-art').innerHTML = charHTML(UPSELL.skin, { head: true }); paintStage(box, UPSELL.skin); }
   $('#upsell-kicker').textContent = UPSELL.kicker;
   $('#upsell-title').textContent = UPSELL.title;
-  $('#upsell-sub').textContent = UPSELL.sub;
   $('#upsell-cta').innerHTML = UPSELL.cta;
 }
 function openUpsell() {
   if (!UPSELL) return;
   unlockAudio(); sfx.tap();
-  if (UPSELL.id === 'pass') show('pass');
-  else if (UPSELL.id === 'coins') { show('shop'); requestAnimationFrame(() => $('#coin-shop')?.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' })); }
-  else if (UPSELL.deal) openItem(UPSELL.deal.kind, UPSELL.deal.it.id);
+  UPSELL.id === 'pass' ? show('pass') : openSkin(UPSELL.id);
 }
 
 function dailyToday() { return store.daily && store.daily.date === dayKey() ? store.daily : null; }
@@ -2622,13 +2640,14 @@ function packArt(id) {
 }
 const NEW_ITEMS = new Set(['beatle', 'jul', 'angele', 'aya', 'mozart', 'rockstar']);
 function itemCardHTML(kind, it, deal) {
-  const owned = isOwned(kind, it.id), eq = isEquipped(kind, it.id), locked = !owned && !it.price;
+  const owned = isOwned(kind, it.id), eq = isEquipped(kind, it.id), locked = !owned && !it.price, myth = it.rarity === 'mythic';
   const isDeal = !owned && deal && deal.kind === kind && deal.it.id === it.id;
   const price = isDeal ? deal.price : it.price;
-  const state = eq ? '<span class="item-state">Équipé</span>' : owned ? '<span class="item-state">Possédé</span>' : locked ? `<span class="item-state">${ico('g-lock')}${it.unlock === 'pass' ? 'Pass Or' : 'Succès'}</span>` : `<span class="item-price"><i class="coin"></i>${fmt(price)}</span>`;
+  const state = eq ? '<span class="item-state">Équipé</span>' : owned ? '<span class="item-state">Possédé</span>' : locked ? `<span class="item-state">${ico('g-lock')}${it.unlock === 'pass' ? 'Pass Or' : 'Succès'}</span>` : myth ? `<span class="item-price">${skinPriceTag(it)}</span>` : `<span class="item-price"><i class="coin"></i>${fmt(price)}</span>`;
   const cls = `item r-${it.rarity}${kind === 'skin' ? ' skin-item' : ''}${it.premium ? ' is-premium' : ''}${eq ? ' is-equipped' : ''}${owned ? ' is-owned' : ''}${locked ? ' is-locked' : ''}${isDeal ? ' is-deal' : ''}`;
-  const label = `${itemName(kind, it)}, ${R_NAME[it.rarity].toLowerCase()}`;
-  return `<button class="${cls}" type="button" data-kind="${kind}" data-id="${it.id}" aria-label="${esc(label)}"><span class="rar-dot"></span>${it.premium ? '<span class="prem-tag">Premium</span>' : NEW_ITEMS.has(it.id) && !owned ? '<span class="prem-tag new-tag">Nouveau</span>' : ''}${itemPreviewHTML(kind, it)}<span class="item-name">${esc(it.name)}</span><span class="item-foot">${state}</span></button>`;
+  const label = `${itemName(kind, it)}, ${R_NAME[it.rarity].toLowerCase()}`, st = myth ? ` style="${stageVars(it)}"` : '';
+  const tag = it.season && !owned ? `<span class="season-tag">Encore ${seasonDays(it)} j</span>` : it.premium ? '<span class="prem-tag">Premium</span>' : NEW_ITEMS.has(it.id) && !owned ? '<span class="prem-tag new-tag">Nouveau</span>' : '';
+  return `<button class="${cls}" type="button" data-kind="${kind}" data-id="${it.id}" aria-label="${esc(label)}"${st}><span class="rar-dot"></span>${tag}${itemPreviewHTML(kind, it)}<span class="item-name">${esc(it.name)}</span><span class="item-foot">${state}</span></button>`;
 }
 function renderShopTimers() {
   const t = hms(msToMidnight());
@@ -2662,7 +2681,9 @@ function renderShop() {
       <span class="pk-price"><i class="coin"></i>${fmt(p.price)}</span>
     </button>`).join('');
   $('#shop-premium').innerHTML = COSMETICS.skin.filter(it => it.premium).map(it => itemCardHTML('skin', it, d)).join('');
-  for (const kind of KINDS) $(`#shop-${kind}`).innerHTML = COSMETICS[kind].filter(it => !it.premium).map(it => itemCardHTML(kind, it, d)).join('');
+  const myth = COSMETICS.skin.filter(it => it.rarity === 'mythic' && (isOwned('skin', it.id) || onSale(it))).sort((a, b) => !!b.season - !!a.season || isOwned('skin', a.id) - isOwned('skin', b.id));
+  $('#shop-mythic').innerHTML = myth.map(it => itemCardHTML('skin', it, d)).join('');
+  for (const kind of KINDS) $(`#shop-${kind}`).innerHTML = COSMETICS[kind].filter(it => !it.premium && it.rarity !== 'mythic').map(it => itemCardHTML(kind, it, d)).join('');
   renderShowcase();
   renderBundles();
   renderCoinShop();
@@ -2671,42 +2692,49 @@ function renderShop() {
   clearInterval(shopTicker);
   shopTicker = setInterval(() => { if (currentScreen() === 'shop') renderShopTimers(); else clearInterval(shopTicker); }, 1000);
 }
-/* ===== Vitrine « À la une » : les skins Premium sur scène ===== */
+/* ===== Vitrine « À la une » : les mythiques vivants, sur leur propre scène ===== */
 const SC = { i: 0, timer: null, ids: [] };
 function renderShowcase() {
-  const prem = COSMETICS.skin.filter(it => it.premium);
-  // Ce que le joueur n'a pas encore d'abord
-  const list = [...prem.filter(it => !isOwned('skin', it.id)), ...prem.filter(it => isOwned('skin', it.id))];
+  const all = COSMETICS.skin.filter(it => it.rarity === 'mythic' && (isOwned('skin', it.id) || onSale(it)));
+  // L'édition de saison, puis ce que le joueur n'a pas encore (ordre qui change chaque jour), puis le reste
+  const day = it => hashStr(it.id + dayKey()), rank = it => isOwned('skin', it.id) ? 2 : it.season ? 0 : 1, list = all.sort((a, b) => rank(a) - rank(b) || day(a) - day(b)).slice(0, 6);
   const sig = list.map(it => it.id + isOwned('skin', it.id) + isEquipped('skin', it.id)).join();
   if (SC.sig !== sig) {
     SC.sig = sig; SC.ids = list.map(it => it.id);
-    $('#sc-track').innerHTML = list.map((it, k) => {
+    $('#sc-track').innerHTML = list.map(it => {
       const owned = isOwned('skin', it.id), eq = isEquipped('skin', it.id);
-      return `<article class="sc-slide sc-${k % 4}" data-id="${it.id}">
-        <span class="sc-rays" aria-hidden="true"></span><span class="sc-spot sc-spot-l" aria-hidden="true"></span><span class="sc-spot sc-spot-r" aria-hidden="true"></span>
-        <span class="sc-stage" aria-hidden="true"></span>
-        <span class="sc-char">${charHTML(it, { mood: 'happy' })}</span>
+      return `<article class="sc-slide" data-id="${it.id}" style="${stageVars(it)}">
+        <span class="hm-rays" aria-hidden="true"></span><span class="hm-spot is-l" aria-hidden="true"></span><span class="hm-spot is-r" aria-hidden="true"></span>
+        <div class="hm-char">${charHTML(it)}</div>
         <span class="sc-info">
-          <span class="sc-kicker">${ico('crown')}Premium · Légendaire</span>
-          <b class="sc-name">${esc(it.name)}</b>
-          <span class="sc-desc">${esc(it.desc)}</span>
-          <span class="sc-cta">${eq ? 'Équipé' : owned ? 'Équiper' : `Obtenir · <i class="coin"></i>${fmt(it.price)}`}</span>
+          <span class="rar-pill r-mythic">${it.season && !owned ? `Noël · encore ${seasonDays(it)} j` : 'Mythique'}</span>
+          <b class="sc-name gv">${esc(it.name)}</b>
+          <span class="sc-cta">${eq ? 'Tu le portes' : owned ? 'Le porter' : `Découvrir · ${skinPriceTag(it)}`}</span>
         </span>
       </article>`;
     }).join('');
     $('#sc-dots').innerHTML = list.map((_, k) => `<button type="button" data-sc="${k}" aria-label="Skin ${k + 1}"></button>`).join('');
-    SC.i = 0;
+    SC.i = 0; $('#sc-track').scrollLeft = 0;
   }
-  scDots();
+  scDots(); scLive();
   clearInterval(SC.timer);
   if (!REDUCED) SC.timer = setInterval(() => {
     if (currentScreen() !== 'shop') { clearInterval(SC.timer); return; }
-    if (SC.hold > Date.now()) return;
+    if (SC.hold > Date.now() || document.body.classList.contains('has-sv') || window.scrollY > 320) return;
     scGo((SC.i + 1) % SC.ids.length);
-  }, 5000);
+  }, 7000);
 }
-function scGo(k) { const t = $('#sc-track'); SC.i = k; t.scrollTo({ left: k * t.clientWidth, behavior: REDUCED ? 'auto' : 'smooth' }); scDots(); }
+function scGo(k) { const t = $('#sc-track'); SC.i = k; t.scrollTo({ left: k * t.clientWidth, behavior: REDUCED ? 'auto' : 'smooth' }); scDots(); scLive(520); }
 function scDots() { $$('#sc-dots button').forEach((b, k) => b.classList.toggle('is-on', k === SC.i)); }
+// Seul le skin affiché est vivant ; les autres restent en image
+function scLive(delay = 160) {
+  clearTimeout(SC.t);
+  SC.t = setTimeout(() => {
+    if (currentScreen() !== 'shop' || document.body.classList.contains('has-sv')) return;
+    const s = $$('#sc-track .sc-slide')[SC.i], it = s && itemOf('skin', s.dataset.id);
+    if (it) mountChar($('.hm-char', s), it, { stage: stageOf(it)[0], touch: false, delay: 0 });
+  }, delay);
+}
 
 /* ===== Packs du moment : renouvelés chaque lundi ===== */
 const weekKey = () => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return dayKey(d); };
@@ -2720,7 +2748,11 @@ function bundleList() {
   if (epic) out.push({ id: `star-${epic.id}`, name: 'Pack Rockstar', kicker: 'Cette semaine', cls: 'b-rock', skin: epic.id, give: { gold: 1, jokers: { x2: 1 } }, price: Math.round((epic.price + 700) * .7 / 50) * 50 });
   const prem = pick(COSMETICS.skin.filter(it => it.premium && !isOwned('skin', it.id)));
   if (prem) out.push({ id: `legend-${prem.id}`, name: 'Pack Légende', kicker: 'Cette semaine', cls: 'b-legend', skin: prem.id, give: { gold: 2, jokers: { x2: 2, steal: 1 } }, price: Math.round((prem.price + 1400) * .72 / 50) * 50 });
+  // Trio mythique : trois skins que tu n'as pas, renouvelés chaque lundi (en euros, sur le site)
+  const free = COSMETICS.skin.filter(it => it.eur === 499 && !isOwned('skin', it.id)).sort((a, b2) => hashStr(a.id + weekKey()) - hashStr(b2.id + weekKey())).slice(0, 3);
+  if (coinShopOn() && free.length === 3) out.unshift({ id: 'trio', name: 'Trio mythique', kicker: 'Cette semaine', cls: 'b-trio', trio: free.map(it => it.id), give: {}, eur: 999, eurOld: 1497 });
   out.forEach(b => {
+    if (b.eur) { b.off = Math.round((1 - b.eur / b.eurOld) * 100); return; }
     const g = b.give;
     b.value = (b.skin ? itemOf('skin', b.skin).price : 0) + (g.boosters || 0) * VALUE.booster + (g.gold || 0) * VALUE.gold + (g.jokers?.x2 || 0) * VALUE.x2 + (g.jokers?.steal || 0) * VALUE.steal;
     b.off = Math.round((1 - b.price / b.value) * 100);
@@ -2728,6 +2760,7 @@ function bundleList() {
   return out;
 }
 function bundleChips(b) {
+  if (b.trio) return b.trio.map(id => `<span class="bc">${esc(itemOf('skin', id).name)}</span>`).join('');
   const g = b.give, c = [];
   if (b.skin) c.push(`<span class="bc bc-skin">${ico('crown')}Skin ${esc(itemOf('skin', b.skin).name)}</span>`);
   if (g.gold) c.push(`<span class="bc">${ico('booster-gold')}${g.gold} Booster${g.gold > 1 ? 's' : ''} Or</span>`);
@@ -2737,6 +2770,7 @@ function bundleChips(b) {
   return c.join('');
 }
 function bundleArt(b) {
+  if (b.trio) return `<span class="b-trio-art">${b.trio.map(id => `<span>${charHTML(itemOf('skin', id))}</span>`).join('')}</span>`;
   if (b.skin) return `<span class="b-char">${charHTML(itemOf('skin', b.skin), { mood: 'happy' })}</span>${b.give.gold ? `<span class="b-pack">${ico('booster-gold')}</span>` : ''}`;
   return `<span class="b-packs">${ico('booster')}${ico('booster')}${ico('booster')}</span>`;
 }
@@ -2752,7 +2786,7 @@ function renderBundles() {
         <small class="b-kicker">${b.kicker}</small>
         <b class="b-name">${b.name}</b>
         <span class="b-chips">${bundleChips(b)}</span>
-        <span class="b-price"><s>${fmt(b.value)}</s><span class="b-btn"><i class="coin"></i>${fmt(b.price)}</span></span>
+        <span class="b-price"><s>${b.eur ? euro(b.eurOld) : fmt(b.value)}</s><span class="b-btn">${b.eur ? euro(b.eur) : `<i class="coin"></i>${fmt(b.price)}`}</span></span>
       </span>
     </button>`).join('');
 }
@@ -2764,17 +2798,18 @@ function openBundle(id) {
   const pill = $('#is-rarity');
   pill.className = 'rar-pill r-legendary';
   pill.textContent = `${b.name} · −${b.off} %`;
-  $('#is-name').textContent = `${fmt(b.price)} jetons au lieu de ${fmt(b.value)}`;
+  $('#is-name').textContent = b.eur ? `${euro(b.eur)} au lieu de ${euro(b.eurOld)}` : `${fmt(b.price)} jetons au lieu de ${fmt(b.value)}`;
   $('#is-desc').innerHTML = `<span class="b-chips b-chips-sheet">${bundleChips(b)}</span>`;
   $('#is-lock').hidden = true;
   const btn = $('#is-action');
-  btn.disabled = store.coins < b.price;
+  btn.disabled = !b.eur && store.coins < b.price;
   if (btn.disabled) btn.textContent = `Il te manque ${fmt(b.price - store.coins)} jetons`;
-  else btn.innerHTML = `Je prends · <i class="coin"></i>${fmt(b.price)}`;
+  else btn.innerHTML = b.eur ? `Je prends · ${euro(b.eur)}` : `Je prends · <i class="coin"></i>${fmt(b.price)}`;
   $('#item-sheet').hidden = false;
 }
 function buyBundle() {
   const b = IS.bundle;
+  if (b.eur) { buySkinEuro(itemOf('skin', b.trio[0]), `skins_${b.trio.join('-')}`); return; }
   if (!spendCoins(b.price)) { toast('Pas assez de jetons'); return; }
   if (b.skin) own('skin', b.skin);
   if (b.id === 'starter') store.bundles = [...(store.bundles || []), 'starter'];
@@ -2821,7 +2856,7 @@ function renderCoinShop() {
     </button>`).join('');
   $('#coin-note').textContent = window.PompeAuth?.user ? 'Paiement par carte, Apple Pay ou Google Pay. Les jetons sont liés à ton compte.' : 'Connecte-toi pour acheter des jetons : ils seront liés à ton compte.';
 }
-const PAY_ERR = { not_configured: 'Le paiement n’est pas encore activé. Reviens bientôt !', auth: 'Reconnecte-toi pour acheter des jetons.', network: 'Pas de connexion internet.' };
+const PAY_ERR = { not_configured: 'Le paiement n’est pas encore activé. Reviens bientôt !', auth: 'Reconnecte-toi pour acheter.', network: 'Pas de connexion internet.', owned: 'Tu as déjà acheté ce skin : il est sur ton compte.', season: 'Ce skin de saison n’est plus en vente.' };
 async function buyCoinPack(id) {
   const A = window.PompeAuth;
   if (coinBusy || !coinShopOn()) return;
@@ -2874,6 +2909,13 @@ async function claimCoinPurchases() {
       showReward({ kicker: 'Achat confirmé', title: 'Pass Or débloqué !', reward: {}, visual: `<span class="tt-badge is-big">${ico('crown')}</span>`, extra: 'Toutes les récompenses Or de la saison sont à toi.' });
       refreshScreen();
     }
+    // Skins mythiques payés en euros : ajoutés s'ils manquent (nouvel achat ou nouvel appareil)
+    const fresh = (await A.paidSkins().catch(() => [])).filter(id => itemOf('skin', id) && !isOwned('skin', id));
+    if (fresh.length) {
+      fresh.forEach(id => own('skin', id)); equipItem('skin', fresh[0]); A.pushSave(store, true); renderBadges();
+      if (PAY_RETURN?.st === 'ok') { let k = 0; const next = () => { const id = fresh[k++]; if (!id) { refreshScreen(); return; } revealSkin(id, 'Merci !'); SV.after = next; }; next(); }
+      else { toast(`${plural(fresh.length, 'skin retrouvé', 'skins retrouvés')} sur ton compte`); refreshScreen(); }
+    }
     const coins = await A.claimPurchases();
     if (coins > 0) {
       grantReward({ coins });
@@ -2881,7 +2923,7 @@ async function claimCoinPurchases() {
       sfx.fanfare(); buzz([30, 60, 30]); confetti(60);
       showReward({ kicker: 'Achat confirmé', title: 'Merci pour ton soutien !', reward: { coins } });
       refreshScreen();
-    } else if (PAY_RETURN?.st === 'ok' && !passes) toast('Paiement reçu : ton achat arrive dans quelques instants');
+    } else if (PAY_RETURN?.st === 'ok' && !passes && !fresh.length) toast('Paiement reçu : ton achat arrive dans quelques instants');
   } catch (e) {
     if (PAY_RETURN?.st === 'ok') toast('Paiement reçu : tes jetons seront ajoutés à ta prochaine connexion');
   } finally { claimingCoins = false; }
@@ -3043,11 +3085,115 @@ function claimGift() {
   renderBadges();
 }
 
-/* Fiche article (skins, boosters) */
+/* ================= VESTIAIRE : un skin en grand, vivant =================
+   Glisser = le faire tourner, toucher = le faire danser. Les vignettes du bas passent d'un skin à l'autre. */
+const SV = { ids: [], id: null, arm: null, armT: null, busy: false };
+const euro = cents => `${(cents / 100).toFixed(2).replace('.', ',')} €`;
+const canEuro = it => !!it.eur && coinShopOn();
+const skinPrice = it => { const d = dealOfTheDay(); return d && d.kind === 'skin' && d.it.id === it.id ? d.price : it.price; };
+const skinPriceTag = it => canEuro(it) ? euro(it.eur) : `<i class="coin"></i>${fmt(skinPrice(it))}`;
+// À toi d'abord (le skin porté en tête), puis du plus rare au plus simple
+const skinList = () => COSMETICS.skin.filter(it => isOwned('skin', it.id) || onSale(it)).map(it => ({ it, k: isEquipped('skin', it.id) ? 100 : isOwned('skin', it.id) ? 50 + RANK[it.rarity] : RANK[it.rarity] + (it.season ? .5 : 0) })).sort((a, b) => b.k - a.k).map(x => x.it.id);
+function openSkin(id, ids) {
+  if (!itemOf('skin', id)) return;
+  SV.ids = ids && ids.length ? ids : skinList(); SV.arm = null;
+  if (!SV.ids.includes(id)) SV.ids.unshift(id);
+  const v = $('#skin-view');
+  v.className = 'sv'; v.hidden = false; document.body.classList.add('has-sv');
+  $('#sv-strip').innerHTML = SV.ids.map(k => { const it = itemOf('skin', k); return `<button class="sv-th r-${it.rarity}" type="button" data-id="${k}" aria-label="${esc(it.name)}">${charHTML(it, { head: true })}</button>`; }).join('');
+  svShow(id, true);
+  kbFocus($('#sv-close'));
+}
+function svShow(id, first) {
+  const it = itemOf('skin', id), v = $('#skin-view');
+  SV.id = id; SV.arm = null;
+  paintStage(v, it);
+  v.dataset.r = it.rarity;
+  mountChar($('#sv-char'), it, { accs: it.kind === 'human' && isEquipped('skin', id) ? myAccs() : it.acc || {}, stage: stageOf(it)[0], delay: first ? 60 : 160 });
+  const pill = $('#sv-rar'); pill.className = `rar-pill r-${it.rarity}`; pill.textContent = R_NAME[it.rarity];
+  const end = it.season && !isOwned('skin', id) ? seasonDays(it) : 0;
+  $('#sv-season').hidden = !end; $('#sv-season').textContent = end ? `${SEASONS[it.season].name} · encore ${plural(end, 'jour', 'jours')}` : '';
+  $('#sv-name').textContent = it.name;
+  $('#sv-desc').textContent = it.desc || '';
+  $('#sv-perks').innerHTML = it.rarity === 'mythic' ? [['note', 'Danse', it.dn], ['sparkle', 'Victoire', it.fxn], ['star', 'Scène', 'à ses couleurs']].map(([i, a, b]) => `<li>${ico(i)}<span><small>${a}</small>${esc(b)}</span></li>`).join('') : '';
+  $('#sv-perks').hidden = it.rarity !== 'mythic';
+  svActions();
+  $$('#sv-strip .sv-th').forEach(b => { const on = b.dataset.id === id; b.classList.toggle('is-on', on); if (on) b.scrollIntoView({ behavior: first || REDUCED ? 'auto' : 'smooth', inline: 'center', block: 'nearest' }); });
+}
+function svActions() {
+  const it = itemOf('skin', SV.id), owned = isOwned('skin', it.id), eq = isEquipped('skin', it.id), price = skinPrice(it), lock = !owned && !it.price ? unlockInfo('skin', it.id) : null;
+  $$('#sv-strip .sv-th').forEach(b => { b.classList.toggle('is-mine', isOwned('skin', b.dataset.id)); b.classList.toggle('is-worn', isEquipped('skin', b.dataset.id)); });
+  $('#sv-lock').hidden = !lock;
+  if (lock) { $('#sv-lock-txt').textContent = `Succès « ${lock.ach.name} » : ${lock.text} (${fmt(lock.v)}/${fmt(lock.n)})`; $('#sv-lock-fill').style.width = `${lock.v / lock.n * 100}%`; }
+  const B = (act, cls, html, sub = '') => `<button class="btn ${cls}" type="button" data-sv="${act}"><span>${html}</span>${sub ? `<small>${sub}</small>` : ''}</button>`, miss = price - store.coins;
+  let h;
+  if (eq) h = B('close', 'btn-outline is-worn', `${ico('g-check')}Tu le portes`);
+  else if (owned) h = B('equip', 'btn-green', 'Le porter');
+  else if (!it.price) h = B('unlock', 'btn-fun', it.unlock === 'pass' ? 'Voir le Pass' : 'Voir mes succès');
+  else {
+    const coins = B('coins', canEuro(it) ? 'btn-outline' : 'btn-green', SV.arm === it.id ? 'Confirmer ?' : `<i class="coin"></i>${fmt(price)}`, miss > 0 ? `il te manque ${fmt(miss)}` : canEuro(it) ? 'avec tes jetons' : '');
+    h = canEuro(it) ? B('euro', 'btn-yellow', SV.busy ? 'Patiente…' : euro(it.eur), 'paiement sécurisé') + coins : coins;
+  }
+  $('#sv-actions').innerHTML = h;
+}
+function svStep(d) { const n = SV.ids.length; svShow(SV.ids[(SV.ids.indexOf(SV.id) + d + n) % n]); sfx.tap(); }
+function closeSkin() {
+  const v = $('#skin-view'); if (v.hidden) return;
+  $('#sv-char')._live?.stop(); $('#sv-char').dataset.sig = ''; clearTimeout($('#sv-char')._wait); $('#sv-char')._wait = null;
+  clearTimeout(SV.t); v.hidden = true; document.body.classList.remove('has-sv');
+  refreshScreen(); if (currentScreen() === 'collection') renderCollection();
+  const after = SV.after; SV.after = null; if (after) setTimeout(after, 200);
+}
+function svAct(act) {
+  const it = itemOf('skin', SV.id); if (!it) return;
+  if (act === 'close') return closeSkin();
+  if (act === 'equip') { equipItem('skin', it.id); sfx.pop(); buzz(20); $('#sv-char')._live?.play(it.dance || 'groove', 8); danceSound(); svActions(); return; }
+  if (act === 'unlock') { closeSkin(); if (it.unlock === 'pass') show('pass'); else { PF_TAB = 'ach'; show('profile'); } return; }
+  if (act === 'euro') return buySkinEuro(it);
+  if (act === 'coins') {
+    const price = skinPrice(it);
+    if (store.coins < price) { toast(`Il te manque ${fmt(price - store.coins)} jetons`); if (coinShopOn() && !canEuro(it)) { closeSkin(); show('shop'); requestAnimationFrame(() => shopNavTo('coin-shop')); } return; }
+    if (SV.arm !== it.id) { SV.arm = it.id; svActions(); sfx.tap(); clearTimeout(SV.armT); SV.armT = setTimeout(() => { SV.arm = null; if (!$('#skin-view').hidden) svActions(); }, 3200); return; }
+    if (!spendCoins(price)) return;
+    own('skin', it.id); equipItem('skin', it.id); renderBadges();
+    revealSkin(it.id, 'Nouveau skin');
+  }
+}
+// Achat direct en euros (Stripe) : le skin est lié au compte et revient sur tous les appareils
+async function buySkinEuro(it, pack = `skin_${it.id}`) {
+  const A = window.PompeAuth;
+  if (SV.busy || !canEuro(it)) return;
+  if (!A.user) { toast('Connecte-toi : ton skin sera lié à ton compte'); closeSkin(); closeItem(); showAuth(); return; }
+  SV.busy = true; if (!$('#skin-view').hidden) svActions(); sfx.tap();
+  try {
+    save(); A.pushSave(store, true);
+    const { url } = await A.buyCoins(pack, location.href.split(/[?#]/)[0]);
+    if (!url) throw new Error('stripe');
+    location.href = url;
+  } catch (e) { toast(PAY_ERR[e.message] || 'Le paiement n’a pas pu démarrer. Réessaie dans un instant.'); if (e.message === 'owned') claimCoinPurchases(); }
+  finally { setTimeout(() => { SV.busy = false; if (!$('#skin-view').hidden) svActions(); }, 2500); }
+}
+// Grande révélation : silhouette dans le noir, flash, puis le skin fait son entrée
+function revealSkin(id, kicker = 'Nouveau skin') {
+  const it = itemOf('skin', id), v = $('#skin-view'), host = $('#sv-char');
+  if ($('#skin-view').hidden) { SV.ids = [id]; $('#sv-strip').innerHTML = ''; v.hidden = false; document.body.classList.add('has-sv'); svShow(id, true); } else svShow(id);
+  v.className = 'sv is-reveal is-dark'; clearTimeout(SV.t);
+  $('#sv-rv-k').textContent = `${kicker} · ${R_NAME[it.rarity]}`; $('#sv-rv-n').textContent = it.name;
+  $('#sv-rv-wear').hidden = isEquipped('skin', id);
+  sfx.charge(1300); buzz([15, 90, 20, 90, 25, 90, 30]);
+  SV.t = setTimeout(() => {
+    v.classList.remove('is-dark'); v.classList.add('is-flash');
+    sfx.reveal('legendary'); buzz([40, 60, 90]); confetti(90, [...stageOf(it).slice(0, 2), '#FFD23F', '#FFFFFF', '#FF4FA3']);
+    host._live?.play('victory', 4); setTimeout(() => { if (!v.hidden) { host._live?.play(it.dance || 'groove', 12); danceSound(12); } }, 2200);
+  }, REDUCED ? 100 : 1400);
+}
+
+/* Fiche article (accessoires, vinyles de platine, boosters) */
 let IS = null;
 function openItem(kind, id) {
   const it = itemOf(kind, id);
   if (!it) return;
+  if (kind === 'skin') { openSkin(id); return; }
   const deal = dealOfTheDay();
   const price = deal && deal.kind === kind && deal.it.id === id ? deal.price : it.price;
   IS = { kind, id, price };
@@ -3138,11 +3284,13 @@ function showReward(opts) {
   rewardQueue.push(opts);
   if (!RW) nextReward();
 }
+const RW_K = () => 'Skin débloqué';
 function nextReward() {
   RW = rewardQueue.shift() || null;
   const ov = $('#reward-overlay');
   if (!RW) { ov.hidden = true; return; }
   const r = RW.reward || {};
+  if (r.item && r.item.startsWith('skin:')) { const id = r.item.slice(5); ov.hidden = true; RW = null; revealSkin(id, RW_K(r)); SV.after = nextReward; return; }
   let visual = r.jokers ? jokerArt(r.jokers.x2 ? 'x2' : 'steal', true) : `<span class="rw-coins"><i class="coin"></i>+${fmt(r.coins || 0)}</span>`, action = null;
   if (r.item) {
     const [k, id] = r.item.split(':');
@@ -3174,6 +3322,7 @@ function closeReward(run) {
   refreshScreen();
 }
 function refreshScreen() {
+  if (document.body.classList.contains('has-sv')) return;   // le vestiaire est ouvert : on rafraîchira en le fermant
   const s = currentScreen();
   if (s === 'home') renderHome();
   if (s === 'shop') renderShop();
@@ -4292,11 +4441,11 @@ $('#btn-play').addEventListener('click', quickPlay);
 $('#home-boosters').addEventListener('click', () => { totalBoosters() ? openBooster() : show('shop'); });
 $('#tabbar').addEventListener('click', e => { const t = e.target.closest('.tab'); if (t && t.dataset.tab !== currentScreen()) { unlockAudio(); show(t.dataset.tab); } });
 $('#home-coins').addEventListener('click', () => show('shop'));
-$('#hh-xp').addEventListener('click', () => show('profile'));
 $('#mis-card').addEventListener('click', openMissions);
 $('#daily-card').addEventListener('click', playDaily);
-$('#upsell-go').addEventListener('click', openUpsell);
-$('#upsell-x').addEventListener('click', () => { store.upsellHidden = dayKey(); save(); $('#upsell').hidden = true; sfx.tap(); });
+$('#upsell').addEventListener('click', openUpsell);
+$('#hm-skins').addEventListener('click', () => { unlockAudio(); sfx.tap(); openSkin(mySkin().id); });
+$('#hm-gift').addEventListener('click', () => { unlockAudio(); claimGift(); renderHomeStage(); });
 $('#home-streak').addEventListener('click', () => {
   const s = currentStreak();
   toast(playedToday() ? `${plural(s, 'jour', 'jours')} d’affilée, bravo !` : s ? `Joue aujourd’hui pour garder ta série de ${s} jours` : 'Joue une partie pour lancer ta série');
@@ -4308,8 +4457,6 @@ $('#mode-seg').addEventListener('click', e => { const b = e.target.closest('[dat
 $('#mode-extra').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (!b) return; unlockAudio(); if (b.dataset.mode === 'daily') { show('home'); playDaily(); } else { if (!MP.code) PUB.view = 'start'; show('multi'); } });
 $('#mode-banner').addEventListener('click', () => { sfx.tap(); show('modes'); });
 $('#modes-back').addEventListener('click', () => show('home'));
-$('#btn-open-booster').addEventListener('click', e => { e.stopPropagation(); totalBoosters() ? openBooster() : show('shop'); });
-$('#booster-card').addEventListener('click', () => { totalBoosters() ? openBooster() : show('shop'); });
 
 $('#choices').addEventListener('click', e => { const b = e.target.closest('.choice'); if (b) onChoice(b); });
 $('#type-box').addEventListener('submit', e => { e.preventDefault(); G.cfg?.daily ? submitText($('#type-input').value) : submitBoth(); });
@@ -4510,15 +4657,22 @@ $('#screen-shop').addEventListener('click', e => {
 let vsTimer = null;
 $('#vs-q').addEventListener('input', e => { clearTimeout(vsTimer); vsTimer = setTimeout(() => { VS.q = e.target.value.trim(); VS.shown = 30; renderVinylShop(); }, 120); });
 $('#vs-more').addEventListener('click', () => { VS.shown += 30; renderVinylShop(); });
+$('#sv-close').addEventListener('click', () => { sfx.tap(); closeSkin(); });
+$('#sv-prev').addEventListener('click', () => svStep(-1));
+$('#sv-next').addEventListener('click', () => svStep(1));
+$('#sv-strip').addEventListener('click', e => { const b = e.target.closest('.sv-th'); if (b) { sfx.tap(); svShow(b.dataset.id); } });
+$('#sv-actions').addEventListener('click', e => { const b = e.target.closest('[data-sv]'); if (b) { unlockAudio(); svAct(b.dataset.sv); } });
+$('#sv-rv-ok').addEventListener('click', () => { sfx.tap(); closeSkin(); });
+$('#sv-rv-wear').addEventListener('click', () => { equipItem('skin', SV.id); sfx.pop(); closeSkin(); toast('C’est ton nouveau style !'); });
 $('#is-close').addEventListener('click', closeItem);
 $('#is-action').addEventListener('click', () => { if (!IS) return; IS.bundle ? buyBundle() : IS.pack ? buyPack() : itemAction(); });
 $('#shop-nav').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) { sfx.tap(); shopNavTo(b.dataset.go); } });
 window.addEventListener('scroll', () => { if (!shopNavSync.raf) shopNavSync.raf = requestAnimationFrame(() => { shopNavSync.raf = 0; shopNavSync(); }); }, { passive: true });
 $('#shop-coin-btn').addEventListener('click', () => shopNavTo(coinShopOn() ? 'coin-shop' : 'sh-bundles'));
 $('#sc-dots').addEventListener('click', e => { const b = e.target.closest('[data-sc]'); if (b) { SC.hold = Date.now() + 8000; scGo(+b.dataset.sc); } });
-$('#sc-track').addEventListener('scroll', e => { const t = e.target, k = Math.round(t.scrollLeft / Math.max(1, t.clientWidth)); if (k !== SC.i) { SC.i = k; scDots(); } }, { passive: true });
+$('#sc-track').addEventListener('scroll', e => { const t = e.target, k = Math.round(t.scrollLeft / Math.max(1, t.clientWidth)); if (k !== SC.i) { SC.i = k; scDots(); scLive(260); } }, { passive: true });
 $('#sc-track').addEventListener('pointerdown', () => { SC.hold = Date.now() + 8000; });
-$('#sc-track').addEventListener('click', e => { const s = e.target.closest('.sc-slide'); if (s) openItem('skin', s.dataset.id); });
+$('#sc-track').addEventListener('click', e => { const s = e.target.closest('.sc-slide'); if (s) openSkin(s.dataset.id, SC.ids); });
 $('#item-sheet').addEventListener('click', e => { if (e.target.id === 'item-sheet') closeItem(); });
 
 // Missions
@@ -4595,7 +4749,9 @@ document.addEventListener('keydown', e => {
     }
     return;
   }
+  if (!$('#skin-view').hidden && !$('#skin-view').classList.contains('is-reveal') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { svStep(e.key === 'ArrowLeft' ? -1 : 1); return; }
   if (e.key === 'Escape') {
+    if (!$('#skin-view').hidden) { closeSkin(); return; }
     if (!$('#vinyl-sheet').hidden) { closeVinyl(); return; }
     if (!$('#item-sheet').hidden) { closeItem(); return; }
     if (!$('#missions-sheet').hidden) { $('#missions-sheet').hidden = true; return; }
@@ -4631,6 +4787,7 @@ const TIPS = ['Plus tu réponds vite, plus tu gagnes de points.', '10 bonnes ré
   if (!el) return;
   $('#intro-tip').textContent = pickOne(TIPS);
   window.Pompe3D?.hold(REDUCED ? 0 : 1050);
+  INTRO_END = performance.now() + (REDUCED ? 0 : 1300);
   $('#intro-char').innerHTML = meHTML({ mood: 'grin' });
   requestAnimationFrame(() => el.classList.add('is-on'));
   let gone = false;

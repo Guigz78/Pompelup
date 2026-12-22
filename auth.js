@@ -136,11 +136,18 @@ async function claimPass() {
   if (error) throw error;
   return data || 0;
 }
+// Skins payés en euros : liste d'identifiants, relue à chaque connexion (retrouvés sur tous les appareils)
+async function paidSkins() {
+  if (!user) return [];
+  const { data, error } = await sb.rpc('my_skin_purchases');
+  if (error) throw error;
+  return [...new Set((data || []).flatMap(p => p.replace(/^skins?_/, '').split('-')))];
+}
 // Pseudo affiché pour un compte
 const displayName = () => user?.user_metadata?.username || user?.user_metadata?.full_name || user?.user_metadata?.name || '';
 
 window.PompeAuth = {
-  ready: !!sb, init, oauth, fromRedirect, signUp, signIn, resetPassword, signOut, ensureProfile, loadSave, pushSave, frError, buyCoins, confirmPurchase, claimPurchases, claimPass,
+  ready: !!sb, init, oauth, fromRedirect, signUp, signIn, resetPassword, signOut, ensureProfile, loadSave, pushSave, frError, buyCoins, confirmPurchase, claimPurchases, claimPass, paidSkins,
   get user() { return user; }, displayName, client: sb,
   onChange: f => listeners.add(f), onError: f => errListeners.add(f),
 };

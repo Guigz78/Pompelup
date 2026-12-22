@@ -1,0 +1,2 @@
+// Généré par scripts/render-skins.cjs : images des skins déjà prêtes
+window.PompeSkins = { v: 'a56d01b9', dir: 'assets/skins/', ids: ["rookie","crate","chanson","seventies","disco","buns","rocker","mc","kpop","neon","dj","astro","groovy","crooner","passking","gold","beatle","jul","angele","aya","mozart","rockstar","elvis","elton","queenb","daftponk","croco","ampli","facette","stella","rocstar","rocknos","pharaon","licorne","octo","noel","carat"] };

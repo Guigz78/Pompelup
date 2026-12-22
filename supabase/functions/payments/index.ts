@@ -1,7 +1,7 @@
-// Pompelup — achat de jetons avec Stripe Checkout
+// Pompelup — achat de jetons, du Pass Or et des skins mythiques avec Stripe Checkout
 //   { action: 'checkout', pack, returnUrl } → { url }   (page de paiement Stripe)
 //   { action: 'confirm', sessionId }        → { paid }  (au retour, sans attendre le webhook)
-import { PACKS, admin, stripe, markPaid } from '../_shared/stripe.ts';
+import { admin, stripe, markPaid, packOf, skinsOf, onSale } from '../_shared/stripe.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -34,10 +34,19 @@ Deno.serve(async req => {
 
   try {
     if (body.action === 'checkout') {
-      const packId = String(body.pack || ''), pack = PACKS[packId];
+      const packId = String(body.pack || ''), pack = packOf(packId);
       const back = safeReturn(body.returnUrl);
       if (!pack) return json({ error: 'pack' }, 400);
       if (!back) return json({ error: 'return_url' }, 400);
+      if (!onSale(packId)) return json({ error: 'season' }, 400);
+      // Un skin déjà acheté ne se paie pas une deuxième fois
+      const want = skinsOf(packId);
+      if (want) {
+        const { data: rows, error } = await admin().from('coin_purchases').select('pack_id').eq('user_id', user.id).eq('status', 'paid').like('pack_id', 'skin%');
+        if (error) throw error;
+        const have = new Set((rows || []).flatMap(r => skinsOf(r.pack_id) || []));
+        if (want.some(k => have.has(k))) return json({ error: 'owned' }, 409);
+      }
       const p = new URLSearchParams({
         mode: 'payment',
         locale: 'fr',

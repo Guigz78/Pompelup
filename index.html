@@ -31,48 +31,30 @@
 
   <!-- ================= ACCUEIL ================= -->
   <section class="screen is-active" id="screen-home" aria-label="Accueil">
-    <header class="hh">
-      <div class="hh-card">
-        <button class="hh-av" id="me-btn" type="button" aria-label="Mon profil"><span class="tab-avatar" id="tab-avatar" aria-hidden="true"></span><i class="tab-badge" id="tb-prof" hidden></i></button>
-        <div class="hh-id"><b id="hh-name">Joueur</b><span class="hh-status" id="hh-status"></span></div>
-        <button class="hh-coins" id="home-coins" type="button" aria-label="Jetons — ouvrir la boutique"><b class="coins-n" id="home-coins-n">0</b><svg class="ico" aria-hidden="true"><use href="#i-coin"/></svg></button>
+    <div class="hm">
+    <div class="hm-stage" id="hm-stage">
+      <span class="hm-rays" aria-hidden="true"></span><span class="hm-spot is-l" aria-hidden="true"></span><span class="hm-spot is-r" aria-hidden="true"></span>
+      <header class="hm-top">
+        <button class="hm-me" id="me-btn" type="button" aria-label="Mon profil">
+          <span class="hm-ring" id="hm-ring"><span class="tab-avatar" id="tab-avatar" aria-hidden="true"></span><b class="hm-lvl" id="hh-lvl">1</b></span>
+          <span class="hm-id"><b id="hh-name">Joueur</b><span class="hh-status" id="hh-status"></span></span>
+          <i class="tab-badge" id="tb-prof" hidden></i>
+        </button>
+        <button class="hm-coins" id="home-coins" type="button" aria-label="Jetons — ouvrir la boutique"><svg class="ico" aria-hidden="true"><use href="#i-coin"/></svg><b class="coins-n" id="home-coins-n">0</b><i class="plus-badge">+</i></button>
+      </header>
+      <div class="hm-char" id="hm-char" aria-hidden="true"></div>
+      <div class="hm-side is-l">
+        <button class="hm-btn" id="mis-card" type="button" style="--blob:#DFF4FF"><svg class="ico" aria-hidden="true"><use href="#i-quest"/></svg><b>Quêtes</b><small id="mis-next">0/3</small><span class="dot-badge" id="mis-badge" hidden>!</span></button>
+        <button class="hm-btn" id="hm-gift" type="button" style="--blob:#FFE9C7"><svg class="ico" aria-hidden="true"><use href="#i-chest"/></svg><b>Coffre</b><small>Offert</small><span class="dot-badge">!</span></button>
       </div>
-      <div class="hh-row">
-        <button class="hh-xp" id="hh-xp" type="button" aria-label="Niveau et XP">
-          <span class="hh-xp-tag">XP</span>
-          <span class="hh-lvl"><b id="hh-lvl">1</b></span>
-          <span class="hh-bar"><span id="hh-xp-fill"></span><small id="hh-xp-txt">0/300</small></span>
-        </button>
-        <button class="hh-quest" id="mis-card" type="button">
-          <svg class="ico hh-q-ico" aria-hidden="true"><use href="#i-quest"/></svg>
-          <span class="hh-q-txt"><b>Quête journalière</b><small id="mis-next">Prêt à relever le défi ?</small></span>
-          <span class="hh-q-btn" id="hh-q-btn">+50</span>
-          <span class="dot-badge" id="mis-badge" hidden>!</span>
-        </button>
+      <div class="hm-side is-r">
+        <button class="hm-offer" id="upsell" type="button" hidden><span class="of-tag" id="upsell-kicker">Nouveau</span><span class="of-art" id="upsell-art" aria-hidden="true"></span><b id="upsell-title">—</b><span class="of-cta" id="upsell-cta">Voir</span></button>
+        <button class="hm-btn" id="hm-skins" type="button" style="--blob:#FFE0F0"><svg class="ico" aria-hidden="true"><use href="#i-palette"/></svg><b>Skins</b></button>
       </div>
       <span hidden><button id="home-streak" type="button"><b id="home-streak-n">0</b></button><button id="home-boosters" type="button"><b id="home-boosters-n">0</b><svg><use href="#i-booster"/></svg></button></span>
-    </header>
+    </div>
 
-    <div class="scroll">
-      <section class="hero hero-booster" id="booster-card" aria-label="Boosters de vinyles" hidden>
-        <div class="hero-txt">
-          <div class="hero-kicker">Boosters de vinyles</div>
-          <div class="hero-title" id="bcard-title">1 booster à ouvrir</div>
-          <div class="hero-gauge">
-            <span class="bar bar-sm bar-light"><span id="bcard-gauge-fill"></span></span>
-            <small id="bcard-gauge-txt">0/10 bonnes réponses</small>
-          </div>
-          <button class="btn btn-white" id="btn-open-booster" type="button">Ouvrir</button>
-        </div>
-        <div class="hero-art" aria-hidden="true">
-          <svg class="ico hero-pack hp-3"><use href="#i-booster"/></svg>
-          <svg class="ico hero-pack hp-2"><use href="#i-booster"/></svg>
-          <svg class="ico hero-pack hp-1" id="hero-pack"><use href="#i-booster"/></svg>
-        </div>
-        <span class="hero-badge" id="bcard-badge" aria-hidden="true">1</span>
-      </section>
-
-
+    <div class="hm-body">
       <div class="tiles">
         <button class="tile t-daily" id="daily-card" type="button">
           <svg class="ico tile-ico" aria-hidden="true"><use href="#i-mystery"/></svg>
@@ -86,15 +68,6 @@
         </button>
       </div>
 
-      <div class="upsell" id="upsell" hidden>
-        <button class="upsell-x" id="upsell-x" type="button" aria-label="Masquer pour aujourd’hui"><svg class="ico"><use href="#i-g-close"/></svg></button>
-        <button class="upsell-main" id="upsell-go" type="button">
-          <span class="upsell-art" id="upsell-art" aria-hidden="true"></span>
-          <span class="upsell-txt"><small id="upsell-kicker">Offre</small><b id="upsell-title">—</b><em id="upsell-sub"></em></span>
-          <span class="upsell-cta" id="upsell-cta">Voir</span>
-        </button>
-      </div>
-
       <section class="play-zone" aria-label="Lancer une partie">
         <div class="mode-banner" id="mode-card">
           <button class="mb-top" id="mode-banner" type="button" aria-label="Changer de jeu">
@@ -105,8 +78,7 @@
           <button class="big-play" id="btn-play" type="button"><svg class="ico"><use href="#i-g-play"/></svg>Jouer</button>
         </div>
       </section>
-
-
+    </div>
     </div>
   </section>
 
@@ -495,6 +467,9 @@
       </section>
 
       <section id="sh-skins" class="shop-sec">
+        <h2 class="shop-h shop-h-mythic">Mythiques <small>ils bougent, ils dansent</small></h2>
+        <div class="item-grid" id="shop-mythic"></div>
+
         <h2 class="shop-h shop-h-premium">Premium <small>tenues de scène ultra détaillées</small></h2>
         <div class="item-grid premium-grid" id="shop-premium"></div>
 
@@ -668,6 +643,34 @@
         <button class="btn btn-blue btn-block" id="quit-cancel" type="button">Continuer à jouer</button>
         <button class="btn btn-ghost-red btn-block" id="quit-confirm" type="button">Quitter</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ================= VESTIAIRE (skin en grand, 3D vivante) ================= -->
+  <div class="sv" id="skin-view" role="dialog" aria-modal="true" aria-labelledby="sv-name" hidden>
+    <span class="hm-rays" aria-hidden="true"></span><span class="hm-spot is-l" aria-hidden="true"></span><span class="hm-spot is-r" aria-hidden="true"></span>
+    <header class="sv-top">
+      <span class="hm-coins"><svg class="ico" aria-hidden="true"><use href="#i-coin"/></svg><b class="coins-n">0</b></span>
+      <button class="sv-x" id="sv-close" type="button" aria-label="Fermer"><svg class="ico"><use href="#i-g-close"/></svg></button>
+    </header>
+    <div class="sv-stage">
+      <div class="hm-char" id="sv-char"></div>
+      <button class="sv-nav is-l" id="sv-prev" type="button" aria-label="Skin précédent"><svg class="ico"><use href="#i-g-back"/></svg></button>
+      <button class="sv-nav is-r" id="sv-next" type="button" aria-label="Skin suivant"><svg class="ico"><use href="#i-g-back"/></svg></button>
+      <span class="sv-hint">Glisse pour le tourner · touche pour danser</span>
+    </div>
+    <div class="sv-card">
+      <div class="sv-tags"><span class="rar-pill" id="sv-rar"></span><span class="sv-season" id="sv-season" hidden></span></div>
+      <h2 class="sv-name" id="sv-name"></h2>
+      <p class="sv-desc" id="sv-desc"></p>
+      <ul class="sv-perks" id="sv-perks"></ul>
+      <div class="is-lock" id="sv-lock" hidden><span id="sv-lock-txt"></span><span class="bar bar-sm bar-gold"><span id="sv-lock-fill"></span></span></div>
+      <div class="sv-actions" id="sv-actions"></div>
+      <div class="sv-strip" id="sv-strip"></div>
+    </div>
+    <div class="sv-rv" aria-live="polite">
+      <small id="sv-rv-k"></small><b class="gv" id="sv-rv-n"></b>
+      <div class="sv-rv-btns"><button class="btn btn-green" id="sv-rv-wear" type="button">Le porter</button><button class="btn btn-white" id="sv-rv-ok" type="button">Continuer</button></div>
     </div>
   </div>
 
@@ -891,8 +894,10 @@
 <script src="vendor/supabase.min.js"></script>
 <script src="auth.js"></script>
 <script src="vendor/three.min.js"></script>
+<script src="skins.js"></script>
 <script src="character.js"></script>
 <script src="blobs3d.js"></script>
+<script src="mythics3d.js"></script>
 <script src="quiz.js"></script>
 </body>
 </html>
