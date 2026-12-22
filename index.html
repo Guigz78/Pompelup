@@ -30,7 +30,7 @@
 window.PompeCamp = (() => {
   const S = 'assets/scenes/';
   const now = () => { const d = new Date(), m = d.getMonth(), h = d.getHours() + d.getMinutes() / 60, w = m === 11 || m < 2; return { fam: w ? 'hiver' : 'camp', heure: h >= (w ? 8 : 7) && h < (w ? 17 : 19.5) ? 'jour' : h >= 7 && h < (w ? 19.5 : 22) ? 'soir' : 'nuit' }; };
-  const fill = (el, bus) => { const o = now(), sig = o.fam + o.heure; if (el.dataset.sig !== sig) { el.dataset.sig = sig; el.className = `camp is-${o.heure} is-${o.fam}`; el.innerHTML = `<span class="cp-in"><img class="cp-f" src="${S}${o.fam}-${o.heure}-fond.webp" alt="" draggable="false"><span class="cp-bus"><img class="cp-b" alt="" draggable="false"><i class="cp-disc"></i></span><img class="cp-a" src="${S}${o.fam}-${o.heure}-avant.webp" alt="" draggable="false"><i class="cp-fire"></i></span><span class="cp-air"><i></i><i></i><i></i></span>`; } if (bus) { const b = el.querySelector('.cp-b'), u = `${S}gare-${o.heure}-${bus}.webp`; if (b.getAttribute('src') !== u) { b.onload = () => el.classList.add('has-bus'); b.src = u; } } return o; };
+  const fill = (el, bus, heure) => { const o = now(); if (heure) o.heure = heure; const sig = o.fam + o.heure; if (el.dataset.sig !== sig) { el.dataset.sig = sig; el.className = `camp is-${o.heure} is-${o.fam}`; el.innerHTML = `<span class="cp-in"><img class="cp-f" src="${S}${o.fam}-${o.heure}-fond.webp" alt="" draggable="false"><span class="cp-bus"><img class="cp-b" alt="" draggable="false"><i class="cp-disc"></i></span><img class="cp-a" src="${S}${o.fam}-${o.heure}-avant.webp" alt="" draggable="false"><i class="cp-fire"></i></span><span class="cp-air"><i></i><i></i><i></i></span>`; } if (bus) { const b = el.querySelector('.cp-b'), u = `${S}gare-${o.heure}-${bus}.webp`; if (b.getAttribute('src') !== u) { b.onload = () => el.classList.add('has-bus'); b.src = u; } } return o; };
   return { now, fill };
 })();
 { const c = document.getElementById('intro-camp'); if (c) PompeCamp.fill(c); }
@@ -148,7 +148,7 @@ window.PompeCamp = (() => {
         <span class="bus-head" id="bus-head" aria-hidden="true"></span>
         <img class="bus-w w1" alt="" draggable="false"><img class="bus-w w2" alt="" draggable="false">
         <span class="bus-puff" id="bus-puff" aria-hidden="true"></span><span class="bus-fire" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="rider" id="rider" aria-hidden="true" hidden></span>
+        <span class="rider" id="rider" aria-hidden="true" hidden></span><span class="crew" id="crew" aria-hidden="true"></span>
         <div class="disc-wrap" id="hold">
           <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
             <circle class="ring-bg" cx="50" cy="50" r="47"></circle>
@@ -328,7 +328,7 @@ window.PompeCamp = (() => {
     </header>
     <div class="scroll">
       <section class="bx-hero" id="bx-hero">
-        <div class="bx-rays" aria-hidden="true"></div>
+        <div class="camp" id="bx-camp" aria-hidden="true"></div>
         <div class="bx-stack" aria-hidden="true">
           <svg class="ico bx-pack bx-3"><use href="#i-booster"/></svg>
           <svg class="ico bx-pack bx-2"><use href="#i-booster"/></svg>
@@ -355,6 +355,7 @@ window.PompeCamp = (() => {
   <!-- ================= PASS DE SAISON ================= -->
   <section class="screen" id="screen-pass" aria-label="Pass de saison">
     <header class="pv-head">
+      <div class="camp" id="pv-camp" aria-hidden="true"></div>
       <div class="pv-top">
         <div class="pv-id"><small id="pass-season">Saison d’octobre</small><b id="pass-name">Disco Fever</b></div>
         <span class="pv-timer"><svg class="ico"><use href="#i-clock"/></svg><span id="pass-timer">12 j</span></span>
@@ -392,7 +393,7 @@ window.PompeCamp = (() => {
       <div class="mp-start" id="mp-start">
         <!-- Multijoueur = d'abord ton salon à toi, avec tes amis -->
         <section class="mp-hero">
-          <div class="mp-hero-chars" id="mp-hero-chars" aria-hidden="true"></div>
+          <div class="mp-hero-scene" aria-hidden="true"><div class="camp" id="mp-hero-camp"></div><div class="mp-hero-chars" id="mp-hero-chars"></div></div>
           <b>Crée ton salon</b>
           <small>Invite tes amis, choisis la musique et lancez la partie ensemble. Même sur la télé&nbsp;!</small>
           <button class="btn btn-white btn-block mp-create" id="mp-create" type="button">Créer mon salon</button>
@@ -419,14 +420,18 @@ window.PompeCamp = (() => {
       </div>
       <div class="mp-room" id="mp-room" hidden>
         <section class="pub-banner" id="mp-pub" hidden></section>
-        <section class="mp-code-card" id="mp-code-card">
-          <small>Code de la salle</small>
-          <b id="mp-room-code">-----</b>
-          <div class="mp-code-btns"><button class="btn btn-sm btn-white" id="mp-share" type="button"><svg class="ico"><use href="#i-g-share"/></svg>Inviter</button><button class="btn btn-sm btn-white" id="mp-cast" type="button"><svg class="ico" viewBox="0 0 32 32"><path d="M4 9a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M4 16a10 10 0 0 1 10 10M4 21a5 5 0 0 1 5 5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="5" cy="26" r="2" fill="currentColor"/></svg>Sur la télé</button></div>
+        <!-- Le salon, c'est le campement : chacun arrive avec son personnage -->
+        <section class="mp-camp" id="mp-camp">
+          <div class="camp" id="mp-camp-bg" aria-hidden="true"></div>
+          <div class="mp-code-card" id="mp-code-card">
+            <small>Code de la salle</small>
+            <b id="mp-room-code">-----</b>
+            <div class="mp-code-btns"><button class="btn btn-sm btn-white" id="mp-share" type="button"><svg class="ico"><use href="#i-g-share"/></svg>Inviter</button><button class="btn btn-sm btn-white" id="mp-cast" type="button"><svg class="ico" viewBox="0 0 32 32"><path d="M4 9a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M4 16a10 10 0 0 1 10 10M4 21a5 5 0 0 1 5 5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="5" cy="26" r="2" fill="currentColor"/></svg>Sur la télé</button></div>
+          </div>
+          <span class="mp-count"><svg class="ico" aria-hidden="true"><use href="#i-g-user"/></svg><b id="mp-count">1/8</b></span>
+          <div class="mp-players" id="mp-players"></div>
         </section>
         <p class="mp-tv-on" id="mp-tv-on" hidden>📺 La télé est connectée : la musique et les réponses s’afficheront sur la télé, ton téléphone sert de manette.</p>
-        <h2 class="sec-title">Joueurs <small id="mp-count">1/8</small></h2>
-        <div class="mp-players" id="mp-players"></div>
         <div class="mp-settings" id="mp-settings">
           <h2 class="sec-title">Réglages</h2>
           <div class="chips-row" id="mp-cats"></div>
@@ -437,6 +442,7 @@ window.PompeCamp = (() => {
           <div class="mp-opt" id="mp-tone-row"><b>Ton des piques</b><div class="seg" id="mp-tone"><button type="button" data-v="soft">😇 Gentil</button><button type="button" data-v="trash">🤡 Trash</button></div></div>
           <label class="mp-opt mp-switch"><span><b>Manches folles</b><small>Des chansons à l’envers, sous l’eau, accélérées… points doublés</small></span><input type="checkbox" id="mp-folie" class="switch" checked></label>
           <label class="mp-opt mp-switch"><span><b>Jokers autorisés</b><small>Points doublés et Voleur</small></span><input type="checkbox" id="mp-jokers" class="switch" checked></label>
+          <div class="mp-opt" id="mp-heir" hidden><b>Donner le rôle d’hôte à…</b><div class="chips-row" id="mp-heirs"></div></div>
         </div>
         <div class="mp-rules" id="mp-rules"></div>
         <section class="panel mp-chat">
@@ -561,6 +567,7 @@ window.PompeCamp = (() => {
   <!-- ================= PROFIL ================= -->
   <section class="screen" id="screen-profile" aria-label="Profil">
     <div class="pf-band">
+      <div class="camp" id="pf-camp" aria-hidden="true"></div>
       <button class="icon-btn pf-back" id="pf-back" type="button" aria-label="Retour"><svg class="ico"><use href="#i-g-back"/></svg></button>
       <button class="icon-btn pf-gear" id="pf-gear" type="button" aria-label="Réglages"><svg class="ico"><use href="#i-g-gear"/></svg></button>
       <button class="pf-avatar" id="pf-avatar" type="button" aria-label="Changer ma photo ou mon personnage"><span id="pf-avatar-emoji"></span><span class="pf-edit" aria-hidden="true"><svg class="ico"><use href="#i-g-pencil"/></svg></span></button>
@@ -925,6 +932,8 @@ window.PompeCamp = (() => {
 <audio id="player" preload="auto"></audio>
 <!-- ================= ÉCRAN TÉLÉ (multijoueur) ================= -->
 <div class="tv" id="tv-screen" hidden>
+  <div class="camp" id="tv-camp" aria-hidden="true"></div>
+  <div class="tv-road" id="tv-road" hidden></div>
   <div class="tv-join" id="tv-join" hidden>
     <div class="tv-logo is-big" data-logo></div>
     <h1>Code de la salle</h1>

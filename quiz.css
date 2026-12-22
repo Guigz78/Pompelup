@@ -3312,3 +3312,87 @@ body.has-sv { overflow: hidden; }
 @media (max-height: 700px) { .tw { gap: 7px; } .tw-t { font-size: 29px; } .combo.is-big { font-size: 38px; } }
 @media (prefers-reduced-motion: reduce) { .rd-disco i, .bus-fire i, .hk-in, .rider span, .tw::before, .aw-rays { animation: none !important; } }
 .tw-or .rd-fx { z-index: 0; }
+
+/* ================= LA TÉLÉ : le campement entre les parties, la route en plein écran ================= */
+.tv { background: #1B1033; }
+.tv > .camp { --S: max(100vh, 53vw); --feet: calc(var(--S) * .1345); } .tv > .camp[hidden], .tv-road[hidden] { display: none; }
+.tv > .camp::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(20,8,50,.5), rgba(20,8,50,.08) 46%, rgba(20,8,50,.42)); }
+.tv-road { position: absolute; inset: 0; } .tv-road::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(20,8,50,.5), transparent 24%, transparent 74%, rgba(20,8,50,.55)); pointer-events: none; }
+.tv-road .road { position: absolute; inset: 0; min-height: 0; max-height: none; margin: 0; }
+.tv-road .rd-clip { border-radius: 0; box-shadow: none; } .tv-road .rd-sun { width: 15vh; height: 15vh; left: 60%; top: 12%; }
+.tv-road .bus { left: 36%; bottom: 8%; } .tv-road .bus-disc, .tv-road .disc-wrap { width: 33.6%; }
+.tv-road .speaker, .tv-road .timer-num, .tv-road .ring, .tv-road .stage-status, .tv-road .tw, .tv-road .tw-tag, .tv-road .combo { display: none !important; }
+.tv-road .host-bubble { left: 50%; right: auto; top: 25%; max-width: 17.5vw; padding: 1.4vh 1.6vw; border-radius: 3vh; font-size: 3vh; text-wrap: balance; } .tv-road .host-bubble::before { left: 12%; }
+.tv-road .pf { width: 6vh; height: 6vh; }
+.crew { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.cw { position: absolute; bottom: 56%; height: 34%; } .cw > span { position: absolute; inset: 0; animation: in-dance .96s var(--d) ease-in-out infinite; transform-origin: 50% 100%; } .cw .char { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; filter: drop-shadow(0 .6vh .4vh rgba(20,8,50,.4)); }
+.cw > b { position: absolute; left: 50%; bottom: 82%; padding: .5vh 1.4vh; border-radius: 99px; background: rgba(20,8,50,.72); color: #fff; font: 800 2.2vh/1.2 var(--text); white-space: nowrap; transform: translateX(-50%); }
+.cw:nth-child(even) > b { bottom: 97%; } .crew:has(.cw:nth-child(6)) .cw > b { font-size: 1.9vh; padding: .4vh 1.1vh; }
+.cw.is-done > b { background: #58CC02; } .cw.is-done > b::after { content: ' ✓'; } .cw.is-win > span { animation: crew-jump .5s ease-in-out infinite; }
+@keyframes crew-jump { 0%, 100% { transform: none; } 50% { transform: translateY(-26%) scale(1.04, .98); } }
+.tv-main { z-index: 2; } .tv-round, .tv-board { background: rgba(27,16,51,.74); }
+.tv[data-phase="lobby"] .tv-board, .tv[data-phase="end"] .tv-board, .tv:not([data-phase]) .tv-board { display: none; }
+.tv[data-phase="lobby"] .tv-body, .tv[data-phase="end"] .tv-body, .tv[data-phase="board"] .tv-body { grid-column: 1 / 3; } .tv[data-phase="board"] .tv-board { display: none; }
+.tv[data-phase="play"] .tv-body, .tv[data-phase="reveal"] .tv-body { place-items: end center; }
+.tv-lobby, .tv-end { align-self: stretch; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
+.tv-ticket { padding: 2.2vh 4vw 2.6vh; border-radius: 4vh; background: #FFF9EF; color: var(--ink); box-shadow: 0 1.2vh 0 rgba(42,27,77,.4); }
+.tv-ticket small { opacity: 1; color: var(--ink-2); } .tv-ticket .tv-code { margin: .4vh 0 1vh; font-size: 15vh; color: #E3264F; text-shadow: .5vh .5vh 0 #FFD23F; } .tv-ticket p { font-size: 2.9vh; }
+.tv-line { display: flex; align-items: flex-end; justify-content: center; gap: 1.4vw; margin-top: auto; }
+.tv-g { position: relative; display: flex; flex-direction: column; align-items: center; width: min(13vw, 25vh); } .tv-line:has(.tv-g:nth-child(6)) .tv-g { width: 10.5vw; }
+.tv-gc { width: 100%; height: 33vh; } .tv-gc .char { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; } .tv-g.is-ready .tv-gc, .tv-g.p1 .tv-gc { animation: in-dance .96s ease-in-out infinite; transform-origin: 50% 100%; }
+.tv-g b { max-width: 100%; padding: .7vh 1.8vh; border-radius: 99px; background: rgba(27,16,51,.82); color: #fff; font: 800 2.9vh/1.2 var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv .tv-g small { letter-spacing: 0; text-transform: none; display: flex; align-items: center; gap: .6vh; margin-top: .8vh; padding: .4vh 1.6vh; border-radius: 99px; background: #fff; color: var(--ink-2); font: 800 2.5vh/1.3 var(--text); opacity: 1; } .tv-g small .ico { width: 2.4vh; height: 2.4vh; } .tv .tv-g.is-ready small { background: #58CC02; color: #fff; }
+.tv .tv-status { margin-top: 2vh; padding: .8vh 2.6vh; border-radius: 99px; background: rgba(27,16,51,.74); font: 800 2.9vh var(--text); opacity: 1; }
+.tv-end h1 { margin: 0; font-size: 11vh; line-height: 1.05; }
+.is-podium .tv-g { width: 17vw; } .is-podium .tv-g i { position: absolute; left: 50%; top: -4vh; display: grid; place-items: center; width: 7vh; height: 7vh; border-radius: 50%; background: #C9D0DC; color: #333; border: .7vh solid #fff; font: 800 4vh/1 var(--display); font-style: normal; transform: translateX(-50%); } .is-podium .p1 i { background: #FFC21A; color: #5A3300; width: 9vh; height: 9vh; top: -7vh; font-size: 5.4vh; } .is-podium .p3 i { background: #D98B52; color: #fff; }
+.is-podium .p1 .tv-gc { height: 42vh; } .is-podium .p2 .tv-gc { height: 31vh; } .is-podium .p3 .tv-gc { height: 27vh; }
+.tv .tv-play { position: fixed; right: 3vw; bottom: 5vh; width: 44vw; display: flex; flex-direction: column; align-items: center; gap: 1.6vh; } .tv-play h1 { padding: 1.2vh 3.4vh; border-radius: 99px; background: #FFF9EF; color: var(--ink); box-shadow: 0 .8vh 0 rgba(42,27,77,.4); font-size: 5vh; white-space: nowrap; } .tv .tv-play .tv-status, .tv .tv-play .tv-twist { margin: 0; }
+.tv .tv-reveal { position: fixed; right: 3vw; bottom: 5vh; max-width: 46vw; padding: 2.2vh 2.4vw 2.2vh 2.2vh; border-radius: 4vh; background: #FFF9EF; color: var(--ink); box-shadow: 0 1.2vh 0 rgba(42,27,77,.4); animation: sheet-up2 .5s cubic-bezier(.2, 1.1, .4, 1); gap: 2.4vw; }
+.tv-reveal .tv-cover { flex: 0 0 26vh; width: 26vh; height: 26vh; } .tv-rv-txt { text-align: left; } .tv-rv-txt h1 { font-size: 5.4vh; max-width: 30vw; } .tv-rv-txt h2 { font-size: 3vh; opacity: 1; color: var(--ink-2); } .tv-found { margin-top: 2.2vh; } .tv-found span { color: #fff; font-size: 2.5vh; } .tv-found .tv-none { background: #FFD9DF; color: #C92A2A; } .tv-rv-txt small { font-size: 2.3vh; opacity: 1; color: var(--ink-3); }
+.tv-boardscr { padding: 3vh 3vw; border-radius: 4vh; background: rgba(27,16,51,.86); } .tv-boardscr h1 { font: 900 6vh/1.1 var(--fun); color: #FFD23F; text-shadow: var(--gv); }
+.tv .fx-layer { z-index: 3; }
+
+/* ================= SALON MULTIJOUEUR : tout le monde au campement ================= */
+.mp-hero { position: relative; overflow: hidden; padding: 0 16px 16px; background: linear-gradient(#6D49F2, #4A2FC0) !important; }
+.mp-hero-scene { position: relative; align-self: stretch; height: clamp(170px, 27dvh, 250px); margin: 0 -16px 6px; }
+.mp-hero-scene .camp { --S: clamp(200px, 30dvh, 280px); --feet: 22px; -webkit-mask: linear-gradient(#000 84%, transparent); mask: linear-gradient(#000 84%, transparent); }
+.mp-hero-chars { position: absolute; left: 0; right: 0; bottom: 8px; margin: 0; } .mp-hero-chars span { width: auto; height: clamp(104px, 17dvh, 150px); aspect-ratio: .92; margin: 0 -9px; animation: in-dance .96s ease-in-out infinite; transform-origin: 50% 100%; } .mp-hero-chars span:nth-child(1) { animation-delay: -.3s; } .mp-hero-chars span:nth-child(3) { animation-delay: -.6s; } .mp-hero-chars span:nth-child(2) { z-index: 1; }
+.mp-camp { position: relative; display: flex; flex-direction: column; align-items: center; min-height: 330px; padding: 14px 10px 12px; border-radius: 24px; overflow: hidden; background: #3E9FE0; box-shadow: 0 5px 0 var(--edge), inset 0 0 0 3px rgba(255,255,255,.6); isolation: isolate; }
+.mp-camp .camp { --S: 452px; --feet: 60px; z-index: -1; } .mp-camp.is-crowd .camp { --S: 640px; --feet: 86px; }
+.mp-camp .camp::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(27,16,51,.18), transparent 45%, rgba(27,16,51,.42)); }
+.mp-code-card { width: 88%; gap: 3px; padding: 9px 16px 12px; border-radius: 20px; background: #FFF9EF; color: var(--ink); box-shadow: 0 4px 0 rgba(42,27,77,.35); }
+.mp-code-card[hidden] { display: none; } .mp-code-card small { font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--ink-2); opacity: 1; } .mp-code-card b { font-size: 40px; color: #E3264F; text-shadow: 2px 2px 0 #FFD23F; margin-right: -8px; }
+.mp-code-card .btn { min-height: 44px; }
+.mp-count { position: absolute; right: 10px; top: 10px; display: inline-flex; align-items: center; gap: 3px; padding: 4px 9px 4px 6px; border-radius: 99px; background: rgba(27,16,51,.72); color: #fff; font: 800 13.5px var(--text); } .mp-count .ico { width: 15px; height: 15px; } .mp-code-card:not([hidden]) ~ .mp-count { right: calc(6% + 13px); top: 23px; background: #F1EAFF; color: var(--violet); }
+.mp-camp .mp-players { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 4px 2px; width: 100%; margin-top: auto; padding-top: 14px; }
+.mp-camp .mpp { flex: 0 0 24%; min-width: 0; padding: 0; gap: 3px; border: 0 !important; border-radius: 12px; background: none; box-shadow: none; animation: none; } .mp-camp .mpp.is-new { animation: guest-in .5s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes guest-in { from { transform: translateY(-60px) scale(.7); opacity: 0; } }
+.mp-camp .mpp-av { width: 108%; height: 112px; margin-bottom: -7px; } .mp-camp .mpp.is-ready .mpp-av { animation: in-dance .96s ease-in-out infinite; transform-origin: 50% 100%; } .mp-camp .mpp-photo { width: 66px; height: 66px; margin: 26px auto 8px; border: 3px solid #fff; border-radius: 50%; }
+.mp-camp .mpp > b { position: relative; max-width: 100%; padding: 3px 9px; border-radius: 99px; background: rgba(27,16,51,.8); color: #fff; font-size: 13px; } .mp-camp .mpp.is-me > b { background: var(--violet); }
+.mp-camp .mpp-ready { margin: 0; padding: 3px 9px; background: #fff; color: var(--ink-2); font-size: 12px; white-space: nowrap; } .mp-camp .mpp.is-ready .mpp-ready { background: #58CC02; color: #fff; }
+.mp-camp .mpp-host { top: -4px; font-size: 12px; padding: 2px 8px 2px 4px; z-index: 1; }
+.mp-heir { display: inline-flex; align-items: center; gap: 6px; } .mp-heir .mpl-av { width: 28px; height: 28px; }
+.mp-camp .mpp-empty .mpp-q { width: 62px; height: 62px; margin: 34px 0 6px; border: 3px dashed #fff; background: rgba(255,255,255,.35); color: #fff; font-size: 30px; } .mp-camp .mpp-empty > b { max-width: none; overflow: visible; background: var(--green); }
+#screen-game .answer-foot:has(.jk-steal:not([hidden])) .btn-hint { padding: 0 4px; font-size: 12.5px; letter-spacing: 0; } #screen-game .answer-foot:has(.jk-steal:not([hidden])) .btn-hint .ico { width: 20px; height: 20px; }
+
+/* ================= LA DA PARTOUT : barres rayées, campement en toile de fond, jeux illustrés ================= */
+.topbar, .page-head { border-bottom: 0; }
+.topbar::after, .page-head::after { content: ''; position: absolute; left: 0; right: 0; bottom: -6px; height: 6px; background: linear-gradient(#F2781C 0 2px, #FFB92E 2px 4px, #2FA39A 4px 6px); }
+.topbar + .scroll, .page-head + .scroll { padding-top: 20px; }
+.pf-band { height: calc(236px + var(--safe-t)); overflow: hidden; background: #3E9FE0; border-bottom: 0; isolation: isolate; } .pf-band::before { display: none; }
+.pf-band .camp { --S: 300px; --feet: 30px; z-index: -1; } .pf-band .camp::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(27,16,51,.34), transparent 45%); }
+.pf-avatar { margin-bottom: 8px; } .pf-avatar.has-photo { margin-bottom: 0; }
+.bx-hero { isolation: isolate; overflow: hidden; padding-top: 22px; } .bx-hero .camp { inset: 0 0 auto; height: 300px; --S: 340px; --feet: 46px; z-index: -1; -webkit-mask: linear-gradient(#000 55%, transparent 96%); mask: linear-gradient(#000 55%, transparent 96%); }
+.bx-hero .bx-count b, .bx-hero .bx-count span { text-shadow: 0 2px 0 rgba(27,16,51,.45), 0 0 14px rgba(27,16,51,.5); } .bx-hero.is-empty { background: linear-gradient(160deg, #8E5CFF, #5A3DE0); box-shadow: 0 5px 0 #3B2296; } .bx-hero.is-empty .bx-pack { filter: grayscale(.8) brightness(.9); }
+.pv-head { isolation: isolate; } .pv-head .camp { --S: 330px; --feet: 40px; z-index: -1; } .pv-head .camp::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(27,16,51,.9) 12%, rgba(27,16,51,.58) 62%, rgba(27,16,51,.42)); } .pv-head::after { display: none; }
+/* choix du jeu : une destination par jeu, le camping-car se gare sur celui qu'on choisit */
+.mode-card { overflow: hidden; background: var(--mc); min-height: 104px; }
+.mcd-land { position: absolute; right: 0; top: 0; bottom: 0; width: 60%; background-repeat: no-repeat; background-size: auto 118%, 100% 100%; background-position: 42% 100%, 0 0; -webkit-mask: linear-gradient(90deg, transparent 12%, rgba(0,0,0,.35) 48%, #000 92%); mask: linear-gradient(90deg, transparent 12%, rgba(0,0,0,.35) 48%, #000 92%); }
+.mode-card > .mcd-ico, .mode-card > .mcd-txt, .mode-card > .mcd-check, .mode-card > .mcd-go { position: relative; z-index: 2; }
+.mcd-ico { background: rgba(0,0,0,.16); box-shadow: inset 0 0 0 2px rgba(255,255,255,.35); }
+.mcd-txt { max-width: 62%; text-shadow: 0 1px 2px rgba(20,8,50,.35); } .mcd-txt small { opacity: 1; }
+.mcd-bus { position: absolute; right: 10px; bottom: 3px; width: 92px; z-index: 1; animation: mcd-in .5s cubic-bezier(.2, 1.2, .4, 1); } .mcd-bus .bus { animation: bus-bob .4s ease-in-out infinite alternate; }
+@keyframes mcd-in { from { transform: translateX(-210px); } }
+.mode-card > .mcd-check { position: absolute; right: 8px; top: 8px; width: 32px; height: 32px; } .mode-card > .mcd-check .ico { width: 19px; height: 19px; }
+.mode-card > .mcd-go { margin-left: auto; box-shadow: 0 3px 0 rgba(20,8,50,.25); }
+.mp-code-card { padding-left: 10px; padding-right: 10px; } .mp-code-btns { flex-wrap: nowrap; gap: 7px; } .mp-code-card .btn { padding: 0 12px; font-size: 14px; letter-spacing: 0; white-space: nowrap; }

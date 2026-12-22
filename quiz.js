@@ -967,11 +967,11 @@ function confetti(n = 60, colors = ['#58CC02', '#1CB0F6', '#FFC800', '#FF4B4B', 
 
 /* ---------------- Choix du jeu (façon Brawl Stars) ---------------- */
 const MODES = {
-  choice: { name: '4 choix', desc: 'Écoute et choisis la bonne chanson parmi 4.', icon: 'g-headphones', color: '#1CB0F6', lip: '#1689C9' },
-  type: { name: 'Saisie', desc: 'Écris le titre ou le nom du chanteur.', icon: 'g-keyboard', color: '#7B5CFF', lip: '#5A3DE0' },
-  stems: { name: 'Piste par piste', desc: 'La musique arrive instrument par instrument, la voix en dernier.', icon: 'g-bolt', color: '#FF4FA3', lip: '#D6307F' },
-  lyrics: { name: 'N’oubliez pas les paroles', desc: 'Trouve le mot qui manque dans la chanson.', icon: 'g-mic', color: '#FF9600', lip: '#CD7900' },
-  survie: { name: 'Survie', desc: '3 roues de secours et une route sans fin : jusqu’où iras-tu ?', icon: 'g-wheel', color: '#E5484D', lip: '#B4282D' },
+  choice: { name: '4 choix', desc: 'Écoute et choisis la bonne chanson parmi 4.', icon: 'g-headphones', color: '#1CB0F6', lip: '#1689C9', land: 'plage' },
+  type: { name: 'Saisie', desc: 'Écris le titre ou le nom du chanteur.', icon: 'g-keyboard', color: '#7B5CFF', lip: '#5A3DE0', land: 'neige' },
+  stems: { name: 'Piste par piste', desc: 'La musique arrive instrument par instrument, la voix en dernier.', icon: 'g-bolt', color: '#FF4FA3', lip: '#D6307F', land: 'ville' },
+  lyrics: { name: 'N’oubliez pas les paroles', desc: 'Trouve le mot qui manque dans la chanson.', icon: 'g-mic', color: '#F08A00', lip: '#C46D00', land: 'foret' },
+  survie: { name: 'Survie', desc: '3 roues de secours, une route sans fin. Tiens le plus longtemps possible !', icon: 'g-wheel', color: '#E5484D', lip: '#B4282D', land: 'canyon' },
 };
 const modeOf = () => MODES[store.prefs.mode] ? store.prefs.mode : 'choice';
 function renderModeBanner() {
@@ -996,11 +996,12 @@ function renderModes() {
   $$('#rounds-seg button').forEach(b => b.setAttribute('aria-checked', String(+b.dataset.rounds === store.prefs.rounds)));
   $('.rounds-row').classList.toggle('is-off', modeOf() === 'survie');   // la Survie n'a pas de fin
   const card = (k, m, sel, extra = '') => `<button class="mode-card${sel ? ' is-on' : ''}" type="button" role="radio" aria-checked="${sel}" data-mode="${k}" style="--mc:${m.color};--ml:${m.lip}">
+      <i class="mcd-land" aria-hidden="true" style="background-image:url(${SCN}${m.land}-pres.webp),linear-gradient(${DECORS[m.land].sky})"></i>${sel ? `<span class="mcd-bus" aria-hidden="true">${busHTML(busOf(), { head: meHTML({ head: true, mood: 'grin' }) })}</span>` : ''}
       <span class="mcd-ico">${ico(m.icon)}</span><span class="mcd-txt"><b>${m.name}</b><small>${m.desc}</small></span>${sel ? `<span class="mcd-check">${ico('g-check')}</span>` : extra}</button>`;
   $('#mode-seg').innerHTML = Object.entries(MODES).map(([k, m]) => card(k, m, k === modeOf())).join('');
   const d = dailyToday();
-  $('#mode-extra').innerHTML = card('daily', { name: 'Défi du jour', desc: d ? `Déjà joué aujourd’hui : reviens demain !` : 'Une chanson mystère, 3 essais, un booster à gagner.', icon: 'mystery', color: '#22B8F0', lip: '#1689C9' }, false, '<span class="mcd-go">Jouer</span>')
-    + card('multi', { name: 'Multijoueur', desc: 'Joue en direct avec ta famille ou tes amis.', icon: 'g-user', color: '#9B7BFF', lip: '#5A3DE0' }, false, '<span class="mcd-go">Ouvrir</span>');
+  $('#mode-extra').innerHTML = card('daily', { name: 'Défi du jour', desc: d ? `Déjà joué aujourd’hui : reviens demain !` : 'Une chanson mystère, 3 essais, un booster à gagner.', icon: 'mystery', color: '#3D3A8C', lip: '#24215E', land: 'lune' }, false, '<span class="mcd-go">Jouer</span>')
+    + card('multi', { name: 'Multijoueur', desc: 'Joue en direct avec ta famille ou tes amis.', icon: 'g-user', color: '#2FA39A', lip: '#1F7A73', land: 'foret' }, false, '<span class="mcd-go">Ouvrir</span>');
 }
 
 /* ---------------- Accueil ---------------- */
@@ -1038,9 +1039,9 @@ function renderHomeStage() {
 }
 if (window.ResizeObserver) new ResizeObserver(() => { const e = $('#hm-stage'); if (e.clientHeight) { e.style.setProperty('--sh', `${e.clientHeight}px`); e.style.setProperty('--sw', `${e.clientWidth}px`); } }).observe($('#hm-stage'));
 // Le campement du joueur : la vallée, son camping-car et son disque sur la platine
-function campFill(el) {
-  const o = window.PompeCamp.fill(el, busOf()), d = $('.cp-disc', el);
-  if (d.dataset.d !== store.equip.disc) { d.dataset.d = store.equip.disc; d.innerHTML = discPrevHTML(store.equip.disc); }
+function campFill(el, bus = busOf(), disc = store.equip.disc, heure) {
+  const o = window.PompeCamp.fill(el, bus, heure), d = $('.cp-disc', el);
+  if (d.dataset.d !== disc) { d.dataset.d = disc; d.innerHTML = discPrevHTML(disc); }
   return o;
 }
 // Un petit coup de klaxon, et le raccourci pour changer de camping-car
@@ -1170,17 +1171,21 @@ const busOf = () => itemOf('theme', store.equip.theme)?.bus || 'classic';
 // Petit camping-car réutilisable (boutique, salon…) : carrosserie, roues et platine
 const busHTML = (id, o = {}) => `<span class="bus is-static"><i class="bus-in"></i><img class="bus-body" src="${SCN}bus-${id}.webp" alt="" loading="lazy" draggable="false">${o.head ? `<span class="bus-head">${o.head}</span>` : ''}<img class="bus-w w1" src="${SCN}roue-${id}.webp" alt="" loading="lazy"><img class="bus-w w2" src="${SCN}roue-${id}.webp" alt="" loading="lazy"><span class="bus-disc">${discPrevHTML(store.equip.disc)}</span></span>`;
 const ROAD = { anims: [], v: 0, to: 0, raf: 0, on: 0, decor: null, order: [] };
-function roadStart(cfg) {
-  const id = busOf();
+const BUS_IDS = [...new Set(COSMETICS.theme.map(t => t.bus))], busSafe = id => BUS_IDS.includes(id) ? id : 'classic';
+// Carrosserie et conducteur : les nôtres, ou ceux du leader sur la télé
+function roadDriver(id, face) {
   $('#bus-body').src = $('#trip-bus').src = `${SCN}bus-${id}.webp`; $$('#bus .bus-w').forEach(w => { w.src = `${SCN}roue-${id}.webp`; });
-  $('#bus-head').innerHTML = ['happy', 'grin', 'sad'].map(m => `<span data-m="${m}">${meHTML({ head: true, mood: m })}</span>`).join('');
+  $('#bus-head').innerHTML = ['happy', 'grin', 'sad'].map(m => `<span data-m="${m}"${m === 'happy' ? '' : ' hidden'}>${face(m)}</span>`).join('');
+}
+function roadStart(cfg) {
+  if (!MP.isTv) roadDriver(busOf(), m => meHTML({ head: true, mood: m }));
   // Voyage différent à chaque partie ; la dernière étape se passe toujours sur la Lune
   const seed = cfg.fixed ? hashStr(cfg.fixed.join('')) : Math.floor(Math.random() * 1e6), all = ['foret', 'canyon', 'neige', 'plage', 'ville'];
   ROAD.order = all.map((d, k) => [d, hashStr(d + seed)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
   $('#stage').classList.remove('is-fail', 'is-boost', 'is-hurry', 'is-hike'); twistClass(null);
   roadHead('happy'); roadLayout(); roadAnims(); roadSpeed(.35, 0);
 }
-function roadLayout() { const st = $('#stage'), h = st.clientHeight, w = st.clientWidth; if (!h) return; const bw = Math.min((h * .93 + 16) / .9, w * 1.14); st.style.setProperty('--sh', `${h}px`); st.style.setProperty('--bw', `${bw}px`); }
+function roadLayout() { const st = $('#stage'), h = st.clientHeight, w = st.clientWidth; if (!h) return; const bw = MP.isTv ? Math.min(h * .8, w * .56) : Math.min((h * .93 + 16) / .9, w * 1.14); st.style.setProperty('--sh', `${h}px`); st.style.setProperty('--bw', `${bw}px`); }
 function roadAnims() {
   ROAD.anims.forEach(a => a.cancel()); ROAD.anims = [];
   if (REDUCED || !$('#bus').animate) return;
@@ -1250,7 +1255,7 @@ function twistShow(box, tw, still) {
   if (!tv && !REDUCED) for (let k = 0; k < n; k++) setTimeout(() => { if (still()) { mallet(72 + (k % 5) * 2, 0, .05, .1); buzz(8); } }, spin * (1 - (1 - (k + .5) / n) ** (1 / 2.6)));
   return new Promise(done => {
     setTimeout(() => { if (!still()) return; box.classList.add('is-done'); if (!tv) { sfx.reveal('rare'); buzz([30, 30, 60]); } }, spin);
-    setTimeout(() => { if (still()) { box.classList.add('is-out'); setTimeout(() => { if (still()) box.hidden = true; }, 260); if (!tv) twistScene(tw); } done(); }, spin + 1450);
+    setTimeout(() => { if (still()) { box.classList.add('is-out'); setTimeout(() => { if (still()) box.hidden = true; }, 260); twistScene(tw); } done(); }, spin + 1450);
   });
 }
 // Ambiance de la manche : le décor, le disque et la vitesse suivent l'effet
@@ -3647,6 +3652,7 @@ function renderTitles() {
   }).join('');
 }
 function renderProfile() {
+  campFill($('#pf-camp'));
   const L = levelOf(store.xp);
   applySkins();
   const nameInput = $('#pf-name');
@@ -3736,6 +3742,7 @@ function finishWelcome() {
 
 /* ================= ÉCRAN BOOSTERS ================= */
 function renderBoosters() {
+  campFill($('#bx-camp'));
   renderCoins();
   const n = totalBoosters(), gold = store.goldBoosters > 0;
   $('#bx-hero').classList.toggle('is-empty', !n);
@@ -3828,6 +3835,7 @@ function rewardLabel(r) {
 function passTimer() { const d = new Date(), end = new Date(d.getFullYear(), d.getMonth() + 1, 1), ms = end - d, days = Math.floor(ms / 864e5); return days >= 1 ? `${days} j ${Math.floor(ms % 864e5 / 36e5)} h` : hms(ms); }
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 function renderPass() {
+  campFill($('#pv-camp'), undefined, undefined, 'nuit');   // le concert de la saison, à la nuit tombée
   const P = passState(), t = passTier(), m = new Date().getMonth(), max = t >= PASS_TIERS;
   renderCoins();
   $('#pass-season').textContent = `Saison ${/^[aeiouy]/.test(MONTHS[m]) ? 'd’' : 'de '}${MONTHS[m]}`;
@@ -4114,6 +4122,12 @@ const newCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math
 const mpPeople = () => [...MP.players.values()].filter(p => !p.tv);
 const mpHasTv = () => [...MP.players.values()].some(p => p.tv);
 // L'hôte peut passer la main (MP.cfg.hostId) ; sinon c'est le premier arrivé
+// Les invités du campement : redessinés seulement si quelque chose change, et chacun n'arrive qu'une fois
+let mpSeen = new Set();
+function mpGuests(html, list) {
+  const box = $('#mp-players'); if (box._html === html) return; box._html = html; box.innerHTML = html;
+  $$('.mpp', box).forEach((e, k) => { const p = list[k]; if (p && !mpSeen.has(p.id)) e.classList.add('is-new'); }); mpSeen = new Set(list.map(p => p.id));
+}
 const mpHost = () => (MP.cfg.hostId && mpPeople().find(p => p.id === MP.cfg.hostId)) || mpPeople().sort((a, b) => a.joined - b.joined || (a.id < b.id ? -1 : 1))[0];
 const iAmHost = () => mpHost()?.id === MP.me?.id;
 // Joueurs de la partie en cours (en salon public, ceux arrivés pendant la partie la regardent seulement)
@@ -4133,7 +4147,7 @@ function mpTransport(code, onMsg) {
   });
   return { ready, send: m => ch.send({ type: 'broadcast', event: 'm', payload: m }), close: () => { try { window.PompeAuth.client.removeChannel(ch); } catch (e) {} } };
 }
-function mpSelf() { return { id: MP.me.id, name: displayName(), skin: store.equip.skin, joined: MP.me.joined, score: MP.me.score || 0, found: MP.me.found || 0, i: MP.me.i || 0, done: !!MP.me.done, ready: !!MP.me.ready, photo: MP.isTv ? null : store.photoSmall || null, tv: !!MP.isTv, gid: MP.me.gid || null }; }
+function mpSelf() { return { id: MP.me.id, name: displayName(), skin: store.equip.skin, joined: MP.me.joined, score: MP.me.score || 0, found: MP.me.found || 0, i: MP.me.i || 0, done: !!MP.me.done, ready: !!MP.me.ready, bus: MP.isTv ? null : busOf(), disc: store.equip.disc, photo: MP.isTv ? null : store.photoSmall || null, tv: !!MP.isTv, gid: MP.me.gid || null }; }
 function mpErr(msg) { $('#mp-err').textContent = msg || ''; if (MP.isTv && msg) { $('#tv-join').hidden = false; $('#tv-main').hidden = true; $('#tv-join p').textContent = msg; } }
 async function mpOpen(code) {
   mpLeave(true);
@@ -4266,7 +4280,9 @@ function renderMulti() {
   $('#mp-room').hidden = !inRoom;
   $('#screen-multi .page-title').textContent = pubView || (inRoom && MP.pub) ? 'Salons publics' : 'Multijoueur';
   if (!inRoom) {
-    if (!$('#mp-hero-chars').children.length) $('#mp-hero-chars').innerHTML = ['rookie', 'disco', 'mc'].map(id => `<span>${charHTML(window.PompeChar.byId(id), { mood: 'happy' })}</span>`).join('');
+    campFill($('#mp-hero-camp'));
+    const me = mySkin(), pals = ['disco', 'mc', 'rookie'].filter(id => id !== me.id).slice(0, 2), sig = me.id + JSON.stringify(myAccs()), hc = $('#mp-hero-chars');
+    if (hc.dataset.sig !== sig) { hc.dataset.sig = sig; hc.innerHTML = [charHTML(window.PompeChar.byId(pals[0]), { mood: 'grin' }), meHTML({ mood: 'grin' }), charHTML(window.PompeChar.byId(pals[1]), { mood: 'grin' })].map(h => `<span>${h}</span>`).join(''); }
     // Annuaire en direct : la liste des salons publics, ou juste le nombre de joueurs en ligne sur l'entrée
     dirOpen();
     const live = () => PUB.view === 'pub' ? renderPubList() : renderPubEntry();
@@ -4286,15 +4302,16 @@ function renderMulti() {
   $('#mp-leave').textContent = pub ? 'Quitter le salon' : 'Quitter la salle';
   $('.mp-chat .sec-title').textContent = pub ? 'Réactions' : 'Chat';
   $('#mp-count').textContent = `${list.length}/${pub ? PUB_MAX : MP_MAX}`;
+  { const h = mpHost(); campFill($('#mp-camp-bg'), h?.id === MP.me.id || !h ? busOf() : busSafe(h.bus), COSMETICS.disc.some(d => d.id === h?.disc) ? h.disc : 'classic'); $('#mp-camp').classList.toggle('is-crowd', list.length > 4); }   // le camping-car de l'hôte
   const rb = $('#mp-ready');
   rb.textContent = MP.me.ready ? 'Je ne suis plus prêt' : 'Je suis prêt !';
   rb.classList.toggle('is-on', !!MP.me.ready);
   if (pub) {
     const st = MP.pubSt, rd = list.filter(p => p.ready).length;
-    $('#mp-players').innerHTML = list.map(p => {
+    mpGuests(list.map(p => {
       const playing = st?.phase === 'play' && p.gid === st.gid && !p.done;
       return `<div class="mpp${p.id === MP.me.id ? ' is-me' : ''}${playing || p.ready ? ' is-ready' : ''}"><span class="mpp-av">${safePhoto(p.photo) ? `<img class="avatar-photo mpp-photo" src="${safePhoto(p.photo)}" alt="">` : charHTML(window.PompeChar.byId(p.skin), { mood: p.ready ? 'grin' : 'happy' })}</span><b>${esc(p.id === MP.me.id ? `${p.name} (toi)` : p.name)}</b><span class="mpp-ready">${playing ? '🎵 En jeu' : p.ready ? `${ico('g-check')}Prêt` : 'Pas prêt'}</span></div>`;
-    }).join('');
+    }).join(''), list);
     $('#mp-wait').textContent = st?.phase === 'play' ? 'Une partie est en cours : appuie sur « Je suis prêt » pour jouer la suivante.'
       : st?.at ? 'Tout le monde est prêt : la partie commence !'
       : `${rd}/${list.length} prêt${rd > 1 ? 's' : ''} · la partie commence quand tout le monde est prêt`;
@@ -4304,9 +4321,11 @@ function renderMulti() {
     renderPubBanner();
     return;
   }
-  $('#mp-players').innerHTML = list.map((p, k) => `<div class="mpp${p.id === MP.me.id ? ' is-me' : ''}${p.ready ? ' is-ready' : ''}"><span class="mpp-av">${safePhoto(p.photo) ? `<img class="avatar-photo mpp-photo" src="${safePhoto(p.photo)}" alt="">` : charHTML(window.PompeChar.byId(p.skin), { mood: p.ready ? 'grin' : 'happy' })}</span><b>${esc(p.name)}</b>${p.id === mpHost()?.id ? `<span class="mpp-host">${ico('crown')}Hôte</span>` : host ? `<span class="mpp-give" data-give="${p.id}" role="button" tabindex="0">${ico('crown')}Donner l’hôte</span>` : ''}<span class="mpp-ready">${p.ready ? `${ico('g-check')}Prêt` : 'Pas prêt'}</span></div>`).join('') +
-    (list.length < 2 ? '<button class="mpp mpp-empty" type="button"><span class="mpp-q">+</span><b>Invite un ami</b></button>' : '');
+  mpGuests(list.map((p, k) => `<div class="mpp${p.id === MP.me.id ? ' is-me' : ''}${p.ready ? ' is-ready' : ''}"><span class="mpp-av">${safePhoto(p.photo) ? `<img class="avatar-photo mpp-photo" src="${safePhoto(p.photo)}" alt="">` : charHTML(window.PompeChar.byId(p.skin), { mood: p.ready ? 'grin' : 'happy' })}</span><b>${esc(p.name)}</b>${p.id === mpHost()?.id ? `<span class="mpp-host">${ico('crown')}Hôte</span>` : ''}<span class="mpp-ready">${p.ready ? `${ico('g-check')}Prêt` : 'Pas prêt'}</span></div>`).join('') +
+    (list.length < 2 ? '<button class="mpp mpp-empty" type="button"><span class="mpp-q">+</span><b>Invite un ami</b></button>' : ''), list);
   $('#mp-settings').hidden = !host;
+  const heirs = host ? list.filter(p => p.id !== MP.me.id) : []; $('#mp-heir').hidden = !heirs.length;
+  $('#mp-heirs').innerHTML = heirs.map(p => `<button class="rf mp-heir" type="button" data-give="${p.id}"><span class="mpl-av">${headHTML(p)}</span>${esc(p.name)}</button>`).join('');
   if (host) {
     if (!$('#mp-cats').children.length) $('#mp-cats').innerHTML = CATS.map(c => `<button class="rf" type="button" role="radio" data-cat="${c.id}">${esc(c.name)}</button>`).join('');
     $$('#mp-cats .rf').forEach(b => b.setAttribute('aria-checked', String(b.dataset.cat === MP.cfg.cat)));
@@ -4561,6 +4580,8 @@ function tvBoot(code) {
   document.body.classList.add('is-tv-mode');
   $('#app').hidden = true;
   $('#tv-screen').hidden = false;
+  $('#tv-road').appendChild($('#stage'));   // la télé reprend la vraie scène de jeu, en plein écran
+  tvCamp();
   // Chromecast / écran AirPlay : le son démarre tout seul, pas besoin de toucher
   if (/[?&](cast|screen)\b/.test(location.search) || /CrKey/.test(navigator.userAgent)) TVM.unlocked = true;
   if (/[?&]cast\b/.test(location.search) || /CrKey/.test(navigator.userAgent)) startCastReceiver();
@@ -4574,10 +4595,28 @@ async function tvJoin(code) {
   await mpOpen(code);
   if (MP.code) tvRender();
 }
+// Décor de la télé : le campement entre les parties, la route pendant
+const tvLeader = () => { const r = mpPeople().sort((a, b) => (b.score || 0) - (a.score || 0)); return (r[0]?.score ? r[0] : mpHost()) || r[0] || null; };
+function tvCamp() { const p = tvLeader(); campFill($('#tv-camp'), busSafe(p?.bus), COSMETICS.disc.some(d => d.id === p?.disc) ? p.disc : 'classic'); }
+function tvScene(road) { if ($('#tv-road').hidden === !road) return; $('#tv-road').hidden = !road; $('#tv-camp').hidden = road; $('#tv-screen').classList.toggle('is-road', road); if (road) roadLayout(); }
+function tvDrive() {   // le premier du classement prend le volant de son propre camping-car
+  const p = tvLeader(); if (!p || TVM.driver === p.id) return;
+  const first = !TVM.driver; TVM.driver = p.id; const sk = window.PompeChar.byId(p.skin); roadDriver(busSafe(p.bus), m => charHTML(sk, { head: true, mood: m }));
+  say(first ? 'En route !' : `${p.name} prend le volant !`);
+}
+// Les autres dansent sur le toit ; ils sautent quand ils ont répondu, et on voit qui a trouvé
+function tvCrew(found) {
+  const ps = mpPeople().sort((a, b) => a.joined - b.joined).filter(p => p.id !== TVM.driver).slice(0, 7), n = ps.length, w = n > 5 ? 17 : 20, span = Math.min(64, w * .82 * n);
+  const mood = p => found ? (found.has(p.id) ? 'grin' : 'sad') : 'happy', sig = ps.map(p => p.id + p.skin + mood(p)).join();
+  const box = $('#crew'); if (box.dataset.sig !== sig) { box.dataset.sig = sig; box.innerHTML = ps.map((p, k) => `<span class="cw" data-id="${p.id}" style="left:${(40 - span / 2 + span * (k + .5) / Math.max(1, n) - w / 2).toFixed(1)}%;width:${w}%;--d:${(-k * .23).toFixed(2)}s"><span>${charHTML(window.PompeChar.byId(p.skin), { mood: mood(p) })}</span><b>${esc(p.name)}</b></span>`).join(''); }
+  $$('.cw', box).forEach(e => { const p = MP.players.get(e.dataset.id); e.classList.toggle('is-done', !found && (p?.i || 0) > TVM.round); e.classList.toggle('is-win', !!found?.has(e.dataset.id)); });
+}
 function tvStart(game) {
   MP.inGame = true; TVM.game = game; TVM.round = 0; TVM.shown = -1; TVM.phase = 'play';
   TVM.plan = twistPlan({ fixed: game.songs, mode: game.mode || 'choice', folie: game.folie }, game.songs.length);
   mpPeople().forEach(p => Object.assign(p, { score: 0, found: 0, i: 0, done: false, ready: false }));
+  Object.assign(G, { phase: 'tv', songs: game.songs.map(id => SONG.get(id)).filter(Boolean), cfg: { multi: true, fixed: game.songs }, i: 0, fever: false, tw: null, x2: false, lastX2: false, hikeAt: -1, combo: 0 }); TVM.driver = null;
+  tvScene(true); tvDrive(); roadStart(G.cfg);
   tvPlayRound();
 }
 async function tvPlayRound() {
@@ -4585,12 +4624,15 @@ async function tvPlayRound() {
   TVM.phase = 'play';
   TVM.base = Object.fromEntries(mpPeople().map(p => [p.id, p.found || 0]));
   TVM.prevScore = Object.fromEntries(mpPeople().map(p => [p.id, p.score || 0]));
+  TVM.tw = TVM.plan?.[TVM.round] || null; G.i = TVM.round; if (TVM.round) say(TVM.round === g.songs.length - 1 && g.folie !== false ? 'La dernière compte double !' : HOST_LINES.start(TVM.round + 1)); roadRound(TVM.round); $('#disc').classList.remove('is-revealed', 'is-spinning'); $('#disc-art').classList.remove('has-src'); $('#tonearm').classList.remove('is-on'); $('#tw-tag').hidden = true;
+  $('#disc-label').style.background = s?.color || 'var(--orange)'; tvDrive(); tvCrew();
   tvRender();
   fxStop(); try { TVM.audio.pause(); } catch (e) {}
-  const r = TVM.round, still = () => TVM.game === g && TVM.round === r && TVM.phase === 'play', tw = TVM.tw = TVM.plan?.[r] || null;
+  const r = TVM.round, still = () => TVM.game === g && TVM.round === r && TVM.phase === 'play', tw = TVM.tw;
   const wheel = tw ? twistShow($('#tv-tw'), tw, still) : null;
   const pv = s && await fetchPreview(s);
   if (wheel) await wheel;
+  if (still()) { $('#disc').classList.add('is-spinning'); $('#tonearm').classList.add('is-on'); }
   if (pv && still()) { if (tw) playTwisted(tw, pv.url, TVM.audio, still); else { TVM.audio.src = pv.url; TVM.audio.currentTime = 0; TVM.audio.play().catch(() => {}); } }
 }
 // Tout le monde a répondu à la manche en cours : on révèle, puis manche suivante (même rythme que les téléphones)
@@ -4600,6 +4642,9 @@ function tvCheck() {
   if (!ps.length || !ps.every(p => (p.i || 0) > TVM.round)) { tvRender(); return; }
   TVM.phase = 'reveal'; TVM.shown = TVM.round;
   if (TVM.tw) { const u = TVM.audio.src, pv = previewCache?.get?.(TVM.game.songs[TVM.round]); fxStop(); Promise.resolve(pv).then(p => { if (TVM.phase !== 'play' && (p?.url || u)) { TVM.audio.src = p?.url || u; TVM.audio.play().catch(() => {}); } }); }   // la vraie chanson, enfin
+  const found = new Set(ps.filter(p => (p.found || 0) > (TVM.base[p.id] || 0)).map(p => p.id)), art = knownArt(TVM.game.songs[TVM.round]), img = $('#disc-art');
+  if (art) { img.onload = () => img.classList.add('has-src'); img.src = art; }
+  $('#disc').classList.add('is-revealed'); $('#tw-tag').hidden = true; tvCrew(found); found.size ? roadWin() : roadFail(); roadHead(found.has(TVM.driver) ? 'grin' : 'sad');
   tvRender();
   clearTimeout(TVM.t);
   const boardOn = TVM.game.board !== false && TVM.round < TVM.game.songs.length - 1;
@@ -4609,6 +4654,8 @@ function tvCheck() {
     TVM.round++; tvPlayRound();
   }, boardOn ? 9000 : 2600);
 }
+// Un joueur en pied, son nom et son état
+const tvGuest = (p, mood, sub, cls = '', rank) => `<div class="tv-g${cls}"><span class="tv-gc">${charHTML(window.PompeChar.byId(p.skin), { mood })}</span><b>${esc(p.name)}</b><small>${sub}</small>${rank ? `<i>${rank}</i>` : ''}</div>`;
 function tvRender() {
   if (!MP.isTv) return;
   const ps = mpPeople().sort((a, b) => a.joined - b.joined), ranked = mpPeople().sort((a, b) => (b.score || 0) - (a.score || 0));
@@ -4619,21 +4666,27 @@ function tvRender() {
   $('#tv-round').textContent = g && TVM.phase !== 'end' ? `Manche ${TVM.round + 1}/${g.songs.length}` : '';
   $('#tv-board').innerHTML = `<h2>Classement</h2>${ranked.map((p, k) => `<div class="tv-rk"><i>${k + 1}</i>${av(p)}<b>${esc(p.name)}</b><em>${fmt(p.score || 0)}</em></div>`).join('') || '<p>En attente des joueurs…</p>'}`;
   const body = $('#tv-body');
+  $('#tv-screen').dataset.phase = !g ? 'lobby' : TVM.phase;
+  tvScene(!!g && TVM.phase !== 'lobby' && TVM.phase !== 'end');
   if (!g || TVM.phase === 'lobby') {
+    tvCamp();
     const ready = ps.filter(p => p.ready).length;
-    body.innerHTML = `<div class="tv-lobby"><small>Code de la salle</small><div class="tv-code">${MP.code || '-----'}</div>
-      <p>Sur ton téléphone : <b>Multijoueur</b> → tape ce code → <b>Je suis prêt</b></p>
-      <div class="tv-players">${ps.map(p => `<div class="tv-p${p.ready ? ' is-ready' : ''}">${av(p)}<b>${esc(p.name)}</b><span>${p.ready ? '✓ Prêt' : 'Pas prêt'}</span></div>`).join('') || '<p class="tv-wait">En attente des joueurs…</p>'}</div>
-      ${ps.length ? `<p class="tv-status">${ready}/${ps.length} prêts</p>` : ''}</div>`;
+    body.innerHTML = `<div class="tv-lobby"><div class="tv-ticket"><small>Code de la salle</small><div class="tv-code">${MP.code || '-----'}</div>
+      <p>Sur ton téléphone : <b>Multijoueur</b>, tape ce code, puis <b>Je suis prêt</b></p></div>
+      <div class="tv-line">${ps.map(p => tvGuest(p, p.ready ? 'grin' : 'happy', p.ready ? `${ico('g-check')}Prêt` : 'Pas prêt', p.ready ? ' is-ready' : '')).join('')}</div>
+      ${ps.length ? `<p class="tv-status">${ready}/${ps.length} prêts</p>` : '<p class="tv-status">En attente des joueurs…</p>'}</div>`;
     return;
   }
   if (TVM.phase === 'end') {
-    const top = ranked.slice(0, 3);
-    body.innerHTML = `<div class="tv-end"><h1>Partie terminée !</h1><div class="tv-podium">${[1, 0, 2].map(k => top[k] ? `<div class="tv-pod p${k + 1}">${av(top[k])}<b>${esc(top[k].name)}</b><em>${fmt(top[k].score || 0)} pts</em><span>${k + 1}</span></div>` : '').join('')}</div><p>Rejouez : appuyez sur « Je suis prêt » sur vos téléphones (${ps.filter(p => p.ready).length}/${ps.length} prêts).</p></div>`;
+    tvCamp();
+    body.innerHTML = `<div class="tv-end"><h1>${ranked[0] ? `${esc(ranked[0].name)} gagne !` : 'Partie terminée !'}</h1><div class="tv-line is-podium">${[1, 0, 2].map(k => ranked[k] ? tvGuest(ranked[k], k === 0 ? 'grin' : 'happy', `${fmt(ranked[k].score || 0)} pts`, ` p${k + 1}`, k + 1) : '').join('')}</div>
+      <p class="tv-status">On rejoue ? Appuyez sur « Je suis prêt » (${ps.filter(p => p.ready).length}/${ps.length})</p></div>`;
+    if (TVM.endFor !== g.id) { TVM.endFor = g.id; confetti(120); sfx.fanfare(); }
     return;
   }
   const s = SONG.get(g.songs[TVM.round]);
   const answered = ps.filter(p => (p.i || 0) > TVM.round).length;
+  if (TVM.phase === 'play') { tvDrive(); tvCrew(); }
   if (TVM.phase === 'board') {
     if (TVM.boardDone === TVM.round) return;   // pas de redessin pendant l'animation
     TVM.boardDone = TVM.round;
@@ -4649,9 +4702,7 @@ function tvRender() {
 </div></div>`;
     return;
   }
-  body.innerHTML = `<div class="tv-play"><div class="tv-disc"><div class="tv-disc-in">?</div></div>${TVM.tw ? `<div class="tv-twist" style="--c:${TWISTS[TVM.tw].c}">${ico(TWISTS[TVM.tw].icon)}${TWISTS[TVM.tw].name} · points ×2</div>` : TVM.round && TVM.round === g.songs.length - 1 && g.folie !== false ? '<div class="tv-twist" style="--c:#E5484D">Dernière chanson · points ×2</div>' : ''}<h1>Quelle est cette chanson ?</h1>
-    <div class="tv-answered">${ps.map(p => `<span class="${(p.i || 0) > TVM.round ? 'is-done' : ''}">${av(p)}${(p.i || 0) > TVM.round ? '✓' : '…'}</span>`).join('')}</div>
-    <p class="tv-status">${answered}/${ps.length} ont répondu</p></div>`;
+  body.innerHTML = `<div class="tv-play">${TVM.tw ? `<div class="tv-twist" style="--c:${TWISTS[TVM.tw].c}">${ico(TWISTS[TVM.tw].icon)}${TWISTS[TVM.tw].name} · points ×2</div>` : TVM.round && TVM.round === g.songs.length - 1 && g.folie !== false ? '<div class="tv-twist" style="--c:#E5484D">Dernière chanson · points ×2</div>' : ''}<h1>Quelle est cette chanson&nbsp;?</h1><p class="tv-status">${answered}/${ps.length} ont répondu</p></div>`;
 }
 
 /* Chat & réactions du salon */
@@ -4920,8 +4971,8 @@ function openInvite() {
 $('#mp-share').addEventListener('click', openInvite);
 $('#mp-players').addEventListener('click', e => {
   if (e.target.closest('.mpp-empty')) return openInvite();
-  const g = e.target.closest('[data-give]'); if (g) giveHost(g.dataset.give);
 });
+$('#mp-heirs').addEventListener('click', e => { const g = e.target.closest('[data-give]'); if (g) giveHost(g.dataset.give); });
 $('#inv-copy').addEventListener('click', () => { const { text } = inviteMsg(); navigator.clipboard?.writeText(text).then(() => toast('Lien copié : colle-le dans un message'), () => toast(`Code : ${MP.code}`)); });
 $('#inv-more').addEventListener('click', () => { const { url, text } = inviteMsg(); navigator.share?.({ title: 'Pompelup', text, url }).catch(() => {}); });
 $('#inv-close').addEventListener('click', () => { $('#invite-sheet').hidden = true; });
