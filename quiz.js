@@ -32,7 +32,7 @@ const defaults = () => ({
   owned: { skin: ['rookie', 'crate'], acc: [], disc: ['classic'], theme: ['nuit'], fx: ['sparks'] },
   equip: { skin: 'rookie', acc: { head: null, eyes: null, ears: null, neck: null }, disc: 'classic', theme: 'nuit', fx: 'sparks' },
   story: {},
-  stats: { bestCombo: 0, fast: 0, perfect: 0, dailyWins: 0, bestStreak: 0 },
+  stats: { bestCombo: 0, fast: 0, perfect: 0, dailyWins: 0, bestStreak: 0, fever: 0, folie: 0, riders: 0 }, bestRun: 0, awards: {},
   ach: {}, achSeen: {}, missions: null, pass: null,
   jokers: { x2: 2, steal: 1 }, bundles: [],
   room: { pins: [], wall: 'peach', couch: 'teal', frame: 'wood' },
@@ -321,6 +321,14 @@ const ACHS = [
     tiers: [[1, { coins: 50 }], [7, { boosters: 1, item: 'skin:dj' }], [30, { coins: 500 }]] },
   { id: 'opened', icon: 'g-chest', color: 'purple', name: 'Ouvreur', label: n => `Ouvre ${plural(n, 'booster', 'boosters')}`, val: () => store.opened,
     tiers: [[5, { coins: 80 }], [25, { gold: 1 }], [100, { coins: 600 }]] },
+  { id: 'fever', icon: 'g-flame', color: 'red', name: 'Poussée de fièvre', label: n => `Déclenche la Fièvre ${n} fois`, val: () => store.stats.fever,
+    tiers: [[5, { coins: 60 }], [40, { coins: 250 }], [150, { gold: 1 }]] },
+  { id: 'folie', icon: 'g-snail', color: 'green', name: 'Tête brûlée', label: n => `Réussis ${n} manches folles`, val: () => store.stats.folie,
+    tiers: [[5, { coins: 60 }], [40, { coins: 250 }], [150, { gold: 1 }]] },
+  { id: 'riders', icon: 'g-thumb', color: 'teal', name: 'Bon copain', label: n => `Fais monter ${n} auto-stoppeurs`, val: () => store.stats.riders,
+    tiers: [[3, { coins: 60 }], [20, { boosters: 2 }], [60, { gold: 1 }]] },
+  { id: 'run', icon: 'g-wheel', color: 'orange', name: 'Increvable', label: n => `Trouve ${n} chansons dans une Survie`, val: () => store.bestRun || 0,
+    tiers: [[10, { coins: 100 }], [25, { boosters: 2 }], [50, { gold: 1 }]] },
   { id: 'level', icon: 'g-crown', color: 'gold', name: 'Légende vivante', label: n => `Atteins le niveau ${n}`, val: () => levelOf(store.xp).lvl,
     tiers: [[5, { coins: 300 }], [10, { item: 'skin:astro' }], [15, { item: 'disc:gold' }], [20, { coins: 1000, gold: 1 }]] },
 ];
@@ -423,6 +431,10 @@ const MISSION_POOL = [
   { id: 'score', text: 'Marque 5 000 points en une partie', ev: 'score', target: 5000, max: true, reward: 80 },
   { id: 'nohint', text: 'Termine une partie sans indice', ev: 'noHint', target: 1, reward: 60 },
   { id: 'cat', text: 'Termine une partie', ev: 'catGame', target: 1, reward: 70 },
+  { id: 'fever2', text: 'Déclenche la Fièvre 2 fois', ev: 'fever', target: 2, reward: 70 },
+  { id: 'folie2', text: 'Réussis 2 manches folles', ev: 'folie', target: 2, reward: 70 },
+  { id: 'stop1', text: 'Fais monter un auto-stoppeur', ev: 'rider', target: 1, reward: 60 },
+  { id: 'run8', text: 'Trouve 8 chansons dans une Survie', ev: 'run', target: 8, max: true, reward: 90 },
 ];
 function ensureMissions() {
   const today = dayKey();
@@ -493,7 +505,7 @@ const JOKERS = {
 };
 const jokerArt = (k, big) => `<span class="jk-art jk-art-${k}${big ? ' is-big' : ''}">${k === 'x2' ? '<b>×2</b>' : ico('g-bolt')}</span>`;
 // Titres : débloqués par le nombre de succès récupérés (39 paliers au total) — volontairement durs
-const TITLES = [[0, 'Apprenti mélomane'], [4, 'Oreille curieuse'], [8, 'DJ de salon'], [13, 'Oreille affûtée'], [19, 'Fin connaisseur'], [25, 'Maître du blind test'], [31, 'Légende du vinyle'], [36, 'Monument de la musique'], [39, 'Dieu de la platine']];
+const TITLES = [[0, 'Apprenti mélomane'], [4, 'Oreille curieuse'], [8, 'DJ de salon'], [13, 'Oreille affûtée'], [19, 'Fin connaisseur'], [25, 'Maître du blind test'], [31, 'Légende du vinyle'], [36, 'Monument de la musique'], [39, 'Dieu de la platine'], [45, 'Roi de la route'], [51, 'Monstre sacré']];
 const achDone = () => Object.values(store.ach || {}).reduce((a, n) => a + (+n || 0), 0);
 const titleUnlocked = name => { const t = TITLES.find(x => x[1] === name); return !!t && achDone() >= t[0]; };
 const bestTitle = () => TITLES.filter(([n]) => achDone() >= n).pop()[1];
@@ -912,7 +924,7 @@ function nextToast() {
   const msg = toastQueue.shift();
   const t = $('#toast');
   t.classList.toggle('is-up', currentScreen() === 'game' && G.phase === 'reveal');
-  t.classList.toggle('is-top', currentScreen() === 'home' || document.body.classList.contains('has-sv'));   // jamais par-dessus le verdict
+  t.classList.toggle('is-top', currentScreen() === 'home' || document.body.classList.contains('has-sv') || !$('#share-sheet').hidden);   // jamais par-dessus le verdict
   if (!msg) { toastBusy = false; return; }
   toastBusy = true;
   t.textContent = msg;
@@ -1323,7 +1335,7 @@ function paintFever() {
 const popCombo = (html, big) => { const c = $('#combo'); c.innerHTML = html; c.classList.toggle('is-big', !!big); c.classList.remove('is-on'); void c.offsetWidth; c.classList.add('is-on'); };
 function feverOn() {
   if (!G.combo || G.fever || G.phase === 'done') return;
-  G.fever = true; paintFever(); popCombo('FIÈVRE !<small>Tout compte double</small>', true);
+  G.fever = true; store.stats.fever++; missionEvent('fever'); paintFever(); popCombo('FIÈVRE !<small>Tout compte double</small>', true);
   sfx.fever(); buzz([40, 40, 40, 40, 90]); confetti(36, ['#FFD23F', '#FF7A1E', '#FF3D7F', '#FFFFFF']); roadSpeed(3.4, 300);
 }
 /* --- l'auto-stoppeur --- */
@@ -1336,7 +1348,7 @@ function hikerCome() {
   G.hiker = sk; const h = $('#hiker'); h.className = 'hiker'; h.innerHTML = `<b class="hk-sign">Je monte&nbsp;?</b><span class="hk-in">${charHTML(sk)}</span>`; h.hidden = false; $('#stage').classList.add('is-hike');
 }
 function hikerHop() {
-  const sk = G.hiker, h = $('#hiker'), r = $('#rider'); G.hiker = null; G.rider = sk; G.rideCoins = 50; store.coins += 50;
+  const sk = G.hiker, h = $('#hiker'), r = $('#rider'); G.hiker = null; G.rider = sk; G.rideCoins = 50; store.coins += 50; store.stats.riders++; missionEvent('rider');
   const a = h.querySelector('.hk-in').getBoundingClientRect(); h.hidden = true; $('#stage').classList.remove('is-hike');
   r.innerHTML = `<span>${charHTML(sk, { mood: 'grin' })}</span>`; r.hidden = false;
   if (r.animate && !REDUCED) { const b = r.getBoundingClientRect(), k = a.width / b.width, dx = a.left + a.width / 2 - b.left - b.width / 2, dy = a.bottom - b.bottom; r.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${k})`, easing: 'cubic-bezier(.2,.7,.4,1)' }, { transform: `translate(${dx * .4}px, ${Math.min(dy, 0) - b.height * .9}px) scale(${(k + 1) / 2}) rotate(-200deg)`, offset: .55, easing: 'cubic-bezier(.6,0,.9,.6)' }, { transform: 'scale(1.1, .8) rotate(-360deg)', offset: .9 }, { transform: 'none' }], { duration: 760 }); }
@@ -1609,6 +1621,8 @@ function finishRound(ok, reason, sourceEl) {
     missionEvent('combo', G.combo);
     if (elapsed < 5) missionEvent('fast5');
     if (G.cfg.mode === 'type') missionEvent('typeFound');
+    if (G.tw) { store.stats.folie++; missionEvent('folie'); }
+    if (G.cfg.endless) missionEvent('run', G.results.filter(r => r.ok).length + 1);
     if (!G.cfg.daily && !G.fever && G.combo >= FEVER_AT && !isLast()) setTimeout(feverOn, 420);
     else if (G.combo > FEVER_AT) popCombo(`${ico('flame')} COMBO ×${G.combo}`);
     paintFever();
@@ -2347,20 +2361,63 @@ function quitGame() {
   show('home');
 }
 
-function share() {
-  const found = G.results.filter(r => r.ok).length;
-  const grid = G.results.map(r => (r.ok ? '■' : '□')).join('');
-  const text = G.cfg.daily
-    ? `Pompelup — Défi du ${new Date().toLocaleDateString('fr-FR')} : ${found ? `trouvé en ${plural(G.tries + 1, 'essai', 'essais')} !` : 'raté…'}`
-    : `Pompelup — ${fmt(G.score)} pts · ${found}/${G.results.length} ${grid}\nMeilleur combo ×${G.bestCombo}. Tu fais mieux ?`;
-  const url = location.href.split(/[?#]/)[0];
-  const copy = () => {
-    if (!navigator.clipboard) { toast('Partage indisponible ici'); return; }
-    navigator.clipboard.writeText(`${text}\n${url}`).then(() => toast('Copié ! Colle-le à tes potes'), () => toast('Partage indisponible ici'));
-  };
-  if (navigator.share) navigator.share({ title: 'Pompelup', text, url }).catch(e => { if (e?.name !== 'AbortError') copy(); });
-  else copy();
+/* ----- Carte à partager : la photo de l'arrivée, prête pour une story ----- */
+const loadImg = src => new Promise((ok, ko) => { const i = new Image(); if (/^https?:/.test(src) && !src.startsWith(location.origin)) i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = ko; i.src = src; });
+const AW_COL = { raye: ['#3A3346', '#6A6180', '#1C1728', '#8B829B'], bronze: ['#E9A877', '#F6C9A2', '#A85A24', '#7A3A12'], argent: ['#EDF0F6', '#FFFFFF', '#9AA3B5', '#5C6579'], or: ['#FFE27A', '#FFF6CF', '#E39A0C', '#D7264F'], platine: ['#DDF3FF', '#FFFFFF', '#A79BE0', '#3A2F8F'], diamant: ['#B8F4FF', '#FFFFFF', '#FFC2EC', '#7B2FF7'] };
+function drawAward(x, id, cx, cy, r) {
+  const [a, b, c, lab] = AW_COL[id], disc = (rad, fill) => { x.beginPath(); x.arc(cx, cy, rad, 0, 7); x.fillStyle = fill; x.fill(); };
+  if (id !== 'raye') { x.save(); x.translate(cx, cy); const g = x.createRadialGradient(0, 0, r, 0, 0, r * 1.7); g.addColorStop(0, 'rgba(255,240,170,.95)'); g.addColorStop(1, 'rgba(255,240,170,0)'); x.fillStyle = g; for (let k = 0; k < 14; k++) { x.rotate(Math.PI / 7); x.beginPath(); x.moveTo(0, 0); x.lineTo(r * 1.7, -r * .2); x.lineTo(r * 1.7, r * .2); x.fill(); } x.restore(); }
+  x.save(); x.shadowColor = 'rgba(20,8,50,.45)'; x.shadowBlur = 40; x.shadowOffsetY = 18; disc(r + 9, '#fff'); x.restore();
+  let g; if (x.createConicGradient) { g = x.createConicGradient(.4, cx, cy); [a, c, b, c, a, c, b, c, a].forEach((q, k) => g.addColorStop(k / 8, q)); } else { g = x.createLinearGradient(cx - r, cy - r, cx + r, cy + r); [a, c, b, c, a].forEach((q, k) => g.addColorStop(k / 4, q)); }
+  disc(r, g); x.strokeStyle = 'rgba(0,0,0,.13)'; x.lineWidth = 1.5; for (let k = r * .45; k < r - 4; k += 6) { x.beginPath(); x.arc(cx, cy, k, 0, 7); x.stroke(); }
+  disc(r * .4, lab); disc(r * .055, '#fff');
 }
+// Lettrage façon titre : encre, crème, puis couleur
+function drawFun(x, txt, cx, y, size, col, maxW) {
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.font = `900 ${size}px "Sansita Swashed", "Baloo 2", cursive`; const w = x.measureText(txt).width; if (w > maxW) x.font = `900 ${Math.floor(size * maxW / w)}px "Sansita Swashed", "Baloo 2", cursive`;
+  x.fillStyle = x.strokeStyle = '#1B1033'; x.lineWidth = size * .3; x.strokeText(txt, cx, y + size * .1); x.strokeStyle = '#2A1B4D'; x.strokeText(txt, cx, y); x.strokeStyle = '#FFF3D9'; x.lineWidth = size * .15; x.strokeText(txt, cx, y); x.fillStyle = col; x.fillText(txt, cx, y);
+}
+async function shareCard() {
+  const W = 1080, H = 1350, c = document.createElement('canvas'), x = c.getContext('2d'); c.width = W; c.height = H;
+  const o = window.PompeCamp.now(), S = 1130, X = (W - S * 1.9) / 2, Y = 86, me = $('#res-char img.char')?.src, base = `${SCN}${o.fam}-${o.heure}-`;
+  const riderSrc = G.rider && $('#res-rider img')?.src;
+  const [f, b, a, ch, rd, lg] = await Promise.all([loadImg(`${base}fond.webp`), loadImg(`${SCN}gare-${o.heure}-${busOf()}.webp`), loadImg(`${base}avant.webp`), me ? loadImg(me) : null, riderSrc ? loadImg(riderSrc).catch(() => null) : null, loadImg(window.PompeLogo.url()), document.fonts?.load('900 90px "Sansita Swashed"').catch(() => 0), document.fonts?.load('800 60px "Baloo 2"').catch(() => 0)]);
+  const sky = { jour: '62,159,224', soir: '91,74,158', nuit: '12,18,56' }[o.heure]; x.fillStyle = `rgb(${sky})`; x.fillRect(0, 0, W, H);
+  x.drawImage(f, X, Y, S * 1.9, S); const fd = x.createLinearGradient(0, Y - 2, 0, Y + 210); fd.addColorStop(0, `rgba(${sky},1)`); fd.addColorStop(1, `rgba(${sky},0)`); x.fillStyle = fd; x.fillRect(0, Y - 2, W, 212);   // le ciel se fond sans couture
+  x.drawImage(b, W / 2 - S * .3889, Y + S * .0769, S * .7949, S * .7521); x.drawImage(a, X, Y, S * 1.9, S);
+  if (rd) x.drawImage(rd, 330, Y + S * .345 - 262, 262 * rd.width / rd.height, 290);
+  const sh = x.createLinearGradient(0, 0, 0, 430); sh.addColorStop(0, 'rgba(27,16,51,.55)'); sh.addColorStop(1, 'rgba(27,16,51,0)'); x.fillStyle = sh; x.fillRect(0, 0, W, 430);
+  if (ch) { const h = 610, w = h * ch.width / ch.height, cx = G.award ? 700 : W / 2, fy = Y + S * .875; const e = x.createRadialGradient(cx, fy, 0, cx, fy, 210); e.addColorStop(0, 'rgba(30,14,50,.5)'); e.addColorStop(1, 'rgba(30,14,50,0)'); x.save(); x.translate(0, fy); x.scale(1, .2); x.translate(0, -fy); x.fillStyle = e; x.fillRect(cx - 220, fy - 220, 440, 440); x.restore(); x.drawImage(ch, cx - w / 2, fy - h * .9, w, h); }
+  if (G.award) drawAward(x, G.award.id, 268, 872, 186);
+  const lw = 470, lh = lw / window.PompeLogo.ratio; x.drawImage(lg, (W - lw) / 2, 34, lw, lh);
+  drawFun(x, $('#res-title').textContent, W / 2, 262, 98, '#FF3D6E', 980);
+  // bandeau du bas : rayures, score, défi
+  const py = 1118; x.fillStyle = '#FFF9EF'; x.fillRect(0, py, W, H - py); [['#F2781C', 0], ['#FFB92E', 12], ['#2FA39A', 24]].forEach(([q, k]) => { x.fillStyle = q; x.fillRect(0, py + k, W, 12); });
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#2A1B4D'; x.font = '800 92px "Baloo 2", sans-serif'; const run = G.cfg.endless, found = G.results.filter(r => r.ok).length;
+  x.fillText(G.cfg.daily ? 'Chanson mystère' : run ? plural(found, 'chanson', 'chansons') : `${fmt(G.score)} points`, W / 2, py + 96); x.font = '700 36px Nunito, sans-serif'; x.fillStyle = '#6B5F86'; x.fillText(G.cfg.daily ? $('#res-line').textContent : `${run ? 'Survie' : `${found}/${G.results.length} trouvées`} · ${catById(G.cfg.cat).name}`, W / 2, py + 152); x.fillStyle = '#7B5CFF'; x.font = '800 38px Nunito, sans-serif'; x.fillText('Tu fais mieux ? pompelup.vercel.app', W / 2, py + 200);
+  return new Promise((ok, ko) => c.toBlob(q => q ? ok(q) : ko(new Error('image')), 'image/jpeg', .9));
+}
+let SHARE = null;
+function shareText() {
+  const found = G.results.filter(r => r.ok).length;
+  const text = G.cfg.daily ? `Pompelup, chanson mystère du ${new Date().toLocaleDateString('fr-FR')} : ${found ? `trouvée en ${plural(G.tries + 1, 'essai', 'essais')} !` : 'raté…'}`
+    : G.cfg.endless ? `J’ai tenu ${plural(found, 'chanson', 'chansons')} en Survie sur Pompelup. Tu fais mieux ?` : `${$('#res-title').textContent} ${fmt(G.score)} points et ${found}/${G.results.length} sur Pompelup. Tu fais mieux ?`;
+  return { text, url: SITE_URL };
+}
+async function share() {
+  const { text, url } = shareText(); SHARE = { text, url, file: null }; sfx.tap();
+  $('#sh-img').removeAttribute('src'); $('#share-sheet').classList.add('is-wait'); $('#share-sheet').hidden = false;
+  try { const b = await shareCard(); SHARE.blob = b; SHARE.file = new File([b], 'pompelup.jpg', { type: 'image/jpeg' }); if (SHARE.src) URL.revokeObjectURL(SHARE.src); SHARE.src = URL.createObjectURL(b); $('#sh-img').src = SHARE.src; }
+  catch (e) { $('#share-sheet').classList.add('no-img'); }
+  $('#share-sheet').classList.remove('is-wait');
+}
+function shareCopy() { const t = `${SHARE.text}\n${SHARE.url}`; if (!navigator.clipboard) return toast('Copie impossible ici'); navigator.clipboard.writeText(t).then(() => toast('Copié ! Colle-le à tes amis'), () => toast('Copie impossible ici')); }
+function shareGo() {
+  const { text, url, file } = SHARE, bad = e => { if (e?.name !== 'AbortError') shareCopy(); };
+  if (file && navigator.canShare?.({ files: [file] })) navigator.share({ files: [file], text: `${text}\n${url}` }).catch(bad);
+  else if (navigator.share) navigator.share({ title: 'Pompelup', text, url }).catch(bad); else shareCopy();
+}
+function shareSave() { if (!SHARE?.src) return; const a = document.createElement('a'); a.href = SHARE.src; a.download = 'pompelup.jpg'; document.body.appendChild(a); a.click(); a.remove(); toast('Image enregistrée'); }
 
 /* ================= BOOSTERS ================= */
 let BO = null;
@@ -3612,7 +3669,7 @@ function refreshScreen() {
 }
 
 /* ================= MISSIONS ================= */
-const MISSION_ICON = { found: 'note', combo: 'flame', fast5: 'clock', typeFound: 'keyboard', game: 'headphones', score: 'xp', catGame: 'target', noHint: 'bulb', dailyWin: 'mystery', opened: 'booster' };
+const MISSION_ICON = { found: 'note', combo: 'flame', fast5: 'clock', typeFound: 'keyboard', game: 'headphones', score: 'xp', catGame: 'target', noHint: 'bulb', dailyWin: 'mystery', opened: 'booster', fever: 'flame', folie: 'mystery', rider: 'heart', run: 'clock' };
 let misTicker = null;
 function renderMissionsSheet() {
   const M = ensureMissions();
@@ -3712,7 +3769,8 @@ function renderStatsPanel() {
     ['Meilleure série', plural(store.stats.bestStreak, 'jour', 'jours')], ['Vinyles', `${ownedIds().length}/${SONGS.length}`],
     ['Légendaires', `${legend}/${BY_RARITY.legendary.length}`], ['Boosters ouverts', fmt(store.opened)],
   ];
-  $('#pf-stats').innerHTML = `<div class="stat-grid">${S.map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('')}</div>`;
+  const aw = store.awards || {};
+  $('#pf-stats').innerHTML = `<h3 class="aw-h">Mes disques</h3><div class="aw-row">${['diamant', 'platine', 'or', 'argent', 'bronze'].map(k => `<span class="aw-cell${aw[k] ? '' : ' is-none'}">${awardHTML(k)}<b>${aw[k] || 0}</b></span>`).join('')}</div><div class="stat-grid">${S.map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('')}</div>`;
 }
 
 /* ================= BIENVENUE ================= */
@@ -3938,17 +3996,61 @@ async function buyPass() {
 }
 
 
-/* ================= ONBOARDING : la toute première ouverture ================= */
+/* ================= ONBOARDING : la toute première ouverture =================
+   Trois écrans, trois petites scènes jouées avec les vrais éléments du jeu (pas de vidéo à charger). */
 const ONB = [
-  { id: 'launch', video: 'assets/onboarding/launch.webp', scr: '#FFF7EC', kicker: 'Bienvenue sur Pompelup', title: 'Choisis, puis JOUER', text: 'Touche «\u00A0Changer\u00A0» pour choisir la\u00A0musique et le\u00A0jeu, puis appuie sur le\u00A0gros bouton jaune\u00A0JOUER.' },
-  { id: 'modes', kicker: 'Les jeux', title: '4\u00A0façons de jouer', chips: [['g-headphones', '4\u00A0choix', 'touche la bonne chanson'], ['g-keyboard', 'Saisie', 'écris le titre ou le chanteur'], ['g-bolt', 'Piste par piste', 'la voix arrive en dernier'], ['g-mic', 'Les paroles', 'trouve le mot qui manque']] },
-  { id: 'booster', video: 'assets/onboarding/booster.webp', scr: '#43327F', kicker: 'Les vinyles', title: 'Gagne des vinyles', text: '10\u00A0bonnes réponses\u00A0= 1\u00A0booster de\u00A03\u00A0vinyles. Un\u00A0booster de\u00A0bienvenue t’attend\u00A0!' },
+  { id: 'start', kicker: 'Bienvenue sur Pompelup', title: 'Choisis, puis JOUER', text: 'Touche «\u00A0Changer\u00A0» pour choisir ta\u00A0musique et ton\u00A0jeu. Puis appuie sur\u00A0JOUER\u00A0!' },
+  { id: 'play', kicker: 'Le jeu', title: 'Touche la bonne chanson', text: '3 bonnes réponses d’affilée, c’est la\u00A0Fièvre\u00A0: tout compte\u00A0double\u00A0!' },
+  { id: 'vinyl', kicker: 'Les vinyles', title: 'Gagne des vinyles', text: '10 bonnes réponses = 1 booster de 3 vinyles. Un\u00A0booster de\u00A0bienvenue t’attend\u00A0!' },
+];
+const ONB_Q = [
+  [['Dancing Queen', 'ABBA'], ['Billie Jean', 'Michael Jackson'], ['Africa', 'Toto'], ['Halo', 'Beyoncé'], 1],
+  [['Je te promets', 'Johnny Hallyday'], ['Get Lucky', 'Daft Punk'], ['Imagine', 'John Lennon'], ['Alors on danse', 'Stromae'], 3],
+  [['Bohemian Rhapsody', 'Queen'], ['Wannabe', 'Spice Girls'], ['Hotel California', 'Eagles'], ['La Bohème', 'Charles Aznavour'], 0],
 ];
 let onbDone = null, onbI = 0;
+const ONB_SCENE = {
+  start: () => `<div class="ob-scene"><div class="camp" data-camp></div><span class="ob-me">${meHTML({ mood: 'grin' })}</span></div>
+    <div class="ob-ui"><div class="mode-banner ob-card"><span class="mb-top"><span class="mb-ico"></span><span class="mb-txt"><small>Ton jeu</small><b></b><em>Tout mélangé · 10 chansons</em></span><span class="mb-change">Changer</span></span><span class="big-play">${ico('g-play')}Jouer</span></div><i class="ob-finger"></i></div>`,
+  play: () => `<div class="ob-scene ob-road"><div class="rd-land is-on" style="--k1:#4FB0E8;--k2:#C9EDF8"><i class="rd-sky"></i><i class="rd-sun"></i><i class="rd-far" style="background-image:url(${SCN}foret-loin.webp)"></i><i class="rd-near" style="background-image:url(${SCN}foret-pres.webp)"></i></div><i class="rd-way"></i><span class="rd-disco"><i></i><i></i><i></i></span><span class="ob-bus">${busHTML(busOf(), { head: ['happy', 'grin'].map(m => `<span data-m="${m}">${meHTML({ head: true, mood: m })}</span>`).join('') })}</span><div class="combo"></div></div>
+    <div class="ob-ui"><div class="ob-meta"><span class="fever"><i class="fv-i">${ico('flame')}</i><i class="fv-i">${ico('flame')}</i><i class="fv-i">${ico('flame')}</i><b>Fièvre</b></span><span class="game-score">${ico('xp')}<span>0</span></span></div><div class="ob-tiles"></div><i class="ob-finger"></i></div>`,
+  vinyl: () => { const pick = r => (BY_RARITY[r] || []).find(q => knownArt(q.id)) || (BY_RARITY[r] || SONGS)[0]; return `<div class="ob-scene"><div class="camp" data-camp="nuit"></div><i class="ob-rays"></i><span class="ob-pack">${ico('booster')}</span><div class="ob-cards">${['rare', 'legendary', 'epic'].map(r => `<span class="frame vt r-${r}"><span class="frame-in"><span class="frame-cover">${coverHTML(pick(r))}</span></span>${crestHTML(r)}</span>`).join('')}</div><span class="ob-me is-low">${meHTML({ mood: 'grin' })}</span></div>`; },
+};
+// Chaque scène a son petit scénario, rejoué en boucle tant que l'écran est affiché
+const ONB_PLAY = {
+  start(el, at) {
+    const f = $('.ob-finger', el), card = $('.ob-card', el), ks = ['choice', 'type', 'stems'], paint = k => { const m = MODES[ks[k % ks.length]]; card.style.setProperty('--mc', m.color); card.style.setProperty('--ml', m.lip); $('.mb-ico', card).innerHTML = ico(m.icon); $('.mb-txt b', card).textContent = m.name; };
+    paint(0); f.className = 'ob-finger';
+    [0, 1, 2].forEach(n => { at(700 + n * 1300, () => f.classList.add('at-change')); at(1250 + n * 1300, () => onbTap(f, $('.mb-change', card), () => paint(n + 1))); });
+    at(4500, () => { f.classList.remove('at-change'); f.classList.add('at-play'); }); at(5200, () => onbTap(f, $('.big-play', card), () => { const c = $('.camp', el); c.classList.remove('is-honk'); void c.offsetWidth; c.classList.add('is-honk'); }));
+    return 7000;
+  },
+  play(el, at) {
+    const f = $('.ob-finger', el), sc = $('.ob-scene', el), box = $('.ob-tiles', el), fv = $('.fever', el), pts = $('.game-score span', el), combo = $('.combo', el), speed = v => $$('.rd-far, .rd-near, .rd-way, .bus-w', sc).forEach(e => e.getAnimations?.().forEach(a => { a.playbackRate = v; })), face = m => $$('[data-m]', sc).forEach(e => { e.hidden = e.dataset.m !== m; });
+    const ask = q => { box.innerHTML = q.slice(0, 4).map(([t, a], k) => `<span class="choice"><span class="choice-key">${k + 1}</span><span class="choice-txt"><span class="choice-title">${t}</span><span class="choice-artist">${a}</span></span></span>`).join(''); face('happy'); speed(1); sc.classList.remove('is-boost'); };
+    sc.classList.remove('is-fever'); fv.classList.remove('is-hot'); combo.className = 'combo'; $$('.fv-i', fv).forEach(e => e.classList.remove('is-on')); pts.textContent = '0'; f.className = 'ob-finger'; ask(ONB_Q[0]);
+    ONB_Q.forEach((q, n) => {
+      const t = n * 2500; if (n) at(t, () => { f.className = 'ob-finger'; ask(q); });
+      at(t + 750, () => { f.className = `ob-finger at-t${q[4]}`; });
+      at(t + 1350, () => onbTap(f, box.children[q[4]], () => { box.children[q[4]].classList.add('is-right'); $$('.fv-i', fv)[n].classList.add('is-on'); pts.textContent = fmt([970, 1920, 2880][n]); face('grin'); speed(3.4); sc.classList.add('is-boost'); }));
+    });
+    at(6900, () => { sc.classList.add('is-fever'); fv.classList.add('is-hot'); combo.innerHTML = 'FIÈVRE !<small>Tout compte double</small>'; combo.classList.add('is-big', 'is-on'); });
+    return 9800;
+  },
+  vinyl(el, at) { const sc = $('.ob-scene', el); sc.classList.remove('is-open'); at(1500, () => sc.classList.add('is-open')); return 6200; },
+};
+function onbTap(f, target, fn) { f.classList.remove('is-tap'); void f.offsetWidth; f.classList.add('is-tap'); target.classList.add('is-press'); setTimeout(() => { target.classList.remove('is-press'); fn(); }, 190); }
+let onbT = [], onbLoop = 0;
+function onbStop() { onbT.forEach(clearTimeout); onbT = []; clearTimeout(onbLoop); }
+function onbRun(k) {
+  onbStop(); const el = $$('#onb-track .onb-slide')[k]; if (!el) return;
+  const len = ONB_PLAY[ONB[k].id](el, (ms, fn) => onbT.push(setTimeout(() => { if (el.isConnected) fn(); }, ms)));
+  onbLoop = setTimeout(() => { if (!$('#onboard').hidden && onbI === k) onbRun(k); }, len);
+}
+function onbFit() { $$('#onb-track .onb-media').forEach(m => { const h = m.clientHeight, w = m.clientWidth; if (!h) return; const z = Math.min(1.12, w / 342, h / 430); m.style.setProperty('--z', z.toFixed(3)); const sc = $('.ob-scene', m); m.style.setProperty('--sh', `${sc.clientHeight}px`); m.style.setProperty('--sw', `${sc.clientWidth}px`); }); }
+window.addEventListener('resize', () => { if (!$('#onboard').hidden) onbFit(); });
 function onbSlideHTML(sl, k) {
-  const media = sl.video ? `<span class="onb-phone" style="--scr:${sl.scr}"><img data-src="${sl.video}" alt="" draggable="false"></span>` : '';
-  const body = sl.chips ? `<span class="onb-chips">${sl.chips.map(([i, b, s]) => `<span class="onb-chip">${ico(i)}<b>${b}</b><small>${s}</small></span>`).join('')}</span>` : sl.text ? `<p>${sl.text}</p>` : '';
-  return `<section class="onb-slide onb-${sl.id}" data-k="${k}"><div class="onb-media">${media}</div><div class="onb-txt">${sl.kicker ? `<small>${sl.kicker}</small>` : ''}<h2>${sl.title}</h2>${body}</div></section>`;
+  return `<section class="onb-slide onb-${sl.id}" data-k="${k}"><div class="onb-media" aria-hidden="true">${ONB_SCENE[sl.id]()}</div><div class="onb-txt"><small>${sl.kicker}</small><h2>${sl.title}</h2><p>${sl.text}</p></div></section>`;
 }
 function showOnboarding(done) {
   onbDone = done || null; onbI = 0;
@@ -3957,24 +4059,23 @@ function showOnboarding(done) {
   $('#onboard').hidden = false;
   document.body.style.overflow = 'hidden';
   $('#onb-track').scrollLeft = 0;
+  $$('#onb-track [data-camp]').forEach(e => campFill(e, busOf(), store.equip.disc, e.dataset.camp || undefined));
+  onbFit(); requestAnimationFrame(onbFit);
   onbSync(0);
 }
-// Les vidéos ne se chargent qu'à l'approche de leur écran
 function onbSync(k) {
   onbI = k;
   $$('#onb-dots i').forEach((d, j) => d.classList.toggle('is-on', j === k));
   $$('#onb-track .onb-slide').forEach((sl, j) => {
     sl.classList.toggle('is-on', j === k);
-    const img = sl.querySelector('img[data-src]');
-    if (img && Math.abs(j - k) <= 1 && !img.src) img.src = img.dataset.src;
-    if (img && j === k && img.src) { const u = img.dataset.src; img.src = ''; img.src = u; }   // repart du début
   });
+  onbRun(k);
   $('#onb-next').textContent = k === ONB.length - 1 ? 'C’est parti !' : 'Suivant';
   $('#onb-skip').classList.toggle('is-off', k === ONB.length - 1);   // garde sa place : rien ne bouge au dernier écran
 }
 function onbGo(k) { const t = $('#onb-track'); t.scrollTo({ left: k * t.clientWidth, behavior: REDUCED ? 'auto' : 'smooth' }); }
 function finishOnboarding() {
-  store.tutoSeen = true; save();
+  store.tutoSeen = true; save(); onbStop();
   $('#onboard').hidden = true;
   document.body.style.overflow = '';
   $('#onb-track').innerHTML = '';
@@ -4310,7 +4411,7 @@ function renderMulti() {
     const st = MP.pubSt, rd = list.filter(p => p.ready).length;
     mpGuests(list.map(p => {
       const playing = st?.phase === 'play' && p.gid === st.gid && !p.done;
-      return `<div class="mpp${p.id === MP.me.id ? ' is-me' : ''}${playing || p.ready ? ' is-ready' : ''}"><span class="mpp-av">${safePhoto(p.photo) ? `<img class="avatar-photo mpp-photo" src="${safePhoto(p.photo)}" alt="">` : charHTML(window.PompeChar.byId(p.skin), { mood: p.ready ? 'grin' : 'happy' })}</span><b>${esc(p.id === MP.me.id ? `${p.name} (toi)` : p.name)}</b><span class="mpp-ready">${playing ? '🎵 En jeu' : p.ready ? `${ico('g-check')}Prêt` : 'Pas prêt'}</span></div>`;
+      return `<div class="mpp${p.id === MP.me.id ? ' is-me' : ''}${playing || p.ready ? ' is-ready' : ''}"><span class="mpp-av">${safePhoto(p.photo) ? `<img class="avatar-photo mpp-photo" src="${safePhoto(p.photo)}" alt="">` : charHTML(window.PompeChar.byId(p.skin), { mood: p.ready ? 'grin' : 'happy' })}</span><b>${esc(p.name)}</b><span class="mpp-ready">${playing ? '🎵 En jeu' : p.ready ? `${ico('g-check')}Prêt` : 'Pas prêt'}</span></div>`;
     }).join(''), list);
     $('#mp-wait').textContent = st?.phase === 'play' ? 'Une partie est en cours : appuie sur « Je suis prêt » pour jouer la suivante.'
       : st?.at ? 'Tout le monde est prêt : la partie commence !'
@@ -4844,6 +4945,10 @@ $('#quit-sheet').addEventListener('click', e => { if (e.target.id === 'quit-shee
 $('#btn-home').addEventListener('click', () => { if (G.cfg?.multi && MP.pub) mpLeave(true); show('home'); });
 $('#btn-replay').addEventListener('click', () => { if (G.cfg?.daily) show('home'); else if (G.cfg?.multi) show('multi'); else startGame(G.cfg); });
 $('#btn-share').addEventListener('click', share);
+$('#sh-go').addEventListener('click', shareGo);
+$('#sh-save').addEventListener('click', shareSave);
+$('#sh-copy').addEventListener('click', shareCopy);
+$('#share-sheet').addEventListener('click', e => { if (e.target.id === 'share-sheet' || e.target.closest('#sh-close')) $('#share-sheet').hidden = true; });
 $('#qod-go').addEventListener('click', () => answerQod(true));
 $('#qod-no').addEventListener('click', () => answerQod(false));
 $('#res-pass').addEventListener('click', () => { if (G.rider) { unlockAudio(); sfx.tap(); openSkin(G.rider.id); } });

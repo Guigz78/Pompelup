@@ -15,7 +15,7 @@ const assets = {};
 // pour ne pas alourdir la page que l'appli lit à chaque ouverture. Même chose pour les images des skins
 // (hors ligne, le jeu les recalcule tout seul).
 const SITE = 'https://pompelup.vercel.app/';
-const REMOTE = ['assets/onboarding', 'assets/skins', 'assets/scenes'];
+const REMOTE = ['assets/skins', 'assets/scenes'];
 // assets/ et ses sous-dossiers, fonts/
 const walk = dir => fs.readdirSync(path.join(WEB, dir), { withFileTypes: true }).forEach(e => {
   const rel = `${dir}/${e.name}`;

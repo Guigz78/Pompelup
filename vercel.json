@@ -1,4 +1,7 @@
 {
+  "headers": [
+    { "source": "/assets/(.*)", "headers": [{ "key": "Access-Control-Allow-Origin", "value": "*" }] }
+  ],
   "rewrites": [
     { "source": "/songs", "destination": "/songs.html" },
     { "source": "/((?!.*\\.).+)", "destination": "/index.html" }

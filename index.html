@@ -215,6 +215,16 @@ window.PompeCamp = (() => {
     </div>
   </section>
 
+  <!-- ================= CARTE À PARTAGER ================= -->
+  <div class="shs" id="share-sheet" role="dialog" aria-modal="true" aria-label="Partager mon résultat" hidden>
+    <div class="shs-in">
+      <button class="icon-btn shs-x" id="sh-close" type="button" aria-label="Fermer"><svg class="ico"><use href="#i-g-close"/></svg></button>
+      <div class="shs-card"><img id="sh-img" alt="Ta carte de résultat"></div>
+      <button class="btn btn-block btn-yellow" id="sh-go" type="button"><svg class="ico"><use href="#i-g-share"/></svg>Partager</button>
+      <div class="shs-row"><button class="btn btn-outline" id="sh-save" type="button">Enregistrer</button><button class="btn btn-outline" id="sh-copy" type="button">Copier le lien</button></div>
+    </div>
+  </div>
+
   <!-- ================= QUITTE OU DOUBLE ================= -->
   <div class="qod" id="qod" role="dialog" aria-modal="true" aria-labelledby="qod-t" hidden>
     <div class="qod-in">
@@ -411,8 +421,7 @@ window.PompeCamp = (() => {
       <!-- Salons publics : à part, un salon par jeu et par playlist -->
       <div class="mp-pubs" id="mp-pubs" hidden>
         <section class="pub-sec" aria-label="Salons publics">
-          <div class="pub-head"><h2 class="sec-title">Salons publics</h2><span class="pub-live" id="pub-live"><i></i>En direct</span></div>
-          <p class="pub-sub">Choisis un salon et appuie sur «&nbsp;Je suis prêt&nbsp;» : la partie commence quand tous les joueurs sont prêts.</p>
+          <p class="pub-sub"><span class="pub-live" id="pub-live"><i></i>En direct</span> Choisis un salon et appuie sur «&nbsp;Je suis prêt&nbsp;» : la partie commence quand tous les joueurs sont prêts.</p>
           <div class="seg pub-modes" id="pub-modes" role="radiogroup" aria-label="Jeu"><button type="button" data-m="choice">4 choix</button><button type="button" data-m="type">Saisie</button><button type="button" data-m="stems">Piste par piste</button></div>
           <button class="btn btn-fun btn-block pub-quick" id="pub-quick" type="button">⚡ Partie rapide</button>
           <div class="pub-list" id="pub-list"></div>
