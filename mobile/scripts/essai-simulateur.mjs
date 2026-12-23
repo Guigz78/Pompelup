@@ -24,6 +24,7 @@ if (!phone) fail('Aucun Simulateur iPhone sur ce Mac');
 console.log(`${phone.name}, ${phone.os}`);
 sim('bootstatus', phone.udid, '-b');
 sim('install', phone.udid, app);
+sim('privacy', phone.udid, 'grant', 'photos-add', ID);   // essai : pas de question « Photos » au milieu de la partie
 
 const shot = name => { const f = path.join(out, `${name}.png`); sim('io', phone.udid, 'screenshot', f); return fs.statSync(f).size; };
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
