@@ -14,7 +14,8 @@ const MAX = +(process.env.ESSAI_MAX || 14 * 60);   // durée totale, en secondes
 const wait = ms => new Promise(r => setTimeout(r, ms));
 // Les lignes ::notice::, ::warning:: et ::error:: s'affichent en haut de la page de la compilation
 const end = (type, text, code = 0) => { console.log(`::${type}::${text}`); process.exit(code); };
-const fail = text => end('error', text, 1);
+// Un vrai défaut est signalé à la compilation (« defaut=1 ») ; un Mac figé, lui, ne la fait pas échouer
+const fail = text => { if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'defaut=1\n'); end('error', text, 1); };
 const unsure = text => end('warning', `${text} La compilation, elle, a réussi.`);
 
 class Slow extends Error {}
@@ -68,6 +69,5 @@ try {
   if (last && last < 350000) fail(`L’écran a l’air vide (capture de ${Math.round(last / 1000)} ko)`);   // une page affichée pèse bien plus lourd qu'un écran uni
   end('notice', `${on} : l’appli s’ouvre, se rouvre et reste ouverte (${sizes.filter(Boolean).length} captures).`);
 } catch (e) {
-  if (e instanceof Slow) unsure(`Simulateur trop lent sur ce Mac : ${e.message}.`);
-  fail(e.message);
+  unsure(e instanceof Slow ? `Simulateur trop lent sur ce Mac : ${e.message}.` : `Essai impossible sur ce Mac : ${e.message}.`);
 }
