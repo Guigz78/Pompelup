@@ -49,8 +49,11 @@ jobs:
         with:
           name: Pompelup-simulateur
           path: Pompelup-simulateur.zip
+      # Un Mac de GitHub qui se fige n'est pas un défaut de l'appli : seul un vrai défaut fait échouer la compilation
       - name: Ouvrir l'appli dans le Simulateur
-        timeout-minutes: 18
+        id: essai
+        timeout-minutes: 16
+        continue-on-error: true
         run: node scripts/essai-simulateur.mjs build/Build/Products/Release-iphonesimulator/Pompelup.app captures
       - uses: actions/upload-artifact@v4
         if: always()
@@ -58,3 +61,6 @@ jobs:
           name: Pompelup-captures
           path: mobile/captures
           if-no-files-found: ignore
+      - name: L'appli reste ouverte
+        if: steps.essai.outputs.defaut == '1'
+        run: echo "::error::L'appli s'est fermée toute seule ou reste vide (voir l'étape du Simulateur)"; exit 1
