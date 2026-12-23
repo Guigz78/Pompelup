@@ -1,5 +1,5 @@
 name: ios-essai
-# Branche temporaire : les personnages dessinés par le vrai Safari (celui du Mac et celui d'un iPhone simulé), images renvoyées sur la branche.
+# Branche temporaire : les personnages dessinés par le vrai Safari (celui du Mac, puis celui d'un iPhone simulé), images renvoyées sur la branche.
 on:
   push:
     branches: [claude/ios-essai]
@@ -11,17 +11,24 @@ concurrency:
 jobs:
   safari:
     runs-on: macos-26
-    timeout-minutes: 28
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Dessiner les personnages dans Safari
-        timeout-minutes: 20
-        run: node essai-safari/serveur.mjs
-      - name: Renvoyer les images
-        if: always()
-        run: |
-          git config user.name "essai" && git config user.email "essai@users.noreply.github.com"
-          git add -f essai-safari/sortie && git commit -qm "Images de Safari" && git push -q origin HEAD:claude/ios-essai
+      - run: |
+          cat > "$RUNNER_TEMP/renvoyer.sh" <<'FIN'
+          git config user.name "essai"; git config user.email "essai@users.noreply.github.com"
+          git add -f essai-safari/sortie && git commit -qm "Images de Safari ($1)" && git push -q origin HEAD:claude/ios-essai || true
+          FIN
+      - name: Safari du Mac
+        timeout-minutes: 7
+        continue-on-error: true
+        run: node essai-safari/serveur.mjs mac
+      - run: bash "$RUNNER_TEMP/renvoyer.sh" mac
+      - name: Safari d'un iPhone simulé
+        timeout-minutes: 11
+        continue-on-error: true
+        run: node essai-safari/serveur.mjs ios
+      - run: bash "$RUNNER_TEMP/renvoyer.sh" iphone
