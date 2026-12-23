@@ -18,9 +18,9 @@ const cmd = (ms, c, ...a) => new Promise(ok => { const p = spawn(c, a, { detache
 const attendre = async (ou, s) => { for (let k = 0; k < s && !fini.has(ou); k++) await new Promise(r => setTimeout(r, 1000)); return fini.has(ou); };
 if (local) { console.log(lien('local')); await attendre('local', 100); process.exit(fini.has('local') ? 0 : 1); }
 // Safari du Mac
-if (QUOI === 'mac') {
-  note('mac', (await cmd(20000, 'sw_vers')).t.replace(/\s+/g, ' ')); const o = await cmd(40000, 'open', '-a', 'Safari', lien('mac')); note('mac', `ouverture ${JSON.stringify(o)}`);
-  await attendre('mac', 300);
+if (QUOI.startsWith('mac')) {
+  note(QUOI, (await cmd(20000, 'sw_vers')).t.replace(/\s+/g, ' ')); const o = await cmd(40000, 'open', '-a', 'Safari', lien(QUOI)); note(QUOI, `ouverture ${JSON.stringify(o)}`);
+  await attendre(QUOI, 330);
 }
 // Safari d'un iPhone simulé
 if (QUOI === 'ios') {
