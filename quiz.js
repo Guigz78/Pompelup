@@ -920,7 +920,7 @@ function squarePhoto(file, size, q) {
     img.onload = () => {
       const c = document.createElement('canvas'); c.width = c.height = size;
       const m = Math.min(img.naturalWidth, img.naturalHeight);
-      c.getContext('2d').drawImage(img, (img.naturalWidth - m) / 2, (img.naturalHeight - m) / 2, m, m, 0, 0, size, size);
+      c.getContext('2d', { willReadFrequently: true }).drawImage(img, (img.naturalWidth - m) / 2, (img.naturalHeight - m) / 2, m, m, 0, 0, size, size);
       URL.revokeObjectURL(url);
       resolve(c.toDataURL('image/jpeg', q));
     };
@@ -2404,7 +2404,8 @@ function drawFun(x, txt, cx, y, size, col, maxW) {
   x.fillStyle = x.strokeStyle = '#1B1033'; x.lineWidth = size * .3; x.strokeText(txt, cx, y + size * .1); x.strokeStyle = '#2A1B4D'; x.strokeText(txt, cx, y); x.strokeStyle = '#FFF3D9'; x.lineWidth = size * .15; x.strokeText(txt, cx, y); x.fillStyle = col; x.fillText(txt, cx, y);
 }
 async function shareCard() {
-  const W = 1080, H = 1350, c = document.createElement('canvas'), x = c.getContext('2d'); c.width = W; c.height = H;
+  const W = 1080, H = 1350, c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });   // toile gardée en mémoire simple : Safari la relit à coup sûr
+  c.width = W; c.height = H;
   const o = window.PompeCamp.now(), S = 1130, X = (W - S * 1.9) / 2, Y = 86, me = $('#res-char img.char')?.src, base = `${SCN}${o.fam}-${o.heure}-`;
   const riderSrc = G.rider && $('#res-rider img')?.src;
   const [f, b, a, ch, rd, lg] = await Promise.all([loadImg(`${base}fond.webp`), loadImg(`${SCN}gare-${o.heure}-${busOf()}.webp`), loadImg(`${base}avant.webp`), me ? loadImg(me) : null, riderSrc ? loadImg(riderSrc).catch(() => null) : null, loadImg(window.PompeLogo.url()), document.fonts?.load('900 90px "Sansita Swashed"').catch(() => 0), document.fonts?.load('800 60px "Baloo 2"').catch(() => 0)]);

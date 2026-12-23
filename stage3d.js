@@ -26,7 +26,11 @@ function sunFor(scene, L, res) {
 // Ombre douce au sol, plus dense sous chaque pied
 let blobTex = null;
 function groundShadow(w = 2.5, d = 1.25, a = .34) {
-  if (!blobTex) { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); [[0, 1], [.35, .72], [.7, .2], [1, 0]].forEach(([p, o]) => g.addColorStop(p, `rgba(38,28,50,${o})`)); x.fillStyle = g; x.fillRect(0, 0, 128, 128); blobTex = new T.CanvasTexture(c); }
+  if (!blobTex) {   // tache douce, calculée point par point (pas de toile 2D : certains Safari la relisent mal)
+    const S = 64, d = new Uint8Array(S * S * 4), at = [[0, 1], [.35, .72], [.7, .2], [1, 0]];
+    for (let k = 0; k < S * S; k++) { const q = Math.min(1, Math.hypot(k % S - S / 2 + .5, Math.floor(k / S) - S / 2 + .5) / (S / 2 - 1)), n = Math.max(1, at.findIndex(s => s[0] >= q)), [p0, a0] = at[n - 1], [p1, a1] = at[n]; d.set([38, 28, 50, Math.round(255 * (a0 + (a1 - a0) * (q - p0) / (p1 - p0)))], k * 4); }
+    blobTex = new T.DataTexture(d, S, S, T.RGBAFormat); blobTex.minFilter = blobTex.magFilter = T.LinearFilter; blobTex.needsUpdate = true;
+  }
   const g = new T.Group(), put = (sx, sz, x, z, o) => { const m = new T.Mesh(new T.PlaneGeometry(sx, sz), new T.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: o, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(x, .004, z); m.userData.noAo = m.userData.fx = true; g.add(m); };
   put(w, d, 0, .05, a); put(.8, .95, -.3, .1, a * 1.25); put(.8, .95, .3, .1, a * 1.25); g.userData.fx = true; return g;
 }
