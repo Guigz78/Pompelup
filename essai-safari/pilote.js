@@ -12,18 +12,27 @@
   const dodo = ms => new Promise(r => setTimeout(r, ms)), jusqua = async (f, ms) => { const t = performance.now(); while (performance.now() - t < ms) { if (f()) return Math.round(performance.now() - t); await dodo(60); } return -1; };
   const rates = () => L.flatMap(r => r.info.programs || []).filter(p => p.diagnostics).map(p => `${p.name} ${p.diagnostics.runnable} ${(p.diagnostics.programLog || '').slice(0, 300)} | V ${(p.diagnostics.vertexShader.log || '').slice(0, 300)} | F ${(p.diagnostics.fragmentShader.log || '').slice(0, 300)}`);
   const cadence = async ms => { let n = 0, on = true; const f = () => { n++; if (on) requestAnimationFrame(f); }; requestAnimationFrame(f); await dodo(ms); on = false; return (n * 1000 / ms).toFixed(0); };
+  const brut = async (n, r) => { const g = r.getContext(), w = r.domElement.width, h = r.domElement.height, px = new Uint8Array(w * h * 4); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, px); let k = 0; for (let i = 3; i < px.length; i += 4) if (px[i]) k++; await fetch(`/brut?n=${n}&w=${w}&h=${h}&ou=${new URLSearchParams(location.search).get('ou')}`, { method: 'POST', body: px }); return `${w}x${h}, ${Math.round(k * 400 / px.length)} % peint`; };
+  const essai = async (nom, f) => { const t = performance.now(); let r; try { r = await f(); } catch (e) { r = 'ERREUR ' + e.message; } await __note(`${nom} : ${r} (${Math.round(performance.now() - t)} ms)`); };
   addEventListener('load', async () => {
     const st = document.createElement('style'); st.textContent = '*, *::before, *::after { animation: none !important; } .cp-air { display: none !important; }'; document.head.append(st);
+    const only = new URLSearchParams(location.search).get('ids'), S = PompeChar.SKINS.filter(s => !only || only.split(',').includes(s.id));
     try {
-      const g = document.createElement('canvas').getContext('webgl2'), d = g && g.getExtension('WEBGL_debug_renderer_info'); await __note(`${navigator.userAgent} | écran ${innerWidth}x${innerHeight} ×${devicePixelRatio} | WebGL2 ${!!g} ${g ? g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER) : ''} | webp ${document.createElement('canvas').toDataURL('image/webp').slice(5, 15)}`);
-      const h = document.querySelector('#hm-char'), t = await jusqua(() => h.classList.contains('is-live'), 45000); await __note(`accueil : 3D en direct après ${t} ms`); await dodo(900);
-      const c = h.querySelector('canvas'); if (c) await __image('direct-accueil', c.toDataURL('image/png')); await __note(`fluidité accueil : ${await cadence(2500)} images/s, danse ${Pompe3D.liveNow && Pompe3D.liveNow.dance}`); Pompe3D.stopLive();
-      const only = new URLSearchParams(location.search).get('ids'), S = PompeChar.SKINS.filter(s => !only || only.split(',').includes(s.id));
+      const g = document.createElement('canvas').getContext('webgl2'), d = g && g.getExtension('WEBGL_debug_renderer_info'); await __note(`${navigator.userAgent} | écran ${innerWidth}x${innerHeight} ×${devicePixelRatio} | WebGL2 ${!!g} ${g ? g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER) : ''}`);
+      const h = document.querySelector('#hm-char'), t = await jusqua(() => h.classList.contains('is-live'), 45000); await __note(`accueil : 3D en direct après ${t} ms`); await dodo(600);
+      await __note(`accueil : ${await brut('direct-accueil', L[L.length - 1])}, ${await cadence(1500)} images/s`); const LR = L[L.length - 1]; Pompe3D.stopLive();
       // en direct : les personnages aux matières spéciales, l'un après l'autre
-      const M = S.filter(s => s.kind !== 'human'); for (const s of M) { h.innerHTML = PompeChar.html(s); PompeChar.live(h, s, { stage: '#FFC21A' }); const k = await jusqua(() => h.classList.contains('is-live'), 25000); await dodo(500); const v = h.querySelector('canvas'); if (v) await __image(`direct-${s.id}`, v.toDataURL('image/png')); await __note(`${s.id} : en direct après ${k} ms, ${await cadence(1000)} images/s`); Pompe3D.stopLive(); await dodo(150); }
-      Pompe3D.stopLive(); await __note(`matières refusées : ${rates().join(' ; ') || 'aucune'}`);
-      // toutes les images fixes, calculées par ce Safari
-      for (const s of S) { const k = performance.now(); try { const r = Pompe3D.render(s, { accs: s.acc || {}, mood: 'happy', q: .7, ss: 1, rays: 24 }); await __image(`skin-${s.id}`, r.url); await __note(`${s.id} : image en ${Math.round(performance.now() - k)} ms`); } catch (e) { await __note(`ÉCHEC ${s.id} ${e.message} ${rates().join(' ; ')}`); } await dodo(20); }
+      for (const s of S.filter(s => s.kind !== 'human')) { h.innerHTML = PompeChar.html(s); PompeChar.live(h, s, { stage: '#FFC21A' }); const k = await jusqua(() => h.classList.contains('is-live'), 25000); await dodo(300); await __note(`${s.id} : en direct après ${k} ms, ${await brut('direct-' + s.id, LR)}, ${await cadence(700)} images/s, mémoire ${JSON.stringify(LR.info.memory)}`); Pompe3D.stopLive(); await dodo(60); }
+      await __note(`matières refusées : ${rates().join(' ; ') || 'aucune'}`);
+      // les images calculées par ce Safari (accessoires, pose assise) : la méthode du jeu
+      const ph = PompeChar.accById('ph-gold'), un = async (n, s, o) => essai(n, async () => { const r = Pompe3D.render(s, Object.assign({ accs: s.acc || {}, mood: 'happy', q: .7, rays: 24 }, o)); await __image(n, r.url); return `${r.url.slice(5, 15)} ${Math.round(r.url.length / 1000)} ko`; });
+      await un('assis-rookie', PompeChar.byId('rookie'), { sit: true }); await un('casque-elvis', PompeChar.byId('elvis'), { accs: { ears: ph } });
+      for (const s of S) await un('skin-' + s.id, s, {});
+      await __note(`matières refusées : ${rates().join(' ; ') || 'aucune'}`);
+      // qu'est-ce qui coince dans ce Safari ? (chaque essai peut bloquer 15 s)
+      await essai('toile 2D simple', () => { const c = document.createElement('canvas'); c.width = c.height = 200; const x = c.getContext('2d'); x.fillStyle = '#f00'; x.fillRect(0, 0, 100, 100); return c.toDataURL().length; });
+      await essai('toile 2D en mémoire', () => { const c = document.createElement('canvas'); c.width = c.height = 200; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#f00'; x.fillRect(0, 0, 100, 100); return c.toDataURL().length; });
+      await essai('toile 3D recopiée', () => { const c = document.createElement('canvas'); c.width = c.height = 200; const x = c.getContext('2d'); x.drawImage(LR.domElement, 0, 0, 200, 200); return c.toDataURL().length; });
     } catch (e) { await __note(`PILOTE ${e.stack || e}`); }
     __fin();
   });

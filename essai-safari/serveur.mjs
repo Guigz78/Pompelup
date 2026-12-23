@@ -1,6 +1,6 @@
 // Branche d'essai : le jeu ouvert dans le vrai Safari (celui du Mac, et celui d'un iPhone simulé).
 // La page dessine tous les personnages et renvoie ici les images et le diagnostic. node serveur.mjs mac|ios|local
-import http from 'http'; import fs from 'fs'; import path from 'path'; import { spawn, execFileSync } from 'child_process'; import { fileURLToPath } from 'url';
+import http from 'http'; import zlib from 'zlib'; import fs from 'fs'; import path from 'path'; import { spawn, execFileSync } from 'child_process'; import { fileURLToPath } from 'url';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '..'), OUT = path.join(HERE, 'sortie'), PORT = 8123, QUOI = process.argv[2] || 'mac', local = QUOI === 'local';
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.jpg': 'image/jpeg', '.webmanifest': 'application/json' };
 const T0 = Date.now(), fini = new Set(), note = (ou, t) => { const l = `${((Date.now() - T0) / 1000).toFixed(1)} s · ${t}`; console.log(`[${ou}] ${l}`); fs.mkdirSync(path.join(OUT, ou), { recursive: true }); fs.appendFileSync(path.join(OUT, ou, 'notes.txt'), l + '\n'); };
@@ -8,6 +8,7 @@ http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x'), ou = (u.searchParams.get('ou') || 'inconnu').replace(/\W/g, '');
   if (q.method === 'POST') { const b = []; q.on('data', d => b.push(d)); q.on('end', () => { const t = Buffer.concat(b).toString(); r.end('ok');
     if (u.pathname === '/note') note(ou, t.slice(0, 3000)); if (u.pathname === '/fin') { note(ou, 'FINI'); fini.add(ou); }
+    if (u.pathname === '/brut') { fs.mkdirSync(path.join(OUT, ou), { recursive: true }); fs.writeFileSync(path.join(OUT, ou, `${u.searchParams.get('n').replace(/[^\w-]/g, '')}.${+u.searchParams.get('w')}x${+u.searchParams.get('h')}.rgba.gz`), zlib.gzipSync(Buffer.concat(b))); }
     if (u.pathname === '/image') { const m = t.match(/^data:image\/(\w+);base64,(.*)$/s), n = u.searchParams.get('n').replace(/[^\w-]/g, ''); if (m) { fs.mkdirSync(path.join(OUT, ou), { recursive: true }); fs.writeFileSync(path.join(OUT, ou, `${n}.${m[1]}`), Buffer.from(m[2], 'base64')); } else note(ou, `image illisible ${n} ${t.slice(0, 60)}`); } }); return; }
   let f = path.join(ROOT, decodeURIComponent(u.pathname)); if (f.endsWith('/')) f += 'index.html'; if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.statusCode = 404; return r.end(); }
   r.setHeader('content-type', MIME[path.extname(f)] || 'application/octet-stream'); if (!f.endsWith('index.html')) return fs.createReadStream(f).pipe(r);
