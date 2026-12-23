@@ -6,7 +6,7 @@
 (() => {
 'use strict';
 const T = window.THREE, K = window.PompeSculpt, P = window.PompePeople;
-let ok = !!(T && K && P), still = null;
+let ok = !!(T && K && P), shots = true, still = null;   // ok : la 3D marche ; shots : on sait aussi en tirer des images
 const { ENV, clay, step, mix, daylight, occlusion } = K || {};
 const IW = 400, IH = 440;   // proportions des images en pied
 
@@ -43,6 +43,17 @@ function frameFull(ch) {
 }
 function aim(cam, F, up = .06) { const d = F.h / 2 / TAN + .75; cam.fov = FOV; cam.aspect = F.aspect; cam.near = .1; cam.far = 60; cam.position.set(F.cx, F.cy + F.h * up, d); cam.lookAt(F.cx, F.cy, 0); cam.updateProjectionMatrix(); }
 
+/* L'image dessinée, lue directement dans la mémoire graphique puis réduite ici (ss × ss points par pixel, bords très lisses).
+   Recopier une toile 3D dans une toile 2D échoue dans certains Safari. */
+function grab(r, W, H, ss) {
+  const g = r.getContext(), px = new Uint8Array(W * H * ss * ss * 4); g.readPixels(0, 0, W * ss, H * ss, g.RGBA, g.UNSIGNED_BYTE, px);
+  const out = document.createElement('canvas'); out.width = W; out.height = H; const x = out.getContext('2d', { willReadFrequently: true }), im = x.createImageData(W, H), d = im.data, n = ss * ss; let seen = 0;
+  for (let y = 0, o = 0; y < H; y++) for (let i = 0; i < W; i++, o += 4) {
+    let R = 0, G = 0, B = 0, A = 0; for (let v = 0; v < ss; v++) for (let u = 0, q = (((H - 1 - y) * ss + v) * W * ss + i * ss) * 4; u < ss; u++, q += 4) { R += px[q]; G += px[q + 1]; B += px[q + 2]; A += px[q + 3]; }
+    if (A) { d[o] = R * 255 / A; d[o + 1] = G * 255 / A; d[o + 2] = B * 255 / A; d[o + 3] = A / n; seen++; }   // la carte graphique rend des couleurs déjà multipliées par la transparence
+  }
+  if (seen < W * H * .04) return null; x.putImageData(im, 0, 0); return out;
+}
 /* Photo d'un personnage déjà monté. head : le visage, cadré au plus près. ss : suréchantillonnage (bords très lisses) */
 function snap(ch, sk, o = {}) {
   const r = getRenderer(); if (!r) return null;
@@ -58,20 +69,19 @@ function snap(ch, sk, o = {}) {
     const b = boxOf(R.spots.head), top = Math.min(b.max.y, 3.75) + .07, h = Math.min(2.95, Math.max(2.42, top - 1.13, 2.04 * Math.min(1.42, Math.max(-b.min.x, b.max.x)))), f = Object.assign({ w: h, y: Math.max(2.17, top - h / 2) }, sk.headFrame || {}); F = { cx: 0, cy: f.y, h: f.w, aspect: 1 }; } else { F = frameFull(piv); if (!o.sit) scene.add(groundShadow()); }
   const cam = new T.PerspectiveCamera(); aim(cam, F, head ? .035 : .06);
   r.setSize(W * ss, H * ss, false); r.setClearColor(0, 0); r.render(scene, cam);
-  if (broken(r)) { ok = false; piv.remove(ch); throw new Error('matière refusée'); }
-  const out = document.createElement('canvas'); out.width = W; out.height = H; const x = out.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(r.domElement, 0, 0, W, H);
-  if (![.6, .5, .7].some(k => x.getImageData(W >> 1, Math.round(H * k), 1, 1).data[3])) { ok = false; piv.remove(ch); throw new Error('rien de dessiné'); }
-  piv.remove(ch); if (hour && hour !== 'jour') daylight(hour); if (LV.cur) ENV.uSoft.value = LV.soft;
-  return { url: out.toDataURL('image/webp', o.quality || .9) };
+  const out = broken(r) ? null : grab(r, W, H, ss), url = out ? out.toDataURL('image/webp', o.quality || .9) : '';
+  piv.remove(ch); drop(scene, r); if (hour && hour !== 'jour') daylight(hour); if (LV.cur) ENV.uSoft.value = LV.soft;
+  if (url.length < 500) { shots = false; throw new Error('image impossible sur cet appareil'); }   // on garde alors les images prêtes
+  return { url };
 }
 // Les programmes graphiques compilés sont gardés d'une image à l'autre (sinon chaque rendu recompile tout)
 const kept = new Set();
 function drop(ch, r) {
-  ch.traverse(o => { if (!o.isMesh && !o.isPoints) return; o.geometry?.dispose(); [].concat(o.material || []).forEach(m => { try { const ps = r?.properties.get(m).programs; ps?.forEach?.(p => { if (!kept.has(p)) { kept.add(p); p.usedTimes++; } }); } catch (e) {} m.dispose(); }); });
+  ch.traverse(o => { if (o.isLight && o.shadow?.map) { o.shadow.map.dispose(); o.shadow.map = null; } if (!o.isMesh && !o.isPoints) return; o.geometry?.dispose(); [].concat(o.material || []).forEach(m => { try { const ps = r?.properties.get(m).programs; ps?.forEach?.(p => { if (!kept.has(p)) { kept.add(p); p.usedTimes++; } }); } catch (e) {} m.dispose(); }); });
 }
-function render(sk, o = {}) { const ch = P.build(sk, Object.assign({ mood: 'happy' }, o)), res = snap(ch, sk, o); drop(ch, still); return res; }
+function render(sk, o = {}) { const ch = P.build(sk, Object.assign({ mood: 'happy' }, o)); try { return snap(ch, sk, o); } finally { drop(ch, still); } }
 // Plusieurs photos du même personnage (humeurs, visage) : il n'est sculpté qu'une fois
-function shoot(sk, list, o = {}) { const ch = P.build(sk, Object.assign({ mood: 'happy', moods: [...new Set(list.map(l => l.mood || 'happy'))] }, o)), res = list.map(l => snap(ch, sk, Object.assign({}, o, l)).url); drop(ch, still); return res; }
+function shoot(sk, list, o = {}) { const ch = P.build(sk, Object.assign({ mood: 'happy', moods: [...new Set(list.map(l => l.mood || 'happy'))] }, o)), urls = l => snap(ch, sk, Object.assign({}, o, l)).url; try { return list.map(urls); } finally { drop(ch, still); } }
 
 /* ---------- sculpture en arrière-plan ----------
    Un « worker » recharge les mêmes scripts et renvoie les formes calculées. S'il n'est pas disponible, on sculpte ici, pièce par pièce. */
@@ -231,7 +241,7 @@ async function pump() {
   while (queue.size) {
     const late = holdUntil - performance.now(); if (late > 0) { await new Promise(r => setTimeout(r, late + 5)); continue; }
     const [k, j] = queue.entries().next().value; queue.delete(k); let res = null;
-    try { const ch = await prepare(j.sk, Object.assign({ mood: 'happy' }, j.opts)); res = snap(ch, j.sk, j.opts); drop(ch, still); } catch (e) { console.warn('stage3d', e); }
+    if (shots) try { const ch = await prepare(j.sk, Object.assign({ mood: 'happy' }, j.opts)); try { res = snap(ch, j.sk, j.opts); } finally { drop(ch, still); } } catch (e) { console.warn('stage3d', e); }
     const imgs = document.querySelectorAll(`img[data-ck="${k}"]`), url = res ? res.url : window.PompeChar.planB(j.sk, j.opts); if (res) { cache.set(k, res); persist(); }
     imgs.forEach(i => { i.src = url; i.classList.remove('is-wait'); i.classList.add('is-ready'); }); await breathe();
   }
@@ -245,5 +255,5 @@ function html(sk, opts, rawKey) {
   const wait = opts.sit ? null : window.PompeChar.planB(sk, opts);
   return `<img class="${cls}${wait ? ' is-wait' : ''}" data-ck="${k}" src="${wait || BLANK}" alt="${alt}" draggable="false">`;
 }
-window.Pompe3D = { ok: () => ok && !!getRenderer(), html, render, shoot, snap, prepare, drop: ch => drop(ch, still), live, stopLive, get liveNow() { return LV.cur?.api || null; }, hold: ms => { holdUntil = performance.now() + ms; } };
+window.Pompe3D = { ok: () => ok && shots && !!getRenderer(), html, render, shoot, snap, prepare, drop: ch => drop(ch, still), live, stopLive, get liveNow() { return LV.cur?.api || null; }, hold: ms => { holdUntil = performance.now() + ms; } };
 })();
