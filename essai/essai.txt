@@ -1,0 +1,33 @@
+iPhone 17 Pro, iOS-26-5
+node:internal/child_process:1120
+    result.error = new ErrnoException(result.error, 'spawnSync ' + options.file);
+                   ^
+
+<ref *1> Error: spawnSync xcrun ETIMEDOUT
+    at Object.spawnSync (node:internal/child_process:1120:20)
+    at spawnSync (node:child_process:902:24)
+    at execFileSync (node:child_process:945:15)
+    at sim (file:///Users/runner/work/Pompelup/Pompelup/mobile/scripts/essai-simulateur.mjs:10:23)
+    at shot (file:///Users/runner/work/Pompelup/Pompelup/mobile/scripts/essai-simulateur.mjs:29:65)
+    at file:///Users/runner/work/Pompelup/Pompelup/mobile/scripts/essai-simulateur.mjs:42:14 {
+  errno: -60,
+  code: 'ETIMEDOUT',
+  syscall: 'spawnSync xcrun',
+  path: 'xcrun',
+  spawnargs: [
+    'simctl',
+    'io',
+    '8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F',
+    'screenshot',
+    'captures/1-056.9s.png'
+  ],
+  error: [Circular *1],
+  status: null,
+  signal: 'SIGTERM',
+  output: [ null, '', '' ],
+  pid: 15484,
+  stdout: '',
+  stderr: ''
+}
+
+Node.js v22.24.0
