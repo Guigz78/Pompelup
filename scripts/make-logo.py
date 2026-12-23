@@ -8,6 +8,7 @@ pieds qui s'enroulent, paraphe sous le mot. Le « o » est un vinyle.
 Usage : pip install shapely && python3 scripts/make-logo.py
 """
 import math, os
+import numpy as np
 from shapely import affinity
 from shapely.geometry import MultiPolygon, Point, Polygon
 from shapely.ops import unary_union
@@ -88,14 +89,61 @@ def flower(cx, cy, r, rot): return [affinity.rotate(ell(cx, cy + r * .62, r * .3
 
 
 # ---------- SVG ----------
+def fit(p, t0, t1, tol):
+    """Ajuste une suite de courbes de Bézier cubiques sur les points p (méthode de Schneider), tangentes t0 et t1 imposées."""
+    n = len(p)
+    d = np.r_[0, np.cumsum(np.hypot(*(p[1:] - p[:-1]).T))]
+    if n == 2: return [(p[0], p[0] + t0 * d[-1] / 3, p[1] + t1 * d[-1] / 3, p[1])]
+    u = d / d[-1]
+    for _ in range(5):
+        b = [(1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u * u * (1 - u), u ** 3]
+        a0, a1, r = np.outer(b[1], t0), np.outer(b[2], t1), p - np.outer(b[0] + b[1], p[0]) - np.outer(b[2] + b[3], p[-1])
+        c00, c01, c11, x0, x1 = (a0 * a0).sum(), (a0 * a1).sum(), (a1 * a1).sum(), (a0 * r).sum(), (a1 * r).sum()
+        det = c00 * c11 - c01 * c01
+        k0, k1 = ((x0 * c11 - x1 * c01) / det, (c00 * x1 - c01 * x0) / det) if abs(det) > 1e-9 else (0, 0)
+        if min(k0, k1) < d[-1] * .02: k0 = k1 = d[-1] / 3
+        q = (p[0], p[0] + t0 * k0, p[-1] + t1 * k1, p[-1])
+        z = sum(np.outer(w, v) for w, v in zip(b, q)) - p
+        e = (z * z).sum(1); m = int(e.argmax())
+        if e[m] < tol * tol: return [q]
+        v1 = 3 * (np.outer((1 - u) ** 2, q[1] - q[0]) + np.outer(2 * u * (1 - u), q[2] - q[1]) + np.outer(u * u, q[3] - q[2]))
+        v2 = 6 * (np.outer(1 - u, q[2] - 2 * q[1] + q[0]) + np.outer(u, q[3] - 2 * q[2] + q[1]))
+        f = (v1 * v1).sum(1) + (z * v2).sum(1)
+        u = np.clip(u - np.where(np.abs(f) > 1e-9, (z * v1).sum(1) / np.where(f == 0, 1, f), 0), 0, 1); u[0], u[-1] = 0, 1
+        if (np.diff(u) <= 0).any(): break
+    m = min(max(m, 1), n - 2)
+    a, b = max(0, m - 3), min(n - 1, m + 3)
+    t = p[a] - p[b]; t = t / (np.hypot(*t) or 1)
+    return fit(p[:m + 1], t0, t, tol) + fit(p[m:], -t, t1, tol)
+
+
 def path(g, tol=1.2):
-    """Tracé relatif entier : compact, et plus fin que le pixel à toutes les tailles d'affichage."""
+    """Contours en vraies courbes : lisses à toutes les tailles, les angles francs restent francs."""
+    num = lambda v: f'{v:.1f}'.rstrip('0').rstrip('.').replace('-0.', '-.').replace('0.', '.', 1) if abs(v) < 1 and round(v, 1) else f'{v:.1f}'.rstrip('0').rstrip('.')
     out = ''
-    for q in parts(g.simplify(tol)):
+    for q in parts(g):
         for ring in [q.exterior, *q.interiors]:
-            c = [(round(x), round(-y)) for x, y in ring.coords[:-1]]
-            c = [a for i, a in enumerate(c) if a != c[i - 1]]
-            out += f'M{c[0][0]} {c[0][1]}l' + ''.join(f'{b[0]-a[0]}{"" if b[1]-a[1] < 0 else " "}{b[1]-a[1]}{" " if i < len(c)-2 else ""}' for i, (a, b) in enumerate(zip(c, c[1:]))) + 'z'
+            # points réguliers tous les 5 environ, puis angles francs repérés sur 10 de part et d'autre
+            n = max(24, round(ring.length / 5)); p = np.array([ring.interpolate(k / n, normalized=True).coords[0] for k in range(n)]) * (1, -1)
+            hard = np.array(ring.simplify(.4).coords[:-1]) * (1, -1); near = lambda k, h: np.roll(p, -h, 0)[k]
+            w = p - np.roll(p, 2, 0); v = np.roll(p, -2, 0) - p
+            turn = np.abs((np.degrees(np.arctan2(v[:, 1], v[:, 0]) - np.arctan2(w[:, 1], w[:, 0])) + 180) % 360 - 180)
+            cut = [k for k in range(n) if turn[k] > 48 and turn[k] == max(turn[(k + h) % n] for h in range(-3, 4))]
+            for k in cut: p[k] = hard[np.hypot(*(hard - p[k]).T).argmin()]   # la pointe exacte, pas le point d'à côté
+            free = not cut; cut = cut or [0]
+            curves = []
+            for a, b in zip(cut, cut[1:] + [cut[0] + n]):
+                s = np.array([p[k % n] for k in range(a, b + 1)])
+                if free: t = p[2 % n] - p[-2]; t0, t1 = t, -t
+                else: t0, t1 = s[min(2, len(s) - 1)] - s[0], s[-min(3, len(s))] - s[-1]
+                curves += fit(s, t0 / (np.hypot(*t0) or 1), t1 / (np.hypot(*t1) or 1), tol * .6)
+            x, y = np.round(curves[0][0], 1); out += f'M{num(x)} {num(y)}c'; first = True
+            for _, b, c, d in curves:
+                for vx, vy in (b, c, d):
+                    dx, dy = round(vx - x, 1), round(vy - y, 1)
+                    for v in (num(dx), num(dy)): out += ('' if first or v[0] == '-' else ' ') + v; first = False
+                x, y = round(x + round(d[0] - x, 1), 1), round(y + round(d[1] - y, 1), 1)
+            out += 'z'
     return out
 
 
