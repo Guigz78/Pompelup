@@ -260,8 +260,12 @@ const swayJoint = (R, parent, x, y, z, k = 60, d = 7, gain = 1) => { const j = j
 /* Une pose : y/x (saut, pas de côté), turn (tour), dip (genoux pliés), hip (bassin de côté),
    body/head [avant, tour, côté], L/R bras [écarté, vers l'avant, vrille], fl/fr (pied levé) */
 const POSE0 = { y: 0, x: 0, turn: 0, dip: 0, hip: 0, body: [0, 0, 0], head: [0, 0, 0], L: [0, 0, 0], R: [0, 0, 0], fl: 0, fr: 0 };
+// Règle absolue : ces bras n'ont pas de coude, donc ils restent sous l'horizontale. Jamais de bras tendu levé, dans aucune pose ni danse.
+// (Un bras qui tient un micro peut venir devant le visage.)
+const lowArm = (a, holds) => { const up = a[0] > .5 ? .5 + (a[0] - .5) * .22 : a[0], fw = holds || a[1] < .6 ? a[1] : .6 + (a[1] - .6) * .2; return [up, fw, a[2] || 0]; };
 function setPose(R, p) {
   p = Object.assign({}, POSE0, p);
+  p.L = lowArm(p.L, R.arms[0].wrist?.prop); p.R = lowArm(p.R, R.arms[1].wrist?.prop);
   R.root.position.set(p.x, p.y, 0); R.root.rotation.y = p.turn;
   R.body.position.set(p.hip, R.hipY - p.dip, 0); R.body.rotation.set(...p.body); R.head.rotation.set(...p.head);
   [p.L, p.R].forEach((a, i) => { const s = i ? 1 : -1; R.arms[i].rotation.set(-a[1], -(a[2] || 0) * s, a[0] * s); R.arms[i].ext?.(1 + .85 * smooth(1.05, 1.95, a[0]) + .32 * smooth(.8, 1.6, a[1])); const w = R.arms[i].wrist; if (w && w.prop) w.rotation.set(a[1] * .98, 0, -a[0] * s * .62); });
