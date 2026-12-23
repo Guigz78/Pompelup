@@ -11,6 +11,8 @@ const { ENV, clay, step, mix, daylight, occlusion } = K || {};
 const IW = 400, IH = 440;   // proportions des images en pied
 
 /* ---------- rendu ---------- */
+// Une matière refusée par la puce graphique du téléphone rendrait le personnage invisible : dans ce cas on garde les images prêtes
+const broken = r => !!r.info.programs?.some(p => p.diagnostics && p.diagnostics.runnable === false);
 function setup(r) { r.outputEncoding = T.LinearEncoding; r.toneMapping = T.NoToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap; return r; }   // nos matières font leur propre lumière et leurs couleurs
 function getRenderer() {
   if (still || !ok) return still;
@@ -56,7 +58,9 @@ function snap(ch, sk, o = {}) {
     const b = boxOf(R.spots.head), top = Math.min(b.max.y, 3.75) + .07, h = Math.min(2.95, Math.max(2.42, top - 1.13, 2.04 * Math.min(1.42, Math.max(-b.min.x, b.max.x)))), f = Object.assign({ w: h, y: Math.max(2.17, top - h / 2) }, sk.headFrame || {}); F = { cx: 0, cy: f.y, h: f.w, aspect: 1 }; } else { F = frameFull(piv); if (!o.sit) scene.add(groundShadow()); }
   const cam = new T.PerspectiveCamera(); aim(cam, F, head ? .035 : .06);
   r.setSize(W * ss, H * ss, false); r.setClearColor(0, 0); r.render(scene, cam);
+  if (broken(r)) { ok = false; piv.remove(ch); throw new Error('matière refusée'); }
   const out = document.createElement('canvas'); out.width = W; out.height = H; const x = out.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(r.domElement, 0, 0, W, H);
+  if (![.6, .5, .7].some(k => x.getImageData(W >> 1, Math.round(H * k), 1, 1).data[3])) { ok = false; piv.remove(ch); throw new Error('rien de dessiné'); }
   piv.remove(ch); if (hour && hour !== 'jour') daylight(hour); if (LV.cur) ENV.uSoft.value = LV.soft;
   return { url: out.toDataURL('image/webp', o.quality || .9) };
 }
@@ -133,6 +137,12 @@ function imageSpot(host) {
   const i = img.getBoundingClientRect(), cs = getComputedStyle(img), k = Math.min(i.width / IW, i.height / IH) || 1, w = IW * k, t = IH * k, pos = (cs.objectPosition || '50% 50%').split(' ').map(v => parseFloat(v) / 100);
   return { x: (i.left - h.left + (i.width - w) * (pos[0] ?? .5)) / h.width, y: (i.top - h.top + (i.height - t) * (pos[1] ?? .5)) / h.height, w: w / h.width, h: t / h.height };
 }
+// Le personnage est-il vraiment à l'écran ? Quelques points du corps doivent être peints (à appeler juste après le rendu)
+function drawn(r, cam) {
+  const g = r.getContext(), c = r.domElement, px = new Uint8Array(4), v = new T.Vector3();
+  for (const y of [1.2, .9, 1.6, 2, 2.4]) { v.set(0, y, 0).project(cam); g.readPixels(Math.round((v.x * .5 + .5) * c.width), Math.round((v.y * .5 + .5) * c.height), 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); if (px[3] > 200) return true; }
+  return false;
+}
 function live(host, sk, opts = {}) {
   stopLive();
   if (!ok || !host || LV.dead || (LV.slow && !FORCE) || (calm() && !FORCE)) return null;
@@ -184,7 +194,7 @@ function begin(L, ch, r) {
     if (stage) stage.userData.disc.rotation.y = -L.t * 1.1; R.tick.forEach(f => f(L.t, b, dt)); if (fire) ENV.uFill.value.copy(fire).multiplyScalar(1 + .12 * Math.sin(L.t * 9) + .08 * Math.sin(L.t * 23 + 1));   // le feu vacille
     if (opts.onFrame) opts.onFrame(L.t, b); r.setClearColor(0, 0); r.render(scene, cam);
     // la toute première image 3D se prépare lentement : on attend qu'elle soit vraiment dessinée, puis affichée, avant d'effacer l'image fixe
-    if (L.n === 0) { const g = r.getContext(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); } if (L.n === 2) { host.classList.add('is-live'); opts.onReady?.(); }
+    if (L.n === 0) { const g = r.getContext(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); } if (L.n === 2) { if (broken(r) || !drawn(r, cam)) { LV.dead = true; stopLive(); return; } host.classList.add('is-live'); opts.onReady?.(); }
     // qualité adaptée à l'appareil : on baisse la finesse, puis les ombres, puis on repasse en image fixe
     L.n++; if (L.n > 3) { L.sum += raw; if ((L.n - 3) % 40 === 0 || (L.n === 11 && L.sum / 8 > 160)) { const avg = L.sum / ((L.n - 3) % 40 || 40); L.sum = 0; if (!FORCE) { if (avg > 150) { LV.slow = true; stopLive(); return; } if (avg > 24) { if (L.dpr > 1) { L.dpr = Math.max(1, L.dpr - .4); size(); } else if (sun.castShadow) sun.castShadow = false; else if (avg > 70) { LV.slow = true; stopLive(); return; } } } } }
   };
@@ -222,8 +232,8 @@ async function pump() {
     const late = holdUntil - performance.now(); if (late > 0) { await new Promise(r => setTimeout(r, late + 5)); continue; }
     const [k, j] = queue.entries().next().value; queue.delete(k); let res = null;
     try { const ch = await prepare(j.sk, Object.assign({ mood: 'happy' }, j.opts)); res = snap(ch, j.sk, j.opts); drop(ch, still); } catch (e) { console.warn('stage3d', e); }
-    const imgs = document.querySelectorAll(`img[data-ck="${k}"]`), url = res ? res.url : window.PompeChar.flatURL(j.sk, j.opts); if (res) { cache.set(k, res); persist(); }
-    imgs.forEach(i => { i.src = url; i.classList.add('is-ready'); }); await breathe();
+    const imgs = document.querySelectorAll(`img[data-ck="${k}"]`), url = res ? res.url : window.PompeChar.planB(j.sk, j.opts); if (res) { cache.set(k, res); persist(); }
+    imgs.forEach(i => { i.src = url; i.classList.remove('is-wait'); i.classList.add('is-ready'); }); await breathe();
   }
   pumping = false;
 }
@@ -231,7 +241,9 @@ function html(sk, opts, rawKey) {
   const k = hashKey(rawKey), alt = String(sk.name || '').replace(/"/g, '&quot;'), cls = `char char3d${opts.head ? ' char-head' : ''}`;
   if (cache.has(k)) { const v = cache.get(k); cache.delete(k); cache.set(k, v); return `<img class="${cls} is-ready" src="${v.url}" alt="${alt}" draggable="false">`; }
   if (!queue.has(k)) queue.set(k, { sk, opts }); if (!pumping) { pumping = true; requestAnimationFrame(pump); }
-  return `<img class="${cls}" data-ck="${k}" src="${BLANK}" alt="${alt}" draggable="false">`;
+  // en attendant : le personnage dans sa tenue d'origine, plutôt qu'une place vide (sauf assis, la position n'est pas la même)
+  const wait = opts.sit ? null : window.PompeChar.planB(sk, opts);
+  return `<img class="${cls}${wait ? ' is-wait' : ''}" data-ck="${k}" src="${wait || BLANK}" alt="${alt}" draggable="false">`;
 }
 window.Pompe3D = { ok: () => ok && !!getRenderer(), html, render, shoot, snap, prepare, drop: ch => drop(ch, still), live, stopLive, get liveNow() { return LV.cur?.api || null; }, hold: ms => { holdUntil = performance.now() + ms; } };
 })();

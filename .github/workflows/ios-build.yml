@@ -2,7 +2,7 @@ name: ios-build
 # Vérifie sur un vrai Mac que l'appli iPhone est prête à tester dans Xcode :
 # 1. « npm run xcode » prépare le projet (la même commande que sur ton Mac) ;
 # 2. l'appli se compile pour un iPhone, puis pour le Simulateur, avec les modules natifs ;
-# 3. dans le Simulateur, elle s'ouvre et reste ouverte.
+# 3. dans le Simulateur, elle s'ouvre et reste ouverte (si le Mac de GitHub est trop lent, un avertissement le dit).
 # L'appli du Simulateur et les captures d'écran sont fournies en téléchargement.
 # Un seul Mac pour tout : quand GitHub en manque, il annule les demandes en trop.
 on:
@@ -18,7 +18,7 @@ concurrency:
 jobs:
   ios:
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: mobile
@@ -50,6 +50,7 @@ jobs:
           name: Pompelup-simulateur
           path: Pompelup-simulateur.zip
       - name: Ouvrir l'appli dans le Simulateur
+        timeout-minutes: 18
         run: node scripts/essai-simulateur.mjs build/Build/Products/Release-iphonesimulator/Pompelup.app captures
       - uses: actions/upload-artifact@v4
         if: always()

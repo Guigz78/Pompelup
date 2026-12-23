@@ -127,6 +127,8 @@ function ready(sk, opts) {
   const x = (opts.head ? 'h' : '') + SUF[opts.mood || 'happy'];
   return `${PRE.dir}${sk.id}${x ? '-' + x : ''}.webp?v=${PRE.v}`;
 }
+// Sans 3D : l'image prête dans la tenue d'origine, sinon la silhouette plate
+const planB = (sk, o = {}) => ready(sk, { head: o.head, mood: o.mood in SUF ? o.mood : 'happy' }) || flatURL(sk);
 // Accessoire présenté sur un mannequin (image prête)
 const accHTML = a => PRE?.acc?.includes(a.id) ? `<img class="char char3d is-ready" src="${PRE.dir}acc-${a.id}.webp?v=${PRE.v}" alt="${a.name}" draggable="false">` : html(SKINS[0], { head: a.slot !== 'neck', accs: { [a.slot]: a } });
 const altOf = sk => String(sk.name || '').replace(/"/g, '&quot;');
@@ -138,7 +140,7 @@ function html(sk, opts = {}) {
 function draw(sk, opts = {}) {
   const o = Object.assign({}, opts, { accs: mergeAccs(sk, opts.accs) });
   if (window.Pompe3D && window.Pompe3D.ok()) return window.Pompe3D.html(sk, o, keyOf(sk, opts));
-  return `<img class="char" src="${flatURL(sk)}" alt="${altOf(sk)}" draggable="false">`;
+  return `<img class="char char3d is-ready${opts.head ? ' char-head' : ''}" src="${planB(sk, opts)}" alt="${altOf(sk)}" draggable="false" onerror="this.onerror=null;this.src=PompeChar.flatURL(PompeChar.byId('${sk.id}'))">`;
 }
 // Image introuvable (hors ligne…) : on la calcule sur place
 function fix(img) {
@@ -149,7 +151,7 @@ function fix(img) {
 const live = (host, sk, opts = {}) => window.Pompe3D?.live ? window.Pompe3D.live(host, sk, Object.assign({}, opts, { accs: mergeAccs(sk, opts.accs) })) : null;
 
 window.PompeChar = {
-  html, accHTML, fix, live, flatURL, keyOf, SKINS, ACCESSORIES, SLOTS, accById,
+  html, accHTML, fix, live, flatURL, planB, keyOf, SKINS, ACCESSORIES, SLOTS, accById,
   byId: id => SKINS.find(s => s.id === id) || SKINS[0],
 };
 })();

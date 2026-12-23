@@ -5288,7 +5288,7 @@ const TIPS = ['Plus tu réponds vite, plus tu gagnes de points.', '10 bonnes ré
     // un peu plus de 2 s de titre, puis on laisse la place dès que le personnage est dessiné (4,5 s au plus)
     const t0 = performance.now();
     (function wait() {
-      const ready = $('#intro-char img')?.classList.contains('is-ready') ?? true, t = performance.now() - t0;
+      const ready = $('#intro-char img')?.matches('.is-ready, .is-wait') ?? true, t = performance.now() - t0;
       if (t > 4500 || (ready && t > (REDUCED ? 900 : 2300))) bye(); else setTimeout(wait, 120);
     })();
   };

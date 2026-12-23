@@ -1127,7 +1127,7 @@ button.counter:active { background: var(--polar); }
 /* ================= PERSONNAGES ================= */
 .char { display: block; width: 100%; height: auto; object-fit: contain; -webkit-user-drag: none; user-select: none; }
 .char3d { opacity: 0; transition: opacity .25s; }
-.char3d.is-ready { opacity: 1; }
+.char3d.is-ready, .char3d.is-wait { opacity: 1; }
 .char-prev { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 12px; padding: 4% 6% 0; background: radial-gradient(120% 90% at 50% 100%, #EDEDED, var(--polar) 70%); }
 .char-prev .char { width: 100%; height: 100%; object-fit: contain; object-position: 50% 60%; }
 .item.r-rare .char-prev { background: radial-gradient(120% 90% at 50% 100%, #C7ECFF, #F2FAFF 70%); }
