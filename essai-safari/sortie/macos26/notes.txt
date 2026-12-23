@@ -1,0 +1,54 @@
+0.0 s · ProductName: macOS ProductVersion: 26.7.3 BuildVersion: 25G342 
+0.2 s · ouverture {"code":0,"t":""}
+12.9 s · Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15 | écran 1024x622 ×1 | WebGL2 true Apple GPU | webp image/png;
+16.2 s · accueil : 3D en direct après 3181 ms
+17.1 s · image illisible direct-accueil data:,
+19.6 s · fluidité accueil : 60 images/s, danse rap
+38.1 s · image illisible direct-croco data:,
+39.6 s · croco : en direct après 2861 ms, 61 images/s
+42.1 s · image illisible direct-ampli data:,
+43.2 s · ampli : en direct après 1885 ms, 61 images/s
+60.8 s · image illisible direct-facette data:,
+62.3 s · facette : en direct après 1865 ms, 31 images/s
+65.7 s · image illisible direct-stella data:,
+66.7 s · stella : en direct après 2231 ms, 31 images/s
+84.8 s · image illisible direct-rocstar data:,
+86.3 s · rocstar : en direct après 1796 ms, 31 images/s
+89.7 s · image illisible direct-rocknos data:,
+90.7 s · rocknos : en direct après 2190 ms, 30 images/s
+108.7 s · image illisible direct-pharaon data:,
+110.2 s · pharaon : en direct après 1791 ms, 31 images/s
+113.7 s · image illisible direct-licorne data:,
+114.7 s · licorne : en direct après 2311 ms, 31 images/s
+132.7 s · image illisible direct-octo data:,
+134.2 s · octo : en direct après 1771 ms, 31 images/s
+137.7 s · image illisible direct-noel data:,
+138.7 s · noel : en direct après 2302 ms, 30 images/s
+156.7 s · image illisible direct-carat data:,
+158.2 s · carat : en direct après 1792 ms, 32 images/s
+158.4 s · matières refusées : aucune
+159.4 s · ÉCHEC rookie The object is in an invalid state. 
+175.2 s · ÉCHEC crate The object is in an invalid state. 
+176.3 s · ÉCHEC chanson The object is in an invalid state. 
+192.2 s · ÉCHEC seventies The object is in an invalid state. 
+193.5 s · ÉCHEC disco The object is in an invalid state. 
+209.1 s · ÉCHEC buns The object is in an invalid state. 
+210.5 s · ÉCHEC rocker The object is in an invalid state. 
+226.2 s · ÉCHEC mc The object is in an invalid state. 
+227.4 s · ÉCHEC kpop The object is in an invalid state. 
+243.2 s · ÉCHEC neon The object is in an invalid state. 
+244.3 s · ÉCHEC dj The object is in an invalid state. 
+259.9 s · ÉCHEC astro The object is in an invalid state. 
+261.1 s · ÉCHEC groovy The object is in an invalid state. 
+276.8 s · ÉCHEC crooner The object is in an invalid state. 
+278.5 s · ÉCHEC passking The object is in an invalid state. 
+294.5 s · ÉCHEC gold The object is in an invalid state. 
+295.5 s · ÉCHEC beatle The object is in an invalid state. 
+311.1 s · ÉCHEC jul The object is in an invalid state. 
+312.1 s · ERROR THREE.WebGLRenderer.readRenderTargetPixels: readPixels from renderTarget failed. Framebuffer not complete.
+312.1 s · ÉCHEC angele The object is in an invalid state. 
+312.6 s · ERROR THREE.WebGLRenderer.readRenderTargetPixels: readPixels from renderTarget failed. Framebuffer not complete.
+312.6 s · ÉCHEC aya The object is in an invalid state. 
+313.2 s · ÉCHEC mozart The object is in an invalid state. 
+329.0 s · ÉCHEC rockstar The object is in an invalid state. 
+330.4 s · ÉCHEC elvis The object is in an invalid state. 
