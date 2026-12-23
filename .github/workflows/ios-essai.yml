@@ -24,6 +24,8 @@ jobs:
       - name: Dessiner dans Safari
         timeout-minutes: 8
         continue-on-error: true
+        env:
+          IDS: rookie,elvis,croco,carat
         run: node essai-safari/serveur.mjs "$(echo ${{ matrix.mac }} | tr -d -- -)"
       - name: Renvoyer les images
         run: |

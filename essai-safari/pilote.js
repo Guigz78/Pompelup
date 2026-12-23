@@ -4,7 +4,7 @@
   window.__note = t => post('note', t); window.__image = (n, u) => post(`image?n=${n}`, u); window.__fin = () => post('fin', '');
   ['error', 'warn'].forEach(k => { const f = console[k]; console[k] = (...a) => { f.apply(console, a); __note(`${k.toUpperCase()} ${a.map(x => (x && x.stack) || String(x)).join(' ').slice(0, 2500)}`); }; });
   addEventListener('error', e => __note(`PLANTAGE ${e.message} ${e.filename}:${e.lineno}`)); addEventListener('unhandledrejection', e => __note(`PROMESSE ${e.reason && (e.reason.stack || e.reason)}`));
-  localStorage.setItem('pompelup_quiz_v1', JSON.stringify({ guest: true, onboarded: true, tutoSeen: true, name: 'Mamie Jo', xp: 5200, games: 6, coins: 9000, owned: { skin: ['rookie', 'croco'], acc: [], disc: ['classic'], theme: ['nuit'], fx: ['sparks'] }, equip: { skin: 'croco', acc: {}, disc: 'classic', theme: 'nuit', fx: 'sparks' } }));
+  localStorage.setItem('pompelup_quiz_v1', JSON.stringify({ guest: true, onboarded: true, tutoSeen: true, name: 'Mamie Jo', xp: 5200, games: 6, coins: 9000, streak: { count: 2, last: new Date().toISOString().slice(0, 10) }, prefs: { cat: 'all', mode: 'choice', rounds: 10 }, owned: { skin: ['rookie', 'croco'], acc: [], disc: ['classic'], theme: ['nuit'], fx: ['sparks'] }, equip: { skin: 'croco', acc: {}, disc: 'classic', theme: 'nuit', fx: 'sparks' } }));
 })();
 /* APRÈS THREE */
 (() => {
@@ -29,6 +29,14 @@
       await un('assis-rookie', PompeChar.byId('rookie'), { sit: true }); await un('casque-elvis', PompeChar.byId('elvis'), { accs: { ears: ph } });
       for (const s of S) await un('skin-' + s.id, s, {});
       await __note(`matières refusées : ${rates().join(' ; ') || 'aucune'}`);
+      await essai('partie et carte à partager', async () => {
+        const q = s => document.querySelector(s); q('#btn-play').click(); if (await jusqua(() => __PQ.G.phase === 'playing', 25000) < 0) return `partie non lancée (${__PQ.G.phase})`;
+        const G = __PQ.G, a = document.querySelector('audio'); await dodo(1200); await __note(`partie lancée : ${G.song.title}, son ${[...document.querySelectorAll('audio')].map(x => `${x.paused ? 'en pause' : 'en lecture'} ${x.currentTime.toFixed(1)} s`).join(' / ') || 'sans balise'}`);
+        G.results = G.songs.slice(0, 9).map((s, k) => ({ song: s, ok: k < 7, pts: 1200, time: 2 })); G.i = 9; G.score = 17000; G.qodOk = false; [...document.querySelectorAll('.choice')].find(x => x.dataset.id === G.song.id).click();
+        await dodo(600); q('#btn-next').click(); await dodo(3000); const o = q('#streak-overlay'); if (o && !o.hidden) q('#streak-ok').click(); await dodo(500);
+        q('#btn-share').click(); if (await jusqua(() => q('#sh-img').naturalWidth > 0, 20000) < 0) return 'PAS DE CARTE';
+        const b = await (await fetch(q('#sh-img').src)).blob(), u = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); await __image('carte', u); return `${b.type} ${Math.round(b.size / 1000)} ko, ${q('#sh-img').naturalWidth}x${q('#sh-img').naturalHeight}`;
+      });
       // qu'est-ce qui coince dans ce Safari ? (chaque essai peut bloquer 15 s)
       await essai('toile 2D simple', () => { const c = document.createElement('canvas'); c.width = c.height = 200; const x = c.getContext('2d'); x.fillStyle = '#f00'; x.fillRect(0, 0, 100, 100); return c.toDataURL().length; });
       await essai('toile 2D en mémoire', () => { const c = document.createElement('canvas'); c.width = c.height = 200; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#f00'; x.fillRect(0, 0, 100, 100); return c.toDataURL().length; });
