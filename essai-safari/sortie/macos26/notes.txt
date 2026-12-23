@@ -1,0 +1,21 @@
+0.0 s · ProductName: macOS ProductVersion: 26.7.3 BuildVersion: 25G342 
+0.2 s · ouverture {"code":0,"t":""}
+12.0 s · Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15 | écran 1024x622 ×1 | WebGL2 true Apple GPU
+14.9 s · accueil : 3D en direct après 2841 ms
+17.0 s · accueil : 531x253, 8 % peint, 60 images/s
+19.4 s · croco : en direct après 1403 ms, 531x278, 9 % peint, 60 images/s, mémoire {"geometries":61,"textures":3}
+23.7 s · carat : en direct après 3140 ms, 531x278, 12 % peint, 60 images/s, mémoire {"geometries":65,"textures":3}
+23.8 s · matières refusées : aucune
+25.5 s · assis-rookie : image/png; 91 ko (1747 ms)
+26.5 s · casque-elvis : image/png; 110 ko (971 ms)
+27.1 s · skin-rookie : image/png; 98 ko (627 ms)
+28.1 s · skin-elvis : image/png; 112 ko (975 ms)
+29.0 s · skin-croco : image/png; 80 ko (872 ms)
+30.0 s · skin-carat : image/png; 120 ko (1036 ms)
+30.0 s · matières refusées : aucune
+32.7 s · partie lancée : Watermelon Sugar, son en lecture 1.2 s
+37.2 s · partie et carte à partager : image/jpeg 428 ko, 1080x1350 (7132 ms)
+37.2 s · toile 2D simple : 6 (11 ms)
+37.3 s · toile 2D en mémoire : 1634 (95 ms)
+37.3 s · toile 3D recopiée : 6 (4 ms)
+37.3 s · FINI
