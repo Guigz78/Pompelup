@@ -1,12 +1,13 @@
 {
   "name": "pompelup-mobile",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "main": "index.ts",
   "dependencies": {
     "expo": "~57.0.26",
     "expo-asset": "~57.0.18",
     "expo-file-system": "~57.0.7",
     "expo-haptics": "~57.0.3",
+    "expo-media-library": "~57.0.5",
     "expo-splash-screen": "~57.0.9",
     "expo-status-bar": "~57.0.1",
     "expo-system-ui": "~57.0.4",
@@ -34,7 +35,7 @@
     "build:ios": "node scripts/build-web.mjs && npx eas-cli@latest build -p ios --profile production",
     "submit:ios": "npx eas-cli@latest submit -p ios --latest",
     "eas-build-post-install": "node scripts/build-web.mjs",
-    "xcode": "node scripts/build-web.mjs && expo prebuild -p ios --clean && open ios/Pompelup.xcworkspace"
+    "xcode": "node scripts/xcode.mjs"
   },
   "private": true
 }

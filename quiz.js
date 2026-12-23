@@ -229,12 +229,15 @@ function mountChar(host, sk, o = {}) {
   host._live?.stop(); clearTimeout(host._wait);
   if (host.dataset.sig !== sig || !host.firstElementChild) host.innerHTML = charHTML(sk, { mood: o.mood, accs: o.accs });
   host.dataset.sig = sig; host._flat = false;
-  host._wait = setTimeout(() => {
+  const start = () => {
+    const late = INTRO_END - performance.now();
+    if (late > 30) { host._wait = setTimeout(start, late); return; }
     host._wait = null;
     if (!host.offsetParent) { host.dataset.sig = ''; return; }
     host._live = window.PompeChar.live(host, sk, Object.assign({ mood: 'happy' }, o, { onTap: (h, p) => { if (o.onSide && p && (p.x < .1 || p.x > .9)) return o.onSide(); o.onTap?.(); h.play(sk.dance || 'groove', 8); danceSound(); buzz(15); } }));
     host._flat = !host._live;   // appareil trop lent : on garde l'image
-  }, Math.max(o.delay ?? 90, INTRO_END - performance.now()));
+  };
+  host._wait = setTimeout(start, Math.max(o.delay ?? 90, INTRO_END - performance.now()));
 }
 let INTRO_END = 0;   // pendant l'écran d'ouverture, le titre passe avant la 3D
 // Petite boucle funky de 8 temps quand un personnage danse
@@ -692,10 +695,14 @@ const player = $('#player');
 const listen = new Audio();
 const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 let actx = null, beatTimer = null, audioUnlocked = false;
+// iPhone : le son du jeu est coupé (état « interrupted ») par un appel, Siri ou un passage dans une autre appli
+const wakeAudio = () => { if (actx && actx.state !== 'running' && actx.state !== 'closed') actx.resume()?.catch?.(() => {}); };
 function unlockAudio() {
+  // Sans cette ligne, les bruitages et les manches à effets sont muets quand l'iPhone est en mode silencieux
+  try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) {}
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    if (actx.state === 'suspended') actx.resume();
+    wakeAudio();
   } catch (e) {}
   if (!audioUnlocked) {
     audioUnlocked = true;
@@ -861,11 +868,23 @@ function playPreview(url) {
 /* ---------------- Navigation ---------------- */
 function currentScreen() { return $('.screen.is-active')?.id.replace('screen-', ''); }
 const TAB_SCREENS = ['home', 'boosters', 'pass', 'collection', 'shop', 'profile', 'multi'];
+/* Appli iPhone : l'heure et la batterie restent lisibles, quel que soit l'écran ou le volet ouvert.
+   Volets du plus haut au plus bas ; 1 = fond sombre ou coloré (heure en blanc), 0 = fond clair (heure en noir). */
+const BAR_LAYERS = [['onboard', 0], ['all-open', 1], ['mp-board-ov', 1], ['share-sheet', 1], ['qod', 1], ['auth-screen', 0], ['booster', 1], ['skin-view', 1], ['streak-overlay', 0], ['reward-overlay', 0]];
+let barWas = null;
+function syncBar() {
+  if (!window.PompeNative) return;
+  const top = BAR_LAYERS.find(([id]) => !$('#' + id).hidden);
+  const dark = $('#intro') ? true : top ? !!top[1] : !!$('.overlay-sheet:not([hidden])') || ['home', 'profile', 'results'].includes(currentScreen());
+  if (dark === barWas) return;
+  barWas = dark; window.PompeNative.post('theme', dark ? 'dark' : 'light');
+}
+if (window.PompeNative) { let q = 0; new MutationObserver(() => { cancelAnimationFrame(q); q = requestAnimationFrame(syncBar); }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] }); }
 function show(id) {
   $$('.screen').forEach(s => s.classList.toggle('is-active', s.id === `screen-${id}`));
   const h = ['home', 'profile', 'results'].includes(id) ? window.PompeCamp.now().heure : null;
   $('meta[name="theme-color"]')?.setAttribute('content', { jour: '#2F7FB8', soir: '#4A3C82', nuit: '#0A0F30' }[h] || '#FFF7EC');
-  window.PompeNative?.post('theme', h ? 'dark' : 'light');
+  syncBar();
   $('#tabbar').hidden = !TAB_SCREENS.includes(id);
   // Salon public : on n'y reste que tant qu'on est dans le salon, en partie ou sur les résultats
   if (MP.pub && !['multi', 'game', 'results'].includes(id)) mpLeave(true);
@@ -920,6 +939,7 @@ function toast(msg) {
   while (toastQueue.length > 2) toastQueue.shift();
   if (!toastBusy) nextToast();
 }
+window.PompeToast = toast;   // messages venus de l'appli iPhone
 function nextToast() {
   const ms = toastQueue.length > 1 ? 1700 : 2300;
   const msg = toastQueue.shift();
@@ -1050,7 +1070,7 @@ function renderHomeStage() {
   $('#hm-stage').dataset.heure = heure;
   mountChar($('#hm-char'), sk, { accs: myAccs(), heure, pad: 1.1, padY: 1.34, up: .1, feet: .86, onSide: honkBus });
 }
-if (window.ResizeObserver) new ResizeObserver(() => { const e = $('#hm-stage'); if (e.clientHeight) { e.style.setProperty('--sh', `${e.clientHeight}px`); e.style.setProperty('--sw', `${e.clientWidth}px`); } }).observe($('#hm-stage'));
+if (window.ResizeObserver) new ResizeObserver(() => { const e = $('#hm-stage'), h = e.clientHeight; if (!h) return; e.style.setProperty('--sh', `${h}px`); e.style.setProperty('--sw', `${e.clientWidth}px`); const libre = h - $('.hm-top', e).offsetHeight; e.classList.toggle('is-tight', libre < 268); e.classList.toggle('is-mini', libre < 200); }).observe($('#hm-stage'));
 // Le campement du joueur : la vallée, son camping-car et son disque sur la platine
 function campFill(el, bus = busOf(), disc = store.equip.disc, heure) {
   const o = window.PompeCamp.fill(el, bus, heure), d = $('.cp-disc', el);
@@ -1299,7 +1319,7 @@ async function playTwisted(tw, url, el, still = () => true) {
   if (T.fx) {
     try {
       if (!actx) throw new Error('audio');
-      if (actx.state === 'suspended') actx.resume();
+      wakeAudio();
       const b = await Promise.race([fxBuffer(url), new Promise((_, ko) => setTimeout(() => ko(new Error('lent')), 5000))]);
       if (!still()) return false;
       try { el.pause(); } catch (e) {}
@@ -1903,7 +1923,7 @@ function holdStart() {
   $('#disc').classList.add('is-spinning');
   $('#hold').classList.add('is-held');
   $('#hold-hint').textContent = 'Écoute… relâche pour réfléchir';
-  if (G.rapidSrc === 'stems') { if (actx?.state === 'suspended') actx.resume(); stemAudio.play().catch(() => {}); }
+  if (G.rapidSrc === 'stems') { wakeAudio(); stemAudio.play().catch(() => {}); }
   else if (G.rapidSrc === 'plain') player.play().catch(() => {});
   else startBeat(G.song.bpm);
 }
@@ -2418,12 +2438,20 @@ async function share() {
   $('#share-sheet').classList.remove('is-wait');
 }
 function shareCopy() { const t = `${SHARE.text}\n${SHARE.url}`; if (!navigator.clipboard) return toast('Copie impossible ici'); navigator.clipboard.writeText(t).then(() => toast('Copié ! Colle-le à tes amis'), () => toast('Copie impossible ici')); }
+// Dans l'appli, l'image passe au téléphone : « Enregistrer » va dans Photos, « Partager » ouvre le partage du système
+const inApp = () => !!window.PompeNative;
+function shareNative(type) {
+  const { blob, text, url } = SHARE, send = data => window.PompeNative.post(type, { data, text: `${text}\n${url}` });
+  if (!blob) { type === 'shareCard' ? send(null) : toast('Image indisponible ici'); return; }
+  const r = new FileReader(); r.onload = () => send(r.result); r.onerror = () => toast('Image indisponible ici'); r.readAsDataURL(blob);
+}
 function shareGo() {
+  if (inApp()) return shareNative('shareCard');
   const { text, url, file } = SHARE, bad = e => { if (e?.name !== 'AbortError') shareCopy(); };
   if (file && navigator.canShare?.({ files: [file] })) navigator.share({ files: [file], text: `${text}\n${url}` }).catch(bad);
   else if (navigator.share) navigator.share({ title: 'Pompelup', text, url }).catch(bad); else shareCopy();
 }
-function shareSave() { if (!SHARE?.src) return; const a = document.createElement('a'); a.href = SHARE.src; a.download = 'pompelup.jpg'; document.body.appendChild(a); a.click(); a.remove(); toast('Image enregistrée'); }
+function shareSave() { if (!SHARE?.src) return; if (inApp()) return shareNative('saveCard'); const a = document.createElement('a'); a.href = SHARE.src; a.download = 'pompelup.jpg'; document.body.appendChild(a); a.click(); a.remove(); toast('Image enregistrée'); }
 
 /* ================= BOOSTERS ================= */
 let BO = null;
@@ -5216,12 +5244,22 @@ document.addEventListener('keydown', e => {
     const b = $$('.choice')[+e.key - 1]; if (b) onChoice(b);
   }
 });
+// On quitte le jeu : tout se tait. Au retour, seule la musique qui jouait vraiment reprend
+// (pas l'extrait fini d'une manche « Éclair », ni l'ancien morceau pendant une manche à effets).
+let wasPlaying = false;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     try { listen.pause(); } catch (e) {}
+    wasPlaying = G.phase === 'playing' && !player.paused;
     if (G.phase === 'playing') { try { player.pause(); } catch (e) {} stopBeat(); }
-  } else if (G.phase === 'playing' && G.pv) player.play().catch(() => {});
+    if (navigator.audioSession && actx?.state === 'running') actx.suspend().catch(() => {});
+  } else {
+    wakeAudio();
+    if (wasPlaying && G.phase === 'playing' && G.pv) player.play().catch(() => {});
+    wasPlaying = false;
+  }
 });
+document.addEventListener('pointerdown', wakeAudio, { passive: true });
 
 if (/[?&]debug\b/.test(location.search)) Object.assign(window, { __tvStart: tvStart, __tvCheck: tvCheck }), window.__PQ = { audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, FX, MP, TVM, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements };
 // Le son se débloque au tout premier toucher, quel que soit l'endroit (iOS / WebView)
@@ -5234,23 +5272,28 @@ window.PompeLogo?.fill();
 // Le titre danse pendant que le jeu se prépare ; il s'efface tout seul, ou dès qu'on touche l'écran
 const TIPS = ['Plus tu réponds vite, plus tu gagnes de points.', '10 bonnes réponses = 1 booster de 3 vinyles.', 'Crée ton salon et mets la partie sur ta télé !', 'La chanson mystère change tous les jours à minuit.', 'Touche un vinyle de ton salon pour l’écouter.', 'Reviens chaque jour : ta série te rapporte des cadeaux.'];
 (() => {
-  const el = $('#intro');
-  if (!el) return;
+  const el = $('#intro'), tell = () => window.PompeNative?.post('ready');   // l'appli iPhone efface alors son écran de démarrage
+  if (!el) { tell(); return; }
   $('#intro-tip').textContent = pickOne(TIPS);
-  window.Pompe3D?.hold(REDUCED ? 0 : 1050);
-  INTRO_END = performance.now() + (REDUCED ? 0 : 1300);
+  const calm = () => { window.Pompe3D?.hold(REDUCED ? 0 : 1050); INTRO_END = performance.now() + (REDUCED ? 0 : 1300); };   // la 3D attend que le titre soit posé
+  calm();
   $('#intro-char').innerHTML = meHTML({ mood: 'grin' });
   if ($('#intro-camp')) campFill($('#intro-camp'));
-  requestAnimationFrame(() => el.classList.add('is-on'));
   let gone = false;
-  const bye = () => { if (gone) return; gone = true; el.classList.add('is-out'); setTimeout(() => el.remove(), REDUCED ? 60 : 620); };
+  const bye = () => { if (gone) return; gone = true; el.classList.add('is-out'); setTimeout(() => { el.remove(); syncBar(); }, REDUCED ? 60 : 620); };
   el.addEventListener('pointerdown', bye);
-  // un peu plus de 2 s de titre, puis on laisse la place dès que le personnage est dessiné (4,5 s au plus)
-  const t0 = performance.now();
-  (function wait() {
-    const ready = $('#intro-char img')?.classList.contains('is-ready') ?? true, t = performance.now() - t0;
-    if (t > 4500 || (ready && t > (REDUCED ? 900 : 2300))) bye(); else setTimeout(wait, 120);
-  })();
+  const go = () => {
+    tell(); calm();
+    requestAnimationFrame(() => el.classList.add('is-on'));
+    // un peu plus de 2 s de titre, puis on laisse la place dès que le personnage est dessiné (4,5 s au plus)
+    const t0 = performance.now();
+    (function wait() {
+      const ready = $('#intro-char img')?.classList.contains('is-ready') ?? true, t = performance.now() - t0;
+      if (t > 4500 || (ready && t > (REDUCED ? 900 : 2300))) bye(); else setTimeout(wait, 120);
+    })();
+  };
+  // Tout part quand la vallée est affichée ; si le réseau traîne, on n'attend pas plus de 1,4 s
+  Promise.race([Promise.all($$('.cp-f, .cp-a', el).map(i => i.decode ? i.decode().catch(() => 0) : 0)), new Promise(r => setTimeout(r, 1400))]).then(go);
 })();
 const tvParam = location.search.match(/[?&]tv(?:=([A-Za-z0-9]{5}))?(?:&|$)/);
 if (tvParam) tvBoot((tvParam[1] || '').toUpperCase());   // cet écran est la télé de la salle

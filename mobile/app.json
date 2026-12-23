@@ -3,28 +3,34 @@
     "name": "Pompelup",
     "slug": "pompelup",
     "scheme": "pompelup",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "backgroundColor": "#FFF4EA",
+    "backgroundColor": "#3E9FE0",
     "assetBundlePatterns": [
       "assets/web/*"
     ],
     "ios": {
       "bundleIdentifier": "app.pompelup.game",
       "supportsTablet": true,
-      "buildNumber": "1",
+      "buildNumber": "2",
       "config": {
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "UIBackgroundModes": []
+        "UIBackgroundModes": [],
+        "CFBundleDevelopmentRegion": "fr",
+        "CFBundleLocalizations": [
+          "fr"
+        ],
+        "NSCameraUsageDescription": "Pompelup ouvre l’appareil photo pour prendre ta photo de profil.",
+        "NSLocalNetworkUsageDescription": "Pompelup cherche les télés de ton réseau Wi-Fi pour y afficher la partie."
       }
     },
     "android": {
       "package": "app.pompelup.game",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundColor": "#6A46F0"
@@ -38,11 +44,22 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 300,
           "resizeMode": "contain",
-          "backgroundColor": "#6D49F2"
+          "backgroundColor": "#3E9FE0"
         }
       ],
       "expo-asset",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Pompelup ouvre tes photos pour choisir ta photo de profil.",
+          "savePhotosPermission": "Pompelup enregistre ta carte de score dans tes photos.",
+          "granularPermissions": [
+            "photo"
+          ]
+        }
+      ],
+      "./plugins/withXcodeRun"
     ],
     "web": {
       "favicon": "./assets/favicon.png"

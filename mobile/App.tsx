@@ -1,16 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Platform, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Platform, Share, StyleSheet, View } from 'react-native';
 import { CastContext } from 'react-native-google-cast';
 import ExternalDisplay, { useExternalDisplay } from 'react-native-external-display';
 import { StatusBar } from 'expo-status-bar';
 import { Asset } from 'expo-asset';
-import { File } from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
+import { requestPermissionsAsync, saveToLibraryAsync } from 'expo-media-library/legacy';
 import * as SplashScreen from 'expo-splash-screen';
 import * as WebBrowser from 'expo-web-browser';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ duration: 350, fade: true });
+
+// Couleur du ciel du jeu à cette heure-ci (mêmes horaires que PompeCamp dans index.html) :
+// aucun flash entre l'écran de démarrage et la vallée.
+function skyNow() {
+  const d = new Date(), m = d.getMonth(), h = d.getHours() + d.getMinutes() / 60, winter = m === 11 || m < 2;
+  if (h >= (winter ? 8 : 7) && h < (winter ? 17 : 19.5)) return '#3E9FE0';
+  return h >= 7 && h < (winter ? 19.5 : 22) ? '#5B4A9E' : '#0C1238';
+}
 
 // Origine donnée à la page : fixe l'espace de stockage (progression) et les requêtes réseau.
 const ORIGIN = 'https://pompelup.app/';
@@ -40,9 +50,22 @@ function haptic(pattern: unknown) {
   return Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 }
 
+// Image envoyée par la page (carte de score) : écrite dans un fichier pour Photos et le partage
+function cardFile(data: unknown) {
+  const b64 = typeof data === 'string' ? data.replace(/^data:image\/jpeg;base64,/, '') : '';
+  if (!b64) return null;
+  const f = new File(Paths.cache, 'pompelup.jpg');
+  if (f.exists) f.delete();
+  f.create();
+  f.write(b64, { encoding: 'base64' });
+  return f.uri;
+}
+
 export default function App() {
   const [html, setHtml] = useState<string | null>(null);
-  const [dark, setDark] = useState(false);
+  const [epoch, setEpoch] = useState(0);
+  const [sky] = useState(skyNow);
+  const [dark, setDark] = useState(true);
   const web = useRef<WebView>(null);
   const [room, setRoom] = useState<Room>(null);
   const roomRef = useRef<Room>(null);
@@ -51,7 +74,7 @@ export default function App() {
   const screens = useExternalDisplay();
   const tvScreen = Object.keys(screens)[0];
   const say = useCallback((text: string) => {
-    web.current?.injectJavaScript(`(function(){var t=document.getElementById('toast');if(t){t.textContent=${JSON.stringify(text)};t.classList.add('is-on');setTimeout(function(){t.classList.remove('is-on')},2600)}})(); true;`);
+    web.current?.injectJavaScript(`window.PompeToast && window.PompeToast(${JSON.stringify(text)}); true;`);
   }, []);
 
   // Une session Google Cast démarre : on envoie le code de la salle à la télé
@@ -73,6 +96,8 @@ export default function App() {
     if (!r?.code) return;
     setRoom(r);
     roomRef.current = r;
+    // La recherche de Chromecast commence ici, au premier « Sur la télé » : iOS demande l'accès au réseau à ce moment-là
+    if (CAST_APP_ID && Platform.OS === 'ios') CastContext.getDiscoveryManager().startDiscovery().catch(() => {});
     const googleCast = async () => {
       const cur = await CastContext.getSessionManager().getCurrentCastSession().catch(() => null);
       if (cur) sendRoom(cur as never); else CastContext.showCastDialog().catch(() => {});
@@ -96,6 +121,35 @@ export default function App() {
     web.current?.injectJavaScript(`window.PompeAuth && window.PompeAuth.fromRedirect(${JSON.stringify(back)}); true;`);
   }, []);
 
+  // Carte de score : « Enregistrer » va droit dans Photos, « Partager » ouvre le partage du système
+  const saveCard = useCallback(async (payload: unknown) => {
+    try {
+      const uri = cardFile((payload as { data?: string } | undefined)?.data);
+      if (!uri) throw new Error('image');
+      const ok = await requestPermissionsAsync(true);
+      if (!ok.granted) {
+        Alert.alert('Photos', 'Pour enregistrer ta carte, autorise Pompelup à ajouter des photos dans les réglages.', [
+          { text: 'Plus tard', style: 'cancel' },
+          { text: 'Ouvrir les réglages', onPress: () => { Linking.openSettings().catch(() => {}); } },
+        ]);
+        return;
+      }
+      await saveToLibraryAsync(uri);
+      say('Image enregistrée dans tes photos');
+    } catch { say('Impossible d’enregistrer l’image'); }
+  }, [say]);
+  const shareCard = useCallback(async (payload: unknown) => {
+    const { data, text } = (payload || {}) as { data?: string; text?: string };
+    try {
+      const uri = Platform.OS === 'ios' ? cardFile(data) : null;   // Android : seul le texte passe par ce partage
+      await Share.share(uri ? { url: uri, message: text || '' } : { message: text || '' });
+    } catch { say('Partage indisponible ici'); }
+  }, [say]);
+
+  // L'écran de démarrage s'efface dès que la page est prête, et au plus tard après 5 s (réseau très lent)
+  const reveal = useCallback(() => { SplashScreen.hideAsync().catch(() => {}); }, []);
+  useEffect(() => { const t = setTimeout(reveal, 5000); return () => clearTimeout(t); }, [reveal]);
+
   useEffect(() => {
     (async () => {
       const [asset] = await Asset.loadAsync(require('./assets/web/index.html'));
@@ -111,22 +165,29 @@ export default function App() {
     if (msg.type === 'oauth') oauth(msg.payload);
     if (msg.type === 'cast') castRoom(msg.payload);
     if (msg.type === 'room') setRoom((msg.payload as Room) || null);
-  }, [oauth, castRoom]);
+    if (msg.type === 'ready') reveal();
+    if (msg.type === 'saveCard') saveCard(msg.payload);
+    if (msg.type === 'shareCard') shareCard(msg.payload);
+  }, [oauth, castRoom, reveal, saveCard, shareCard]);
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: sky }]}>
       <StatusBar style={dark ? 'light' : 'dark'} />
       {html == null ? (
-        <ActivityIndicator style={styles.loader} color="#F97316" />
+        <ActivityIndicator style={styles.loader} color="#FFFFFF" />
       ) : (
         <WebView
+          key={epoch}
           ref={web}
-          style={styles.web}
+          style={[styles.web, { backgroundColor: sky }]}
           originWhitelist={['*']}
           source={{ html, baseUrl: ORIGIN }}
           injectedJavaScriptBeforeContentLoaded={BRIDGE}
           onMessage={onMessage}
-          onLoadEnd={() => SplashScreen.hideAsync().catch(() => {})}
+          onError={reveal}
+          // iOS peut fermer la page si le téléphone manque de mémoire : on la relance au lieu d'un écran blanc
+          onContentProcessDidTerminate={() => setEpoch(n => n + 1)}
+          webviewDebuggingEnabled={__DEV__}
           allowsInlineMediaPlayback
           mediaPlaybackRequiresUserAction={false}
           domStorageEnabled
@@ -161,8 +222,8 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#FFF4EA' },
-  web: { flex: 1, backgroundColor: '#FFF4EA' },
+  root: { flex: 1 },
+  web: { flex: 1 },
   loader: { flex: 1 },
   tv: { flex: 1, backgroundColor: '#150E33' },
 });

@@ -1146,7 +1146,9 @@ function live(host, sk, opts = {}) {
     if (feu) feu.intensity = .74 + .1 * Math.sin(L.t * 9) + .07 * Math.sin(L.t * 23 + 1);   // le feu vacille
     if (opts.onFrame) opts.onFrame(L.t, b);
     r.render(scene, cam);
-    if (L.n === 0) { host.classList.add('is-live'); opts.onReady?.(); }
+    // La toute première image 3D se prépare lentement : on attend qu'elle soit vraiment dessinée, puis affichée, avant d'effacer l'image fixe
+    if (L.n === 0) { const g = r.getContext(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); }
+    if (L.n === 2) { host.classList.add('is-live'); opts.onReady?.(); }
     // qualité adaptée à l'appareil : on baisse la finesse, puis les ombres, puis on repasse en image fixe
     L.n++; if (L.n > 3) { L.sum += raw; if ((L.n - 3) % 40 === 0 || (L.n === 11 && L.sum / 8 > 160)) { const avg = L.sum / ((L.n - 3) % 40 || 40); L.sum = 0; if (!FORCE) { if (avg > 150) { LV.slow = true; stopLive(); return; } if (avg > 24) { if (L.dpr > 1) { L.dpr = Math.max(1, L.dpr - .4); size(); } else if (key.castShadow) { key.castShadow = false; } else if (avg > 70) { LV.slow = true; stopLive(); return; } } } } }
   };

@@ -1,17 +1,53 @@
 # Pompelup — app iOS / Android (Expo SDK 57)
 
 L'app native embarque le jeu web du dépôt (`../index.html`, `quiz.js`, `quiz.css`…)
-dans un seul fichier HTML, affiché en plein écran dans une WebView. Le jeu marche
-donc hors ligne ; seuls les extraits audio et les pochettes demandent du réseau.
-Le natif ajoute les vibrations (expo-haptics), l'écran de démarrage, l'icône et
-la couleur de la barre d'état.
+dans un seul fichier HTML, affiché en plein écran dans une WebView. L'appli s'ouvre
+donc sans réseau, mais il en faut pour jouer : les extraits audio et les pochettes
+viennent des plateformes musicales, les images des skins et du camping-car viennent du site
+(gardées en mémoire après la première visite).
+
+Le natif ajoute : les vibrations, l'écran de démarrage, l'icône, la couleur de la barre
+d'état, « Enregistrer » et « Partager » pour la carte de score, la connexion Google / Apple
+et l'affichage sur la télé.
+
+## Tester sur iPhone avec Xcode
+
+Il faut un Mac avec **Xcode 26 ou plus récent**, **Node.js 22 ou plus récent** et
+**CocoaPods** (`brew install cocoapods`).
+
+```bash
+git clone https://github.com/Guigz78/Pompelup.git
+cd Pompelup/mobile
+npm run xcode        # installe tout, prépare le jeu, crée le projet iPhone et ouvre Xcode
+```
+
+Dans Xcode :
+
+1. **Une seule fois** : clique sur **Pompelup** à gauche, puis *Signing & Capabilities*, et choisis ton
+   équipe dans *Team* (un compte Apple gratuit suffit pour ton propre iPhone).
+2. Branche l'iPhone et choisis-le en haut de la fenêtre (ou choisis un simulateur).
+3. Appuie sur ▶︎ : l'appli complète s'installe et s'ouvre, puis elle marche sans le Mac.
+
+La 1re fois, sur l'iPhone : *Réglages → Confidentialité et sécurité → Mode développeur*, puis
+*Réglages → Général → VPN et gestion de l'appareil* → faire confiance au développeur.
+Avec un compte Apple gratuit, l'appli expire au bout de 7 jours : il suffit de relancer ▶︎.
+
+**Pour récupérer une nouvelle version du jeu** : `git pull`, puis `npm run xcode`, puis ▶︎.
+L'équipe choisie dans Xcode est retrouvée toute seule.
+
+Le dossier `ios/` est fabriqué par cette commande et effacé à chaque fois : on ne le modifie pas à
+la main. Les réglages sont dans `app.json`, `app.config.js` et `plugins/`.
+
+À chaque changement de l'appli, GitHub refait tout sur un Mac (workflow `ios-build`) : préparation,
+compilation pour iPhone et pour le Simulateur, puis ouverture dans un vrai Simulateur. L'appli du
+Simulateur et les captures d'écran sont à télécharger en bas de la page du workflow.
 
 ## Lancer en développement
 
 ```bash
 cd mobile
 npm install
-npx expo run:ios        # ou : npx expo run:android (build de dev local)
+npm run ios             # ou : npm run android (version de développement, avec son serveur)
 ```
 
 `react-native-webview` contient du code natif : l'app ne tourne pas dans Expo Go,
@@ -34,8 +70,10 @@ Identifiant de l'app : `app.pompelup.game` (à changer dans `app.json` si besoin
 - **Licence musicale** : les extraits iTunes / Deezer ne sont pas autorisés en
   usage commercial. Il faut un catalogue sous licence avant publication.
 - **Règle 4.2 d'Apple** : une app qui n'est qu'un site web peut être refusée.
-  Pompelup embarque le jeu hors ligne avec retours haptiques natifs, ce qui aide ;
+  Pompelup embarque le jeu et ajoute vibrations, photos, partage et télé, ce qui aide ;
   ajouter les notifications de défi quotidien et Game Center renforcerait le dossier.
+- **Paiement** : sur iPhone, Apple impose son propre paiement pour les skins et les jetons.
+  Dans l'appli, tout s'achète donc en jetons ; les prix en euros n'existent que sur le site.
 
 ## Caster sur la télé (Google Cast + AirPlay)
 
@@ -56,23 +94,3 @@ Le bouton « Sur la télé » du multijoueur fonctionne comme Netflix :
    appareils de test la voient ; « Publish » la rend disponible pour tout le monde.
 5. Refaire une version de l'appli (`npm run build:ios`) : Google Cast et l'écran externe
    sont des modules natifs, ils ne marchent pas dans Expo Go.
-
-## Tester sur iPhone avec Xcode
-
-Prérequis : un Mac avec **Xcode 26 ou plus récent** (React Native 0.86 demande Swift 6.2),
-Node.js 22 et CocoaPods (`brew install cocoapods`).
-
-```bash
-git clone https://github.com/Guigz78/Pompelup.git
-cd Pompelup/mobile
-npm install
-npm run xcode        # prépare le jeu, génère le projet iOS et ouvre Xcode
-```
-
-Dans Xcode : cible **Pompelup** → onglet *Signing & Capabilities* → coche *Automatically manage signing*
-et choisis ton équipe (un compte Apple gratuit suffit pour ton propre iPhone). Branche l'iPhone,
-choisis-le en haut, puis ▶︎. La 1re fois, sur l'iPhone : Réglages → Général → VPN et gestion
-de l'appareil → faire confiance au développeur.
-
-La compilation est aussi vérifiée automatiquement sur un Mac de GitHub (workflow `ios-build`),
-qui fournit l'appli pour le Simulateur iOS en téléchargement.
