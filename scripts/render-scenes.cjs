@@ -27,7 +27,7 @@ if (want('route', '')) jobs.push(['route.webp', 'route', { N: 24 }]);
     const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage();   // un navigateur par file : les rendus avancent vraiment en parallèle
     p.on('pageerror', e => console.log('ERREUR', e.message.slice(0, 300)));
     await p.goto(base + 'page'); await p.setContent('<style>@font-face{font-family:"Sansita Swashed";font-weight:900;src:url(/fonts/sansita.woff2)}</style><body><span style="font:900 20px Sansita Swashed">a</span></body>');
-    for (const f of ['vendor/three.min.js', 'blobs3d.js', 'mythics3d.js', 'scripts/scenes3d.js']) await p.addScriptTag({ path: path.join(ROOT, f) });
+    for (const f of ['vendor/three.min.js', 'scripts/decor-kit/blobs3d.js', 'scripts/decor-kit/mythics3d.js', 'scripts/scenes3d.js']) await p.addScriptTag({ path: path.join(ROOT, f) });
     await p.evaluate(() => document.fonts.load('900 88px "Sansita Swashed"'));
     for (;;) { const j = jobs[i++]; if (!j) break; const u = await p.evaluate(([n, o]) => Scenes.SHOTS[n](o), [j[1], j[2]]); const buf = Buffer.from(u.split(',')[1], 'base64'); fs.writeFileSync(path.join(OUT, j[0]), buf); kb += buf.length / 1024; console.log(`${((Date.now() - t0) / 1000).toFixed(0)} s  ${j[0]}  ${Math.round(buf.length / 1024)} Ko`); }
     await b.close();

@@ -1,0 +1,249 @@
+/* ============================================
+   Pompelup — mise en scène des personnages
+   Images fixes (avatars, boutique), file d'attente et cache, et personnage vivant (3D en direct).
+   La sculpture des formes se fait en arrière-plan : l'écran ne se fige jamais.
+   ============================================ */
+(() => {
+'use strict';
+const T = window.THREE, K = window.PompeSculpt, P = window.PompePeople;
+let ok = !!(T && K && P), still = null;
+const { ENV, clay, step, mix, daylight, occlusion } = K || {};
+const IW = 400, IH = 440;   // proportions des images en pied
+
+/* ---------- rendu ---------- */
+// Une matière refusée par la puce graphique du téléphone rendrait le personnage invisible : dans ce cas on garde les images prêtes
+const broken = r => !!r.info.programs?.some(p => p.diagnostics && p.diagnostics.runnable === false);
+function setup(r) { r.outputEncoding = T.LinearEncoding; r.toneMapping = T.NoToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap; return r; }   // nos matières font leur propre lumière et leurs couleurs
+function getRenderer() {
+  if (still || !ok) return still;
+  try { still = setup(new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })); still.setPixelRatio(1); } catch (e) { ok = false; still = null; }
+  return still;
+}
+function sunFor(scene, L, res) {
+  const s = new T.DirectionalLight(0xffffff, 1); s.position.set(...L.dir).multiplyScalar(7).add(new T.Vector3(0, 1.4, 0)); s.target.position.set(0, 1.4, 0); s.castShadow = true;
+  s.shadow.mapSize.set(res, res); s.shadow.bias = -.0012; s.shadow.normalBias = .02; Object.assign(s.shadow.camera, { left: -2.3, right: 2.3, top: 2.6, bottom: -2.2, near: .5, far: 15 }); scene.add(s, s.target); return s;
+}
+// Ombre douce au sol, plus dense sous chaque pied
+let blobTex = null;
+function groundShadow(w = 2.5, d = 1.25, a = .34) {
+  if (!blobTex) { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); [[0, 1], [.35, .72], [.7, .2], [1, 0]].forEach(([p, o]) => g.addColorStop(p, `rgba(38,28,50,${o})`)); x.fillStyle = g; x.fillRect(0, 0, 128, 128); blobTex = new T.CanvasTexture(c); }
+  const g = new T.Group(), put = (sx, sz, x, z, o) => { const m = new T.Mesh(new T.PlaneGeometry(sx, sz), new T.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: o, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(x, .004, z); m.userData.noAo = m.userData.fx = true; g.add(m); };
+  put(w, d, 0, .05, a); put(.8, .95, -.3, .1, a * 1.25); put(.8, .95, .3, .1, a * 1.25); g.userData.fx = true; return g;
+}
+function boxOf(o, box = new T.Box3()) {
+  if (o.userData.fx || !o.visible) return box;
+  if (o.isMesh && o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); }
+  o.children.forEach(k => boxOf(k, box)); return box;
+}
+// Cadre commun à tous : même échelle pour chacun, les pieds toujours à la même hauteur (les très grands chapeaux reculent un peu la caméra)
+const FOV = 20, TAN = Math.tan(FOV / 2 * Math.PI / 180);
+function frameFull(ch) {
+  const b = boxOf(ch), hx = Math.max(1.4, Math.max(-b.min.x, b.max.x) - .02), top = Math.max(3.05, b.max.y);
+  return { cx: 0, cy: top / 2, h: Math.max(top * 1.085, hx * 2 * 1.04 * IH / IW), aspect: IW / IH };
+}
+function aim(cam, F, up = .06) { const d = F.h / 2 / TAN + .75; cam.fov = FOV; cam.aspect = F.aspect; cam.near = .1; cam.far = 60; cam.position.set(F.cx, F.cy + F.h * up, d); cam.lookAt(F.cx, F.cy, 0); cam.updateProjectionMatrix(); }
+
+/* Photo d'un personnage déjà monté. head : le visage, cadré au plus près. ss : suréchantillonnage (bords très lisses) */
+function snap(ch, sk, o = {}) {
+  const r = getRenderer(); if (!r) return null;
+  const head = !!o.head, q = o.q || (head ? .7 : 1.3), W = Math.round(IW * q), H = Math.round((head ? IW : IH) * q), ss = o.ss || 1, R = ch.userData.rig, scene = new T.Scene(), piv = new T.Group(), hour = ENV.now;
+  const L = daylight(o.heure || 'jour'); ENV.uTime.value = o.time ?? 3.1; ENV.uSoft.value = 6;
+  R.apply(P.POSES.neutral); R.tick.forEach(f => f(ENV.uTime.value, 6.2, 0));
+  piv.add(ch); scene.add(piv); if (!ch.userData.shaded) { occlusion(r, piv, { n: o.rays || 48 }); ch.userData.shaded = true; }
+  const mood = o.mood || 'happy'; Object.entries(R.moods).forEach(([k, v]) => { v.visible = k === mood; });
+  const pose = mood === 'sad' && !R.hold ? 'down' : o.pose || (o.sit ? 'sit' : sk.pose) || 'stand';
+  R.apply(head ? Object.assign({}, P.POSES.neutral, sk.headPose || {}) : P.keepHold(R, o.dance ? P.DANCES[o.dance](o.beat || 0) : P.POSES[pose] || P.POSES.stand, 0));
+  piv.rotation.y = o.turn ?? sk.turn ?? (head ? -.16 : -.2); sunFor(scene, L, 2048); piv.updateMatrixWorld(true); if (R.aura) R.aura.visible = false;   // les étincelles n'existent qu'en mouvement
+  let F; if (head) { // visage : la tête entière avec sa coiffure ou son chapeau, sans jamais la faire trop petite
+    const b = boxOf(R.spots.head), top = Math.min(b.max.y, 3.75) + .07, h = Math.min(2.95, Math.max(2.42, top - 1.13, 2.04 * Math.min(1.42, Math.max(-b.min.x, b.max.x)))), f = Object.assign({ w: h, y: Math.max(2.17, top - h / 2) }, sk.headFrame || {}); F = { cx: 0, cy: f.y, h: f.w, aspect: 1 }; } else { F = frameFull(piv); if (!o.sit) scene.add(groundShadow()); }
+  const cam = new T.PerspectiveCamera(); aim(cam, F, head ? .035 : .06);
+  r.setSize(W * ss, H * ss, false); r.setClearColor(0, 0); r.render(scene, cam);
+  if (broken(r)) { ok = false; piv.remove(ch); throw new Error('matière refusée'); }
+  const out = document.createElement('canvas'); out.width = W; out.height = H; const x = out.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(r.domElement, 0, 0, W, H);
+  if (![.6, .5, .7].some(k => x.getImageData(W >> 1, Math.round(H * k), 1, 1).data[3])) { ok = false; piv.remove(ch); throw new Error('rien de dessiné'); }
+  piv.remove(ch); if (hour && hour !== 'jour') daylight(hour); if (LV.cur) ENV.uSoft.value = LV.soft;
+  return { url: out.toDataURL('image/webp', o.quality || .9) };
+}
+// Les programmes graphiques compilés sont gardés d'une image à l'autre (sinon chaque rendu recompile tout)
+const kept = new Set();
+function drop(ch, r) {
+  ch.traverse(o => { if (!o.isMesh && !o.isPoints) return; o.geometry?.dispose(); [].concat(o.material || []).forEach(m => { try { const ps = r?.properties.get(m).programs; ps?.forEach?.(p => { if (!kept.has(p)) { kept.add(p); p.usedTimes++; } }); } catch (e) {} m.dispose(); }); });
+}
+function render(sk, o = {}) { const ch = P.build(sk, Object.assign({ mood: 'happy' }, o)), res = snap(ch, sk, o); drop(ch, still); return res; }
+// Plusieurs photos du même personnage (humeurs, visage) : il n'est sculpté qu'une fois
+function shoot(sk, list, o = {}) { const ch = P.build(sk, Object.assign({ mood: 'happy', moods: [...new Set(list.map(l => l.mood || 'happy'))] }, o)), res = list.map(l => snap(ch, sk, Object.assign({}, o, l)).url); drop(ch, still); return res; }
+
+/* ---------- sculpture en arrière-plan ----------
+   Un « worker » recharge les mêmes scripts et renvoie les formes calculées. S'il n'est pas disponible, on sculpte ici, pièce par pièce. */
+let crew = null, job = 0; const waits = new Map();
+const NEEDS = ['vendor/three.min.js', 'sculpt.js', 'people3d.js', 'creatures3d.js'];
+function shop() {
+  self.onmessage = e => { const { id, sk, opts } = e.data; try { const out = self.PompePeople.partsOf(sk, opts).map(p => self.PompeSculpt.carveOut(p.f, p.box, p.h, p.paint)); self.postMessage({ id, out }, out.flatMap(a => [a.P.buffer, a.N.buffer, a.tint.buffer, a.I.buffer])); } catch (err) { self.postMessage({ id, err: String(err) }); } };
+}
+function hire() {
+  if (crew !== null) return crew;
+  try {
+    const src = NEEDS.map(n => { const el = [...document.scripts].find(s => (s.dataset.src || s.getAttribute('src') || '').split('?')[0].endsWith(n)); return el.src ? `importScripts(${JSON.stringify(el.src)});` : el.textContent; }).join('\n;\n');
+    crew = new Worker(URL.createObjectURL(new Blob([`self.window = self;\n${src}\n;(${shop})();`], { type: 'text/javascript' })));
+    crew.onmessage = ({ data }) => { const w = waits.get(data.id); waits.delete(data.id); if (w) data.err ? w.ko(new Error(data.err)) : w.ok(data.out); };
+    crew.onerror = () => { crew = false; const l = [...waits.values()]; waits.clear(); l.forEach(w => w.ko(new Error('atelier'))); };
+  } catch (e) { crew = false; }
+  return crew;
+}
+const breathe = () => new Promise(r => setTimeout(r, 0));
+async function prepare(sk, opts) {
+  const plain = { mood: opts.mood, moods: opts.moods, accs: opts.accs, pose: opts.pose, head: !!opts.head, sit: !!opts.sit }, parts = P.partsOf(sk, plain); let raw = null;
+  if (hire()) { try { raw = await new Promise((ok, ko) => { const id = ++job; waits.set(id, { ok, ko }); crew.postMessage({ id, sk, opts: plain }); }); } catch (e) { raw = null; } }
+  if (!raw) { raw = []; for (const p of parts) { raw.push(K.carveOut(p.f, p.box, p.h, p.paint)); await breathe(); } }
+  return P.assemble(sk, parts, raw.map(K.solid), plain);
+}
+
+/* ---------- scène du vestiaire : un vinyle géant qui tourne ---------- */
+Object.assign(K?.KINDS || {}, {
+  vinyl: { pars: 'uniform vec3 uAlt; uniform vec4 uMot;\n', uniforms: o => ({ uAlt: { value: K.lin(o.alt || '#FFC21A') }, uMot: { value: new T.Vector4() } }),
+    detail: 'float vr = length(vO.xz), va = atan(vO.x, vO.z), lab = 1. - smoothstep(.465, .475, vr); alb *= .8 + .35 * (.5 + .5 * sin(vr * 150.)) * (1. - lab); alb = mix(alb, uAlt * (.72 + .28 * step(.5, fract(va / 6.2832 * 6.))), lab); rough = mix(rough, .7, lab);',
+    extra: 'col *= mix(.3, 1., lab); float vs = pow(abs(cos(va + uTime * 1.3)), 30.) + pow(abs(cos(va + uTime * 1.3 + 1.9)), 44.) * .6; col += vec3(.34, .32, .44) * vs * (.4 + .4 * sin(vr * 150.)) * (1. - lab) * step(vr, 1.39) * step(.5, nu);' },
+  bulb: { pars: 'uniform vec4 uMot;\n', uniforms: o => ({ uMot: { value: new T.Vector4(...(o.mot || [0, 0, 0, 0])) } }), extra: 'col = mix(vec3(.62, .36, .14), vec3(1.9, 1.45, .8), step(.5, fract(floor(uTime * 1.9 + uMot.x) * .5)));' },
+});
+function vinylStage(col = '#FFC21A') {
+  const g = new T.Group(), disc = new T.Group(), M = P.M, add = (to, geo, mat, x = 0, y = 0, z = 0) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.receiveShadow = true; to.add(m); return m; };
+  add(g, new T.CylinderGeometry(1.6, 1.7, .2, 80), M.suede('#7A4A2C'), 0, -.24, 0); const rim = add(g, new T.TorusGeometry(1.61, .04, 12, 96), M.metal(col, .28), 0, -.14, 0); rim.rotation.x = Math.PI / 2;
+  const on = clay('#FFF3D9', { kind: 'bulb', mot: [0] }), off = clay('#FFF3D9', { kind: 'bulb', mot: [1] });
+  for (let k = 0; k < 22; k++) { const a = k / 22 * Math.PI * 2; add(g, new T.SphereGeometry(.05, 14, 10), k % 2 ? on : off, Math.sin(a) * 1.67, -.25, Math.cos(a) * 1.67); }
+  add(disc, new T.CylinderGeometry(1.42, 1.42, .1, 96, 1), clay('#1B1722', { kind: 'vinyl', alt: col, rough: .34, spec: 1.3 }), 0, -.055, 0); g.add(disc); g.userData.disc = disc; return g;
+}
+
+/* ---------- 3D en direct ----------
+   Une seule scène vivante à la fois. Le canevas se pose sur l'image fixe avec exactement le même cadrage ; l'image reste
+   dessous tant que la 3D n'est pas prête, et reprend la place si l'appareil rame. */
+const LV = { r: null, cur: null, slow: false, dead: false, soft: 3.2 };
+const FORCE = /[?&]live3d\b/.test(location.search);
+const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+function liveRenderer() {
+  if (LV.r) return LV.r;
+  try {
+    const r = setup(new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' })), c = r.domElement;
+    c.className = 'live3d'; c.setAttribute('aria-hidden', 'true'); c.addEventListener('webglcontextlost', e => { e.preventDefault(); LV.dead = true; stopLive(); }); c.addEventListener('webglcontextrestored', () => { LV.dead = false; }); LV.r = r;
+  } catch (e) { LV.dead = true; }
+  return LV.r;
+}
+function stopLive() {
+  const L = LV.cur; if (!L) return; LV.cur = null;
+  cancelAnimationFrame(L.raf); L.ro?.disconnect(); L.io?.disconnect(); L.host.classList.remove('is-live'); if (LV.r.domElement.parentNode === L.host) LV.r.domElement.remove(); L.off.forEach(f => f()); if (L.scene) drop(L.scene, LV.r);
+}
+// Place de l'image fixe dans son cadre (object-fit: contain + transformations CSS), en fractions du cadre
+function imageSpot(host) {
+  const h = host.getBoundingClientRect(), img = host.querySelector(':scope > .char'); if (!img || !h.width) return null;
+  const i = img.getBoundingClientRect(), cs = getComputedStyle(img), k = Math.min(i.width / IW, i.height / IH) || 1, w = IW * k, t = IH * k, pos = (cs.objectPosition || '50% 50%').split(' ').map(v => parseFloat(v) / 100);
+  return { x: (i.left - h.left + (i.width - w) * (pos[0] ?? .5)) / h.width, y: (i.top - h.top + (i.height - t) * (pos[1] ?? .5)) / h.height, w: w / h.width, h: t / h.height };
+}
+// Le personnage est-il vraiment à l'écran ? Quelques points du corps doivent être peints (à appeler juste après le rendu)
+function drawn(r, cam) {
+  const g = r.getContext(), c = r.domElement, px = new Uint8Array(4), v = new T.Vector3();
+  for (const y of [1.2, .9, 1.6, 2, 2.4]) { v.set(0, y, 0).project(cam); g.readPixels(Math.round((v.x * .5 + .5) * c.width), Math.round((v.y * .5 + .5) * c.height), 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); if (px[3] > 200) return true; }
+  return false;
+}
+function live(host, sk, opts = {}) {
+  stopLive();
+  if (!ok || !host || LV.dead || (LV.slow && !FORCE) || (calm() && !FORCE)) return null;
+  const r = liveRenderer(); if (!r) return null;
+  const L = LV.cur = { host, sk, opts, raf: 0, off: [], t: 0, last: 0, yaw: 0, vyaw: 0, hold: 0, dance: 'idle', b0: 0, until: 0, from: null, mix: 1, pose: null, blink: 1.2, n: 0, sum: 0, dpr: Math.min(window.devicePixelRatio || 1, 2), mood: opts.mood || 'happy', shown: true, todo: null };
+  const H = { play: (n, b) => { L.todo = [n, b]; }, mood: m => { L.mood = m; }, stop: () => { if (LV.cur === L) stopLive(); }, host, sk, get on() { return LV.cur === L; }, get dance() { return L.dance; } }; L.api = H;
+  if (opts.dance) L.todo = [opts.dance, opts.beats || 8];
+  const moods = [...new Set([L.mood, 'happy', 'grin', 'wow'])];
+  prepare(sk, { mood: L.mood, moods, accs: opts.accs, pose: opts.pose }).then(ch => { if (LV.cur !== L) return drop(ch); begin(L, ch, r); }).catch(e => { console.warn('stage3d', e); if (LV.cur === L) stopLive(); });
+  return H;
+}
+function begin(L, ch, r) {
+  const { host, sk, opts } = L, R = ch.userData.rig, scene = L.scene = new T.Scene(), turn = new T.Group(), rest = opts.turn ?? sk.turn ?? -.2, day = daylight(opts.heure), H = L.api; ENV.now = opts.heure || 'jour';
+  turn.add(ch); scene.add(turn); R.apply(P.POSES.neutral); occlusion(r, turn, { n: 40 }); ch.userData.shaded = true; const sun = sunFor(scene, day, 1024), fire = opts.heure === 'nuit' ? ENV.uFill.value.clone() : null; ENV.uSoft.value = LV.soft;
+  const idle = P.idleOf(opts.pose ? Object.assign({}, sk, { pose: opts.pose }) : sk), base = P.keepHold(R, idle(0), 0); R.apply(base); turn.rotation.y = rest; turn.updateMatrixWorld(true);
+  const F = frameFull(turn), stage = opts.stage ? vinylStage(typeof opts.stage === 'string' ? opts.stage : undefined) : null;
+  if (stage) { const k = sk.podium || .84; stage.scale.set(k, 1, k); scene.add(stage); } else scene.add(groundShadow());
+  const cam = new T.PerspectiveCamera(), cv = r.domElement, m = Object.assign({ x: .4, top: .34, bottom: stage ? .2 : .06 }, opts.room);
+  Object.assign(cv.style, { position: 'absolute', left: `${-m.x * 100}%`, top: `${-m.top * 100}%`, width: `${(1 + 2 * m.x) * 100}%`, height: `${(1 + m.top + m.bottom) * 100}%`, maxWidth: 'none', touchAction: 'pan-y' });
+  const size = () => {
+    const W = host.clientWidth, h = host.clientHeight; if (!W || !h) return;
+    r.setPixelRatio(L.dpr); r.setSize(W * (1 + 2 * m.x), h * (1 + m.top + m.bottom), false);
+    // pile sur l'image fixe : on ne voit pas le passage de l'une à l'autre
+    const s = imageSpot(host) || (() => { const k = Math.min(W / IW, h / IH), w = IW * k / W, t = IH * k / h; return { x: (1 - w) / 2, y: 1 - t, w, h: t }; })(), iw = s.w * W, ih = s.h * h;
+    aim(cam, F); cam.setViewOffset(iw, ih, -(s.x + m.x) * W, -(s.y + m.top) * h, W * (1 + 2 * m.x), h * (1 + m.top + m.bottom));
+  };
+  const bpm = opts.bpm || 112, sig = R.hold === 'guitar' ? 'strum' : sk.dance || 'groove', danceOf = n => R.hold === 'guitar' && n !== 'idle' && n !== 'sad' ? 'strum' : P.DANCES[n] ? n : 'groove';
+  const setMood = md => { if (!R.moods[md]) return; Object.entries(R.moods).forEach(([k, v]) => { v.visible = k === md; }); L.mood = md; };
+  const play = (name, beats = 8) => { const n = danceOf(name); if (L.dance !== n) { L.from = L.pose; L.mix = 0; } L.dance = n; L.b0 = L.t * bpm / 60; L.until = L.t + beats * 60 / bpm; setMood(n === 'idle' || n === 'wave' ? (opts.mood || 'happy') : n === 'sad' ? 'sad' : 'grin'); };
+  setMood(L.mood); H.play = play; H.mood = setMood;
+  let next = opts.auto === false ? Infinity : 3.2;   // première danse après quelques secondes, puis de temps en temps
+  const frame = now => {
+    if (LV.cur !== L) return; L.raf = requestAnimationFrame(frame);
+    if (!L.shown || !host.isConnected || !host.offsetParent) { L.last = 0; if (!host.isConnected) stopLive(); return; }
+    const raw = L.last ? now - L.last : 16, dt = Math.min(.05, raw / 1000); L.last = now; L.t += dt; const b = L.t * bpm / 60;
+    ENV.uTime.value = L.t; if (L.todo) { const [n, k] = L.todo; L.todo = null; play(n, k); }
+    if (L.dance !== 'idle' && L.t > L.until && opts.loop !== L.dance) { play('idle', 1e6); next = L.t + 6 + Math.random() * 5; }
+    if (L.dance === 'idle' && L.t > next) play(sig, 8);
+    let ps = L.dance === 'idle' ? idle(b) : P.DANCES[L.dance](b - L.b0 + .0001);
+    if (L.mix < 1) { L.mix = Math.min(1, L.mix + dt / .3); if (L.from) ps = P.lerpPose(L.from, ps, step(0, 1, L.mix)); }
+    ps = P.keepHold(R, ps, b); if (R.pose3d) ps = R.pose3d(ps, b) || ps;
+    // rotation au doigt, avec élan ; revient de face tout seul
+    if (!L.drag) { L.yaw += L.vyaw * dt; L.vyaw *= Math.exp(-2.4 * dt); L.hold -= dt; if (L.hold < 0) { const full = Math.round(L.yaw / (Math.PI * 2)) * Math.PI * 2; L.yaw += (full - L.yaw) * Math.min(1, dt * 3.2); } }
+    turn.rotation.y = rest + L.yaw; R.apply(ps);
+    // pièces souples : elles suivent avec un temps de retard
+    const Z = [0, 0, 0], o = L.pose || ps, q = Math.max(dt, .008), v = (p, k) => p[k] || 0, a3 = (p, k) => p[k] || Z, vx = (v(ps, 'x') + v(ps, 'hip') - v(o, 'x') - v(o, 'hip')) / q, vy = (v(ps, 'y') - v(ps, 'dip') - v(o, 'y') + v(o, 'dip')) / q, vt = Math.min(9, Math.abs((v(ps, 'turn') - v(o, 'turn')) / q) + Math.abs(L.vyaw)), vr = (a3(ps, 'body')[2] + a3(ps, 'head')[2] - a3(o, 'body')[2] - a3(o, 'head')[2]) / q; L.pose = ps;
+    for (const s of R.sway) { const tx = Math.max(-.5, Math.min(1, (vy * .16 + vt * .07) * s.gain)) + .03 * Math.sin(L.t * 2.1 + s.k), tz = Math.max(-.7, Math.min(.7, (vx * -.3 - vr * .12) * s.gain)); s.vx += ((tx - s.ax) * s.k - s.vx * s.d) * dt; s.vz += ((tz - s.az) * s.k - s.vz * s.d) * dt; s.ax = Math.max(s.min ?? -.6, s.ax + s.vx * dt); s.az += s.vz * dt; s.j.rotation.x = s.ax; s.j.rotation.z = s.az; }
+    L.blink -= dt; const cl = L.blink < 0 ? Math.max(.06, Math.abs(L.blink + .07) / .07) : 1; if (L.blink < -.14) L.blink = 1.6 + Math.random() * 3.2; R.eyes.forEach(e => { e.scale.y = Math.min(1, cl); });
+    if (stage) stage.userData.disc.rotation.y = -L.t * 1.1; R.tick.forEach(f => f(L.t, b, dt)); if (fire) ENV.uFill.value.copy(fire).multiplyScalar(1 + .12 * Math.sin(L.t * 9) + .08 * Math.sin(L.t * 23 + 1));   // le feu vacille
+    if (opts.onFrame) opts.onFrame(L.t, b); r.setClearColor(0, 0); r.render(scene, cam);
+    // la toute première image 3D se prépare lentement : on attend qu'elle soit vraiment dessinée, puis affichée, avant d'effacer l'image fixe
+    if (L.n === 0) { const g = r.getContext(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); } if (L.n === 2) { if (broken(r) || !drawn(r, cam)) { LV.dead = true; stopLive(); return; } host.classList.add('is-live'); opts.onReady?.(); }
+    // qualité adaptée à l'appareil : on baisse la finesse, puis les ombres, puis on repasse en image fixe
+    L.n++; if (L.n > 3) { L.sum += raw; if ((L.n - 3) % 40 === 0 || (L.n === 11 && L.sum / 8 > 160)) { const avg = L.sum / ((L.n - 3) % 40 || 40); L.sum = 0; if (!FORCE) { if (avg > 150) { LV.slow = true; stopLive(); return; } if (avg > 24) { if (L.dpr > 1) { L.dpr = Math.max(1, L.dpr - .4); size(); } else if (sun.castShadow) sun.castShadow = false; else if (avg > 70) { LV.slow = true; stopLive(); return; } } } } }
+  };
+  // le doigt : glisser = tourner, taper = danser
+  const down = e => { L.drag = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, lx: e.clientX, lt: performance.now() }; L.vyaw = 0; };
+  const move = e => { const d = L.drag; if (!d) return; const dx = e.clientX - d.lx, now = performance.now(); if (Math.abs(e.clientX - d.x) > 6) { d.moved = true; if (cv.setPointerCapture) { try { cv.setPointerCapture(e.pointerId); } catch (er) {} } } if (d.moved) { L.yaw += dx * .012; L.vyaw = L.vyaw * .5 + dx * .012 / Math.max(.008, (now - d.lt) / 1000) * .5; } d.lx = e.clientX; d.lt = now; };
+  const up = e => { const d = L.drag; L.drag = null; L.hold = 1.6; if (!d) return; if (!d.moved && e.type === 'pointerup' && performance.now() - d.t < 500) { const q = host.getBoundingClientRect(); opts.onTap ? opts.onTap(H, { x: (e.clientX - q.left) / q.width, y: (e.clientY - q.top) / q.height }) : play(sig, 8); } };
+  if (opts.touch !== false) { [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up]].forEach(([n, f]) => { cv.addEventListener(n, f); L.off.push(() => cv.removeEventListener(n, f)); }); cv.style.pointerEvents = 'auto'; cv.style.cursor = 'grab'; } else cv.style.pointerEvents = 'none';
+  if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+  host.appendChild(cv); size();
+  if (window.ResizeObserver) { L.ro = new ResizeObserver(size); L.ro.observe(host); }
+  if (window.IntersectionObserver) { L.io = new IntersectionObserver(es => { L.shown = es[es.length - 1].isIntersecting; }); L.io.observe(host); }
+  L.raf = requestAnimationFrame(frame);
+}
+
+/* ---------- cache + file de rendu (tenues personnalisées) ---------- */
+// BUDGET (en caractères) : laisse toujours de la place à la sauvegarde de la partie
+const STORE = 'pompelup_blob3d_v8', KEEP = 16, BUDGET = 1.4e6, cache = new Map();
+try { for (let v = 1; v < 8; v++) localStorage.removeItem(`pompelup_blob3d_v${v}`); JSON.parse(localStorage.getItem(STORE) || '[]').forEach(([k, v]) => cache.set(k, v)); } catch (e) {}
+let saveT = null;
+function persist() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    const recent = []; let size = 0;
+    for (const e of [...cache].reverse()) { size += e[1].url.length; if (recent.length >= KEEP || size > BUDGET) break; recent.unshift(e); }
+    for (let n = recent.length; n > 0; n--) { try { localStorage.setItem(STORE, JSON.stringify(recent.slice(-n))); return; } catch (e) {} }
+    try { localStorage.removeItem(STORE); } catch (e) {}
+  }, 800);
+}
+const queue = new Map(), BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+let pumping = false, holdUntil = 0;   // écran d'ouverture : les lettres du titre s'animent avant les calculs 3D
+const hashKey = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return 'b' + h.toString(36); };
+async function pump() {
+  while (queue.size) {
+    const late = holdUntil - performance.now(); if (late > 0) { await new Promise(r => setTimeout(r, late + 5)); continue; }
+    const [k, j] = queue.entries().next().value; queue.delete(k); let res = null;
+    try { const ch = await prepare(j.sk, Object.assign({ mood: 'happy' }, j.opts)); res = snap(ch, j.sk, j.opts); drop(ch, still); } catch (e) { console.warn('stage3d', e); }
+    const imgs = document.querySelectorAll(`img[data-ck="${k}"]`), url = res ? res.url : window.PompeChar.planB(j.sk, j.opts); if (res) { cache.set(k, res); persist(); }
+    imgs.forEach(i => { i.src = url; i.classList.remove('is-wait'); i.classList.add('is-ready'); }); await breathe();
+  }
+  pumping = false;
+}
+function html(sk, opts, rawKey) {
+  const k = hashKey(rawKey), alt = String(sk.name || '').replace(/"/g, '&quot;'), cls = `char char3d${opts.head ? ' char-head' : ''}`;
+  if (cache.has(k)) { const v = cache.get(k); cache.delete(k); cache.set(k, v); return `<img class="${cls} is-ready" src="${v.url}" alt="${alt}" draggable="false">`; }
+  if (!queue.has(k)) queue.set(k, { sk, opts }); if (!pumping) { pumping = true; requestAnimationFrame(pump); }
+  // en attendant : le personnage dans sa tenue d'origine, plutôt qu'une place vide (sauf assis, la position n'est pas la même)
+  const wait = opts.sit ? null : window.PompeChar.planB(sk, opts);
+  return `<img class="${cls}${wait ? ' is-wait' : ''}" data-ck="${k}" src="${wait || BLANK}" alt="${alt}" draggable="false">`;
+}
+window.Pompe3D = { ok: () => ok && !!getRenderer(), html, render, shoot, snap, prepare, drop: ch => drop(ch, still), live, stopLive, get liveNow() { return LV.cur?.api || null; }, hold: ms => { holdUntil = performance.now() + ms; } };
+})();
