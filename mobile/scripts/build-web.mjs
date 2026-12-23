@@ -31,7 +31,7 @@ let html = read('index.html');
 html = html.replace(/<link rel="(?:preload|manifest|icon|apple-touch-icon)"[^>]*>\n?/g, '');
 html = html.replace(/<meta name="(?:apple-mobile-web-app-[a-z-]+|mobile-web-app-capable)"[^>]*>\n?/g, '');
 html = html.replace(/<link rel="stylesheet" href="([^"]+)"\s*\/?>/g, (m, href) => href.startsWith('http') ? m : `<style>\n${inlineAssets(read(href))}\n</style>`);
-html = html.replace(/<script src="([^"]+)"><\/script>/g, (m, src) => src.startsWith('http') ? m : `<script>\n${inlineAssets(read(src)).split('</script>').join('<\\/script>')}\n</script>`);
+html = html.replace(/<script src="([^"]+)"><\/script>/g, (m, src) => src.startsWith('http') ? m : `<script data-src="${src}">\n${inlineAssets(read(src)).split('</script>').join('<\\/script>')}\n</script>`);
 html = inlineAssets(html);
 REMOTE.forEach(dir => ['\'', 'url('].forEach(q => { html = html.split(`${q}${dir}/`).join(`${q}${SITE}${dir}/`); }));
 html = html.replace('<body>', '<body class="is-native">');

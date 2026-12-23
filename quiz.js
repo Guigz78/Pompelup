@@ -258,7 +258,7 @@ function itemPreviewHTML(kind, it) {
   if (kind === 'disc') return discPrevHTML(it.id);
   if (kind === 'theme') return `<span class="bus-prev">${busHTML(it.bus)}</span>`;
   if (kind === 'fx') return `<span class="fx-prev">${[0, 1, 2].map(i => it.glyphs[i % it.glyphs.length]).map(g => g === 'coin' ? '<i class="coin"></i>' : `<i>${ico(g)}</i>`).join('')}</span>`;
-  if (kind === 'acc') { const me = mySkin().kind === 'human' ? mySkin() : itemOf('skin', 'rookie'); return `<span class="char-prev acc-prev">${charHTML(me, { accs: myAccs(it) })}</span>`; }   // les mythiques gardent leur tenue
+  if (kind === 'acc') { return `<span class="char-prev acc-prev">${window.PompeChar.accHTML(it)}</span>`; }   // les mythiques gardent leur tenue
   return `<span class="char-prev">${charHTML(it)}</span>`;
 }
 function applySkins() {
@@ -2682,7 +2682,7 @@ function cardHTML(c, i) {
     return `<div class="vc vc-acc r-${c.rarity}" data-i="${i}" role="button" tabindex="-1" aria-label="Carte ${i + 1} sur 3">
     <div class="vc-flip">
       <div class="vc-back"><img class="vc-back-logo" src="${LOGO_SRC}" alt="" draggable="false"><span class="vc-back-q">?</span><span class="vc-back-tap">Tape pour révéler</span></div>
-      <div class="vc-front"><div class="vc-sleeve vc-acc-box">${charHTML(mySkin(), { mood: 'wow', accs: myAccs(a) })}</div></div>
+      <div class="vc-front"><div class="vc-sleeve vc-acc-box">${window.PompeChar.accHTML(a)}</div></div>
     </div>
     <div class="vc-info">
       <span class="rar-pill r-${c.rarity}">${R_NAME[c.rarity]} · Accessoire</span>
@@ -2844,7 +2844,7 @@ function showSummary() {
   $('#bo-sum-title').textContent = best === 'legendary' ? 'Légendaire !' : fresh === 3 ? '3 nouveaux vinyles !' : fresh ? `${plural(fresh, 'nouveau vinyle', 'nouveaux vinyles')} !` : 'Que des doublons… +jetons !';
   $('#bo-sum-grid').innerHTML = cards.map(c => `
     <div class="bs r-${c.rarity}">
-      <span class="bs-cover${c.acc ? ' bs-acc' : ''}">${c.acc ? charHTML(mySkin(), { accs: myAccs(c.acc) }) : coverHTML(c.song, c.art)}</span>
+      <span class="bs-cover${c.acc ? ' bs-acc' : ''}">${c.acc ? window.PompeChar.accHTML(c.acc) : coverHTML(c.song, c.art)}</span>
       <span class="rar-pill r-${c.rarity}">${R_NAME[c.rarity]}</span>
       <b>${esc(c.acc ? c.acc.name : c.song.title)}</b>
     </div>`).join('');
