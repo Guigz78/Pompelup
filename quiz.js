@@ -875,11 +875,11 @@ let barWas = null;
 function syncBar() {
   if (!window.PompeNative) return;
   const top = BAR_LAYERS.find(([id]) => !$('#' + id).hidden);
-  const dark = $('#intro') ? true : top ? !!top[1] : !!$('.overlay-sheet:not([hidden])') || ['home', 'profile', 'results'].includes(currentScreen());
+  const dark = $('#intro') ? true : top ? !!top[1] : !!$('.overlay-sheet:not([hidden])') || (innerWidth < 560 && ['home', 'profile', 'results'].includes(currentScreen()));   // sur iPad, l'heure est posée sur le fond clair autour du jeu
   if (dark === barWas) return;
   barWas = dark; window.PompeNative.post('theme', dark ? 'dark' : 'light');
 }
-if (window.PompeNative) { let q = 0; new MutationObserver(() => { cancelAnimationFrame(q); q = requestAnimationFrame(syncBar); }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] }); }
+if (window.PompeNative) { let q = 0; const later = () => { cancelAnimationFrame(q); q = requestAnimationFrame(syncBar); }; new MutationObserver(later).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] }); addEventListener('resize', later); }
 function show(id) {
   $$('.screen').forEach(s => s.classList.toggle('is-active', s.id === `screen-${id}`));
   const h = ['home', 'profile', 'results'].includes(id) ? window.PompeCamp.now().heure : null;
