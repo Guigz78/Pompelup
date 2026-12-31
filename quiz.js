@@ -388,9 +388,10 @@ function rewardParts(r) {
 // Blason en haut de la pochette : lauriers d'or, ailes de platine, couronne de diamant (rien sur un classique)
 const crestHTML = r => r === 'common' ? '' : `<span class="crest crest-${r}" aria-hidden="true"></span>`;
 const plateHTML = r => r === 'common' ? '' : `<span class="plq" aria-hidden="true">${V_NAME[r]}</span>`;
-// Un vinyle : la pochette, et son disque qui en sort par le bas. big : disque bien visible, étiquette comprise
-function lpHTML(song, { r = RARITY.get(song.id), art = knownArt(song.id), big = false, cls = '' } = {}) {
-  return `<span class="lp ct r-${r}${big ? ' is-big' : ''}${cls ? ` ${cls}` : ''}"><span class="lp-disc"><i class="lp-lab" style="--sc:${song.color || '#6D28D9'}">${big && art ? `<img src="${esc(art)}" alt="">` : ''}</i></span><span class="lp-sleeve">${coverHTML(song, art)}</span>${crestHTML(r)}</span>`;
+// Un vinyle : la pochette, et son disque qui en sort par le bas. big : disque bien visible, étiquette comprise.
+// crest : le blason de rareté (jamais dans les boosters : là, le disque et le cadre suffisent)
+function lpHTML(song, { r = RARITY.get(song.id), art = knownArt(song.id), big = false, cls = '', crest = true } = {}) {
+  return `<span class="lp ct r-${r}${big ? ' is-big' : ''}${cls ? ` ${cls}` : ''}"><span class="lp-disc"><i class="lp-lab" style="--sc:${song.color || '#6D28D9'}">${big && art ? `<img src="${esc(art)}" alt="">` : ''}</i></span><span class="lp-sleeve">${coverHTML(song, art)}</span>${crest ? crestHTML(r) : ''}</span>`;
 }
 function rewardInline(r) {
   if (r.item) { const [k, id] = r.item.split(':'); return k === 'skin' ? `<span class="rw-mini">${charHTML(itemOf(k, id), { head: true })}</span>` : ico('palette'); }
@@ -2790,7 +2791,7 @@ function openAllBoosters() {
     + (accs ? `<span class="ao-st">${plural(accs, 'accessoire', 'accessoires')}</span>` : '') + `<span class="ao-st">${plural(all.filter(c => c.isNew).length, 'nouveau', 'nouveaux')}</span>${coins ? `<span class="ao-st"><i class="coin"></i>+${fmt(coins)}</span>` : ''}`;
   $('#ao-grid').innerHTML = all.map((c, k) => {
     const name = c.acc ? c.acc.name : c.song.title, sub = c.acc ? 'Accessoire' : c.song.artist;
-    const art = c.acc ? `<span class="ao-acc">${window.PompeChar.accHTML(c.acc)}</span>` : lpHTML(c.song, { r: c.rarity });
+    const art = c.acc ? `<span class="ao-acc">${window.PompeChar.accHTML(c.acc)}</span>` : lpHTML(c.song, { r: c.rarity, crest: false });
     return `<div class="ao-card${c.song ? ' ct' : ''} r-${c.rarity}" style="animation-delay:${Math.min(k, 30) * .06}s"${c.song ? ` data-id="${c.song.id}"` : ''}>
       <span class="ao-art">${art}${c.isNew ? '<em class="ao-new">Nouveau</em>' : `<em class="ao-dup">+${c.dupCoins} <i class="coin"></i></em>`}</span>
       <b>${esc(name)}</b><small>${esc(sub)}</small>
@@ -2960,7 +2961,7 @@ function cardHTML(c, i) {
     <div class="vc-flip">
       <div class="vc-back"><img class="vc-back-logo" src="${LOGO_SRC}" alt="" draggable="false"><span class="vc-back-q">?</span><span class="vc-back-tap">Tape pour révéler</span></div>
       <div class="vc-front">
-        ${lpHTML(s, { r: c.rarity, art: c.art, big: true })}
+        ${lpHTML(s, { r: c.rarity, art: c.art, big: true, crest: false })}
       </div>
     </div>
     <div class="vc-info">
@@ -3105,7 +3106,7 @@ function showSummary() {
   $('#bo-sum-title').textContent = cards.some(c => c.song && c.rarity === 'legendary') ? 'Du diamant !' : cards.some(c => c.song && c.rarity === 'epic') && fresh ? 'Du platine !' : fresh === 3 ? '3 nouveaux vinyles !' : fresh ? `${plural(fresh, 'nouveau vinyle', 'nouveaux vinyles')} !` : 'Que des doublons… +jetons !';
   $('#bo-sum-grid').innerHTML = cards.map(c => `
     <div class="bs${c.song ? ' ct' : ''} r-${c.rarity}">
-      ${c.acc ? `<span class="bs-cover bs-acc">${window.PompeChar.accHTML(c.acc)}</span>` : lpHTML(c.song, { r: c.rarity, art: c.art, cls: 'is-drop' })}
+      ${c.acc ? `<span class="bs-cover bs-acc">${window.PompeChar.accHTML(c.acc)}</span>` : lpHTML(c.song, { r: c.rarity, art: c.art, cls: 'is-drop', crest: false })}
       <span class="rar-pill r-${c.rarity}">${c.acc ? R_NAME[c.rarity] : V_NAME[c.rarity]}</span>
       <b>${esc(c.acc ? c.acc.name : c.song.title)}</b>
     </div>`).join('');
@@ -4120,7 +4121,7 @@ function renderBoosters() {
   $('#bx-odds').innerHTML = RARITIES.slice().reverse().map(r => `<div class="bx-odd ct r-${r}"><span class="rar-pill r-${r}">${V_NAME[r]}</span><span class="bar bar-sm"><span style="width:${Math.max(3, ODDS[r])}%;--bar:${{ common: '#8B84A0', rare: '#FFC21A', epic: '#9DB2D6', legendary: '#5CD8F5' }[r]}"></span></span><b>${String(ODDS[r]).replace('.', ',')} %</b></div>`).join('')
     + '<small class="bx-g-help">Chaque booster contient 3 vinyles, dont au moins 1 disque d’or. Le Booster Platine garantit un disque de platine.</small>';
   const recent = ownedIds().sort((a, b) => store.coll[b].t - store.coll[a].t).slice(0, 6);
-  $('#bx-recent').innerHTML = recent.length ? recent.map(id => { const s = SONG.get(id), r = RARITY.get(id); return `<button class="bs ct r-${r} bx-v" type="button" data-id="${id}">${lpHTML(s, { r })}<b>${esc(s.title)}</b></button>`; }).join('') : '<p class="bx-g-help">Ouvre ton premier booster pour commencer ta collection !</p>';
+  $('#bx-recent').innerHTML = recent.length ? recent.map(id => { const s = SONG.get(id), r = RARITY.get(id); return `<button class="bs ct r-${r} bx-v" type="button" data-id="${id}">${lpHTML(s, { r, crest: false })}<b>${esc(s.title)}</b></button>`; }).join('') : '<p class="bx-g-help">Ouvre ton premier booster pour commencer ta collection !</p>';
 }
 
 /* ================= PASS DE SAISON (façon Pass Royale) ================= */
@@ -4311,7 +4312,7 @@ const ONB_SCENE = {
     <div class="ob-ui"><div class="mode-banner ob-card"><span class="mb-top"><span class="mb-ico"></span><span class="mb-txt"><small>Ton jeu</small><b></b><em>Tout mélangé · 10 chansons</em></span><span class="mb-change">Changer</span></span><span class="big-play">${ico('g-play')}Jouer</span></div><i class="ob-finger"></i></div>`,
   play: () => `<div class="ob-scene ob-road"><div class="rd-land is-on" style="--k1:#4FB0E8;--k2:#C9EDF8"><i class="rd-sky"></i><i class="rd-sun"></i><i class="rd-far" style="background-image:url(${SCN}foret-loin.webp)"></i><i class="rd-near" style="background-image:url(${SCN}foret-pres.webp)"></i></div><i class="rd-way"></i><span class="rd-disco"><i></i><i></i><i></i></span><span class="ob-bus">${busHTML(busOf(), { cab: ['happy', 'grin'].map(m => `<span data-m="${m}">${meCab({ mood: m })}</span>`).join('') })}</span><div class="combo"></div></div>
     <div class="ob-ui"><div class="ob-meta"><span class="fever"><i class="fv-i">${ico('flame')}</i><i class="fv-i">${ico('flame')}</i><i class="fv-i">${ico('flame')}</i><b>Fièvre</b></span><span class="game-score">${ico('xp')}<span>0</span></span></div><div class="ob-tiles"></div><i class="ob-finger"></i></div>`,
-  vinyl: () => { const pick = r => (BY_RARITY[r] || []).find(q => knownArt(q.id)) || (BY_RARITY[r] || SONGS)[0]; return `<div class="ob-scene"><div class="camp" data-camp="nuit"></div><i class="ob-rays"></i><span class="ob-pack">${ico('booster')}</span><div class="ob-cards">${['rare', 'legendary', 'epic'].map(r => `<span class="frame vt ct r-${r}"><span class="frame-in">${lpHTML(pick(r), { r })}</span>${plateHTML(r)}</span>`).join('')}</div><span class="ob-me is-low">${meHTML({ mood: 'grin' })}</span></div>`; },
+  vinyl: () => { const pick = r => (BY_RARITY[r] || []).find(q => knownArt(q.id)) || (BY_RARITY[r] || SONGS)[0]; return `<div class="ob-scene"><div class="camp" data-camp="nuit"></div><i class="ob-rays"></i><span class="ob-pack">${ico('booster')}</span><div class="ob-cards">${['rare', 'legendary', 'epic'].map(r => `<span class="frame vt ct r-${r}"><span class="frame-in">${lpHTML(pick(r), { r, crest: false })}</span>${plateHTML(r)}</span>`).join('')}</div><span class="ob-me is-low">${meHTML({ mood: 'grin' })}</span></div>`; },
 };
 // Chaque scène a son petit scénario, rejoué en boucle tant que l'écran est affiché
 const ONB_PLAY = {
