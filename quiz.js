@@ -12,12 +12,13 @@ const LOGO_SRC = 'assets/logo.svg';
 const SONGS = (window.SONGS || []).filter(s => !s.q || (window.PREVIEWS || {})[s.id]);   // films, jeux, dessins animés, pubs : seulement avec un extrait relu
 // Thèmes où l'on cherche l'œuvre et pas la chanson
 const THEMES = {
-  Film: { ask: 'C’est quel film\u00A0?', when: 'Ce film est sorti quand\u00A0?', ph: 'Nom du film…', ic: 'g-film', mot: 'Film' },
-  'Jeux vidéo': { ask: 'C’est quel jeu\u00A0?', when: 'Ce jeu est sorti quand\u00A0?', ph: 'Nom du jeu…', ic: 'g-pad', mot: 'Jeu' },
-  BD: { ask: 'C’est quel dessin animé ou quelle BD\u00A0?', when: 'C’est sorti quand\u00A0?', ph: 'BD ou dessin animé…', ic: 'g-pow' },
-  Pub: { ask: 'C’est quelle pub\u00A0?', when: 'Cette pub est passée quand\u00A0?', ph: 'Nom de la marque…', ic: 'g-mega', mot: 'Marque' },
+  Film: { ask: 'C’est quel film\u00A0?', when: 'Ce film est sorti quand\u00A0?', ph: 'Film…', ic: 'g-film', mot: ['Film', 'Bon film', 'le bon film'] },
+  'Jeux vidéo': { ask: 'C’est quel jeu\u00A0?', when: 'Ce jeu est sorti quand\u00A0?', ph: 'Jeu…', ic: 'g-pad', mot: ['Jeu', 'Bon jeu', 'le bon jeu'] },
+  BD: { ask: 'C’est quel dessin animé ou quelle BD\u00A0?', when: 'C’est sorti quand\u00A0?', ph: 'Titre…', ic: 'g-pow' },
+  Pub: { ask: 'C’est quelle pub\u00A0?', when: 'Cette pub est passée quand\u00A0?', ph: 'Marque…', ic: 'g-mega', mot: ['Marque', 'Bonne marque', 'la bonne marque'] },
 };
 const themeOf = s => (s?.q && THEMES[s.genre]) || null;
+const motOf = s => themeOf(s)?.mot || ['Titre', 'Bon titre', 'le bon titre'];   // ce qu'on écrit dans la première case du mode Saisie
 const sameKind = s => q => (s.q ? q.genre === s.genre && !s.sauf?.includes(q.title) : !q.q);   // un film ne se devine que parmi des films ; « sauf » : une autre marque a aussi pris ce morceau
 const byOf = s => s.track ? `«\u00A0${s.track}\u00A0»\u00A0· ${s.artist}` : s.artist;   // ce qu'on entend, sous le nom de l'œuvre
 const dated = s => typeof s.flou === 'string' ? '' : ` · ${s.year}`;   // l'année d'une pub ancienne n'est parfois connue qu'à la décennie près
@@ -1791,7 +1792,7 @@ async function startRound() {
     $('#type-artist').value = '';
     $('#type-artist').classList.remove('is-wrong');
     $('#type-artist').hidden = $('#type-scale').hidden = !!G.cfg.daily;
-    $('#type-input').placeholder = G.cfg.daily ? 'Écris le titre…' : th ? th.ph : 'Titre…'; $('#type-artist').placeholder = th ? 'Musicien…' : 'Artiste…'; $('#type-scale').innerHTML = `${th?.mot || 'Titre'} <b>ou</b> ${th ? 'musicien' : 'artiste'}\u00A0: des points · Les <b>deux</b>\u00A0: bonus`;
+    $('#type-input').placeholder = G.cfg.daily ? 'Écris le titre…' : th ? th.ph : 'Titre…'; $('#type-artist').placeholder = th ? 'Musicien…' : 'Artiste…'; $('#type-scale').innerHTML = `${motOf(song)[0]} <b>ou</b> ${th ? 'musicien' : 'artiste'}\u00A0: des points · Les <b>deux</b>\u00A0: bonus`;
     $('#suggest').innerHTML = '';
     $('#attempts').hidden = !G.cfg.daily;
     renderAttempts();
@@ -1994,11 +1995,11 @@ function finishRound(ok, reason, sourceEl) {
   $('#reveal-title').textContent = ok ? song.title : `Réponse : ${song.title}`;
   const ad = adLine(song, G.cfg.mode !== 'year');
   $('#reveal-note').hidden = !ad; $('#reveal-note').textContent = ad;
-  $('#reveal-artist').textContent = `${byOf(song)}${ad ? '' : dated(song)}${ok && pts ? ` · +${G.cfg.endless ? plural(G.gain, 'jeton', 'jetons') : `${fmt(pts)} pts`}` : ''}`;
+  $('#reveal-artist').textContent = `${byOf(song)}${ad ? '' : dated(song)}${ok && pts ? `\u00A0· +${G.cfg.endless ? plural(G.gain, 'jeton', 'jetons') : `${fmt(pts)} pts`}` : ''}`;
   if (G.cfg.mode === 'year') {   // ici, c'est l'année qu'on cherchait
     v.textContent = G.gap == null ? 'Temps écoulé !' : G.gap === 0 ? 'Pile poil !' : ok ? `À ${plural(G.gap, 'an', 'ans')} près !` : `Raté de ${plural(G.gap, 'an', 'ans')}…`;
     $('#reveal-title').textContent = `C’était en ${song.year}${G.gap ? ` · tu as dit ${G.guess}` : ''}`;
-    $('#reveal-artist').textContent = `${song.title} · ${byOf(song)}${ok && pts ? ` · +${fmt(pts)} pts` : ''}`;
+    $('#reveal-artist').textContent = `${song.title} · ${byOf(song)}${ok && pts ? `\u00A0· +${fmt(pts)} pts` : ''}`;
   }
   $('#reveal').className = `feedback ${ok ? 'is-ok' : 'is-ko'}`;
   $('#reveal').hidden = false;
@@ -2290,9 +2291,10 @@ function submitBoth() {
   if (titleOk || artistOk) {
     G.typePart = titleOk && artistOk ? 'both' : titleOk ? 'title' : 'artist';
     finishRound(true, 'right', titleOk ? ti : ai);
-    if (G.typePart === 'both') toast('Titre + artiste : bonus !');
-    else if (G.typePart === 'title') toast(a ? 'Bon titre, mais pas le bon artiste' : 'Bon titre ! L’artiste en plus = bonus');
-    else toast(t ? 'Bon artiste, mais pas le bon titre' : 'Bon artiste ! Le titre rapporte plus');
+    const [mot, bon, pas] = motOf(G.song), qui = themeOf(G.song) ? 'musicien' : 'artiste', Le = qui === 'artiste' ? 'L’artiste' : 'Le musicien';
+    if (G.typePart === 'both') toast(`${mot} + ${qui}\u00A0: bonus\u00A0!`);
+    else if (G.typePart === 'title') toast(a ? `${bon}, mais pas le bon ${qui}` : `${bon}\u00A0! ${Le} en plus = bonus`);
+    else toast(t ? `Bon ${qui}, mais pas ${pas}` : `Bon ${qui}\u00A0! ${mot === 'Marque' ? 'La marque' : `Le ${mot.toLowerCase()}`} rapporte plus`);
     return;
   }
   G.tries++;
@@ -4860,7 +4862,7 @@ function renderPubList() {
   const now = Date.now(), total = pubOnline();
   $('#pub-live').innerHTML = `<i></i>${total ? `${plural(total, 'joueur', 'joueurs')} en ligne` : 'En direct'}`;
   $$('#pub-modes button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.m === PUB.mode)));
-  const rows = CATS.map((c, i) => { const code = pubCode(PUB.mode, c.id); return { c, i, code, d: pubLive(code) }; })
+  const rows = CATS_SHOWN.map((c, i) => { const code = pubCode(PUB.mode, c.id); return { c, i, code, d: pubLive(code) }; })
     .sort((a, b) => ((b.d?.n || 0) - (a.d?.n || 0)) || a.i - b.i);
   $('#pub-list').innerHTML = rows.map(({ c, code, d }) => {
     const n = d?.n || 0, full = n >= PUB_MAX;
