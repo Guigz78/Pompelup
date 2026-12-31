@@ -179,6 +179,15 @@ window.PompeCamp = (() => {
     <div class="answer" id="answer">
       <div class="lyric" id="lyric" hidden></div>
       <div class="choices" id="choices"></div>
+      <!-- C'était quand ? : l'autoradio, avec des années à la place des fréquences -->
+      <div class="yr" id="year-box" hidden>
+        <div class="yr-dec" id="yr-dec" role="group" aria-label="Choisis une décennie"></div>
+        <div class="yr-radio">
+          <output class="yr-num" id="yr-num" aria-live="off">1990</output>
+          <div class="yr-dial" id="yr-dial" role="slider" tabindex="0" aria-label="Année" aria-valuemin="1945" aria-valuemax="2026" aria-valuenow="1990"><div class="yr-tape" id="yr-tape"></div><i class="yr-needle" aria-hidden="true"></i></div>
+        </div>
+        <div class="yr-go"><button class="yr-step" id="yr-minus" type="button" aria-label="Un an avant">−</button><button class="btn btn-green btn-block" id="yr-ok" type="button">Valider</button><button class="yr-step" id="yr-plus" type="button" aria-label="Un an après">+</button></div>
+      </div>
 
       <form class="type-box" id="type-box" autocomplete="off" hidden>
         <div class="suggest" id="suggest" role="listbox" aria-label="Suggestions"></div>
@@ -422,7 +431,7 @@ window.PompeCamp = (() => {
       <div class="mp-pubs" id="mp-pubs" hidden>
         <section class="pub-sec" aria-label="Salons publics">
           <p class="pub-sub"><span class="pub-live" id="pub-live"><i></i>En direct</span> Choisis un salon et appuie sur «&nbsp;Je suis prêt&nbsp;» : la partie commence quand tous les joueurs sont prêts.</p>
-          <div class="seg pub-modes" id="pub-modes" role="radiogroup" aria-label="Jeu"><button type="button" data-m="choice">4 choix</button><button type="button" data-m="type">Saisie</button><button type="button" data-m="stems">Piste par piste</button></div>
+          <div class="seg is-4 pub-modes" id="pub-modes" role="radiogroup" aria-label="Jeu"><button type="button" data-m="choice">4 choix</button><button type="button" data-m="type">Saisie</button><button type="button" data-m="year">L’année</button><button type="button" data-m="stems">Crescendo</button></div>
           <button class="btn btn-fun btn-block pub-quick" id="pub-quick" type="button">⚡ Partie rapide</button>
           <div class="pub-list" id="pub-list"></div>
         </section>
@@ -445,7 +454,7 @@ window.PompeCamp = (() => {
           <h2 class="sec-title">Réglages</h2>
           <div class="chips-row" id="mp-cats"></div>
           <div class="seg" id="mp-rounds"><button type="button" data-r="5" aria-checked="false">5 manches</button><button type="button" data-r="10" aria-checked="true">10 manches</button><button type="button" data-r="15" aria-checked="false">15 manches</button></div>
-          <div class="mp-opt"><b>Le jeu</b><div class="seg" id="mp-mode"><button type="button" data-v="choice">4 choix</button><button type="button" data-v="type">Saisie</button><button type="button" data-v="stems">Piste par piste</button></div></div>
+          <div class="mp-opt"><b>Le jeu</b><div class="seg is-4" id="mp-mode"><button type="button" data-v="choice">4 choix</button><button type="button" data-v="type">Saisie</button><button type="button" data-v="year">L’année</button><button type="button" data-v="stems">Crescendo</button></div></div>
           <div class="mp-opt"><b>Temps pour répondre</b><div class="seg" id="mp-dur"><button type="button" data-v="10">10 s</button><button type="button" data-v="20">20 s</button><button type="button" data-v="30">30 s</button></div></div>
           <label class="mp-opt mp-switch"><span><b>Classement après chaque manche</b><small>Avec des piques : qui est le boss, qui est le gros bolosse…</small></span><input type="checkbox" id="mp-board" class="switch" checked></label>
           <div class="mp-opt" id="mp-tone-row"><b>Ton des piques</b><div class="seg" id="mp-tone"><button type="button" data-v="soft">😇 Gentil</button><button type="button" data-v="trash">🤡 Trash</button></div></div>

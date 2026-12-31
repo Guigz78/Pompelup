@@ -3448,3 +3448,43 @@ body.has-sv { overflow: hidden; }
 .tv-ab .ab-pos { flex-basis: min(5vh, calc(var(--rh) * .6)); height: min(5vh, calc(var(--rh) * .6)); } .tv-ab .ab-av { flex-basis: min(6.4vh, calc(var(--rh) * .72)); width: min(6.4vh, calc(var(--rh) * .72)); height: min(6.4vh, calc(var(--rh) * .72)); } .tv-ab .ab-row b { font-size: min(3.4vh, calc(var(--rh) * .44)); } .tv-ab .ab-score { font-size: min(4vh, calc(var(--rh) * .5)); } .tv-ab .ab-gain { font-size: min(2.8vh, calc(var(--rh) * .36)); }
 .tv-found .tv-av { padding: 0; width: 4.8vh; height: 4.8vh; background: #FFE7D6; } .tv-found > span { padding: .6vh 1.3vw .6vh .6vh; }
 .tv-sound { left: 45%; top: 2.3vh; bottom: auto; padding: 1.3vh 2vw; font-size: 2.5vh; box-shadow: 0 .7vh 0 #C98A00; z-index: 30; }
+
+/* ================= C'ÉTAIT QUAND ? : l'autoradio des années ================= */
+.seg.is-4 { display: grid; grid-template-columns: 1fr 1fr; }
+.screen-game.is-year .game-title { flex: none; position: static !important; width: auto !important; height: auto !important; clip-path: none !important; }
+.yr { display: flex; flex-direction: column; gap: 9px; }
+.yr[hidden] { display: none; }
+.yr-dec { display: grid; grid-template-columns: repeat(5, 1fr) repeat(3, 1.22fr); gap: 5px; }
+.yr-dec button { min-width: 0; min-height: 44px; padding: 0; border: 0; border-radius: 13px; background: #fff; box-shadow: inset 0 0 0 2px var(--edge), 0 4px 0 var(--edge); color: var(--ink); font: 800 16px/1 var(--display); transition: transform .08s; }
+.yr-dec button:active:not(:disabled) { transform: translateY(3px); }
+.yr-dec button.is-on { background: #12A594; box-shadow: inset 0 0 0 2px #0B7C6F, 0 4px 0 #0B7C6F; color: #fff; }
+/* la façade : bois et métal, cadran éclairé */
+.yr-radio { position: relative; padding: 9px 12px 12px; border-radius: 20px; background: linear-gradient(180deg, #7A4B2C, #5A331C 55%, #4A2915); box-shadow: inset 0 2px 0 rgba(255,214,160,.45), inset 0 0 0 3px rgba(40,18,6,.35), 0 5px 0 #2F190C; }
+.yr-num { display: block; width: max-content; min-width: 158px; margin: 0 auto 8px; padding: 5px 16px 1px; border-radius: 12px; background: #1B1018; box-shadow: inset 0 3px 8px #000, 0 1px 0 rgba(255,214,160,.35); color: #FFC24A; text-align: center; font: 800 44px/1 var(--display); letter-spacing: 3px; font-variant-numeric: tabular-nums; text-shadow: 0 0 16px rgba(255,160,30,.6); }
+.yr-dial { position: relative; height: 56px; overflow: hidden; border-radius: 12px; background: linear-gradient(#FFE7B4, #FFF6DD 45%, #FFDF9E); box-shadow: inset 0 3px 9px rgba(90,40,0,.55), 0 1px 0 rgba(255,214,160,.35); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
+.yr-dial:active { cursor: grabbing; }
+.yr-dial::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(74,36,10,.62), transparent 24% 76%, rgba(74,36,10,.62)); pointer-events: none; }
+.yr-tape { position: absolute; left: 50%; top: 0; bottom: 0; z-index: 1; will-change: transform; }
+.yr-tape i { position: absolute; top: 0; width: 2px; height: 11px; margin-left: -1px; border-radius: 0 0 2px 2px; background: #A8773F; }
+.yr-tape i.is-5 { height: 17px; background: #6B4020; } .yr-tape i.is-10 { height: 22px; width: 3px; background: #4A2915; }
+.yr-tape b { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); color: #4A2915; font: 800 17px/1 var(--display); text-shadow: 0 0 3px #FFF0CC, 0 0 3px #FFF0CC, 0 0 5px #FFF0CC; }
+.yr-tape i.is-5:not(.is-10) b { top: 27px; font-size: 13px; opacity: .62; }
+.yr-tape u { position: absolute; bottom: 3px; transform: translateX(-50%); padding: 1px 7px; border-radius: 99px; background: #7B5CFF; color: #fff; font: 800 11.5px/1.5 var(--display); text-decoration: none; }
+.yr-tape u::before { content: ''; position: absolute; left: 50%; bottom: 100%; width: 2px; height: 34px; margin-left: -1px; background: #7B5CFF; }
+.yr-needle { position: absolute; left: 50%; top: 0; bottom: 0; z-index: 0; width: 4px; margin-left: -2px; border-radius: 4px; background: #E5331B; box-shadow: 0 0 10px rgba(229,51,27,.75); }
+.yr-needle::before { content: ''; position: absolute; left: 50%; top: 0; transform: translateX(-50%); border: 8px solid transparent; border-top: 10px solid #E5331B; border-bottom: 0; }
+.yr-go { display: grid; grid-template-columns: 60px 1fr 60px; gap: 9px; }
+.yr-go .btn { min-height: 52px; margin: 0; }
+.yr-step { min-height: 52px; border: 0; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 2px var(--edge), 0 4px 0 var(--edge); color: var(--ink); font: 800 30px/1 var(--display); touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.yr-step:active:not(:disabled) { transform: translateY(3px); }
+.yr.is-locked button { opacity: .6; } .yr.is-done button { opacity: .45; }
+.yr.is-done .yr-num { color: #FF8A6B; text-shadow: 0 0 16px rgba(255,90,50,.6); } .yr.is-good .yr-num { color: #7FE36A; text-shadow: 0 0 16px rgba(90,220,70,.65); }
+@media (max-height: 760px) { .yr { gap: 7px; } .yr-num { font-size: 36px; margin-bottom: 6px; } .yr-dial { height: 50px; } .yr-dec button { min-height: 40px; } .yr-go .btn, .yr-step { min-height: 47px; } }
+@media (max-height: 620px) { .yr-radio { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; padding: 8px 10px; } .yr-num { min-width: 104px; margin: 0; padding: 5px 8px 1px; font-size: 30px; letter-spacing: 1px; } .yr-dec button { min-height: 36px; font-size: 14px; } }
+/* sur la télé : chacun avec l'année qu'il a donnée */
+.tv .is-year .tv-rv-txt h1 { font-size: 11vh; line-height: 1; color: #D7264F; } .tv .is-year .tv-rv-txt h2 { max-width: 34vw; }
+.tv-years { display: flex; flex-wrap: wrap; gap: 1.2vh 1.1vw; margin-top: 2vh; }
+.tv-years span { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: .7vw; padding: .7vh 1.1vw .7vh .5vw; border-radius: 2.4vh; background: #F1EAFF; color: var(--ink); font: 800 2.3vh/1.15 var(--display); }
+.tv-years .tv-av { grid-row: span 2; display: block; width: 5.4vh; height: 5.4vh; padding: 0; border-radius: 50%; background: #FFE7D6; } .tv-years b { grid-column: 2; } .tv-years em { grid-column: 2; font-style: normal; color: #7B5CFF; }
+.tv-years i { grid-column: 1 / -1; font: 800 1.8vh/1.3 var(--text); opacity: .8; text-align: center; }
+.tv-years .is-top { background: #58CC02; color: #fff; } .tv-years .is-top em { color: #fff; } .tv-years .is-ok { background: #DFF6CF; } .tv-years .is-ko { opacity: .7; }

@@ -330,6 +330,8 @@ const ACHS = [
     tiers: [[5, { coins: 60 }], [40, { coins: 250 }], [150, { gold: 1 }]] },
   { id: 'riders', icon: 'g-thumb', color: 'teal', name: 'Bon copain', label: n => `Fais monter ${n} auto-stoppeurs`, val: () => store.stats.riders,
     tiers: [[3, { coins: 60 }], [20, { boosters: 2 }], [60, { gold: 1 }]] },
+  { id: 'years', icon: 'g-year', color: 'teal', name: 'Machine à remonter le temps', label: n => `Trouve ${plural(n, 'année', 'années')} pile poil`, val: () => store.stats.years || 0,
+    tiers: [[1, { coins: 60 }], [15, { boosters: 2 }], [60, { gold: 1 }]] },
   { id: 'run', icon: 'g-wheel', color: 'orange', name: 'Increvable', label: n => `Trouve ${n} chansons dans une Survie`, val: () => store.bestRun || 0,
     tiers: [[10, { coins: 100 }], [25, { boosters: 2 }], [50, { gold: 1 }]] },
   { id: 'level', icon: 'g-crown', color: 'gold', name: 'Légende vivante', label: n => `Atteins le niveau ${n}`, val: () => levelOf(store.xp).lvl,
@@ -429,6 +431,7 @@ const MISSION_POOL = [
   { id: 'combo4', text: 'Fais un combo ×4', ev: 'combo', target: 4, max: true, reward: 70 },
   { id: 'fast3', text: 'Trouve 3 chansons en moins de 5 s', ev: 'fast5', target: 3, reward: 70 },
   { id: 'type5', text: 'Trouve 5 chansons en mode Saisie', ev: 'typeFound', target: 5, reward: 100 },
+  { id: 'year3', text: 'Trouve 3 années à 5 ans près', ev: 'yearHit', target: 3, reward: 80 },
   { id: 'daily', text: 'Réussis le défi du jour', ev: 'dailyWin', target: 1, reward: 80 },
   { id: 'open1', text: 'Ouvre un booster', ev: 'opened', target: 1, reward: 50 },
   { id: 'score', text: 'Marque 5 000 points en une partie', ev: 'score', target: 5000, max: true, reward: 80 },
@@ -1001,12 +1004,13 @@ function confetti(n = 60, colors = ['#58CC02', '#1CB0F6', '#FFC800', '#FF4B4B', 
 /* ---------------- Choix du jeu (façon Brawl Stars) ---------------- */
 const MODES = {
   choice: { name: '4 choix', desc: 'Écoute et choisis la bonne chanson parmi 4.', icon: 'g-headphones', color: '#1CB0F6', lip: '#1689C9', land: 'plage' },
+  year: { name: 'C’était quand\u00A0?', short: 'L’année', desc: 'Devine l’année de la chanson. À 5\u00A0ans près, tu marques\u00A0!', icon: 'g-year', color: '#12A594', lip: '#0B7C6F', land: 'lune' },
   type: { name: 'Saisie', desc: 'Écris le titre ou le nom du chanteur.', icon: 'g-keyboard', color: '#7B5CFF', lip: '#5A3DE0', land: 'neige' },
-  stems: { name: 'Piste par piste', desc: 'La musique arrive instrument par instrument, la voix en dernier.', icon: 'g-bolt', color: '#FF4FA3', lip: '#D6307F', land: 'ville' },
+  stems: { name: 'Crescendo', desc: 'Les instruments arrivent un par un, la voix en dernier.', icon: 'g-cresc', color: '#FF4FA3', lip: '#D6307F', land: 'ville' },
   lyrics: { name: 'N’oubliez pas les paroles', desc: 'Trouve le mot qui manque dans la chanson.', icon: 'g-mic', color: '#F08A00', lip: '#C46D00', land: 'foret' },
   survie: { name: 'Survie', desc: '3 roues de secours, une route sans fin. Tiens le plus longtemps possible !', icon: 'g-wheel', color: '#E5484D', lip: '#B4282D', land: 'canyon' },
 };
-const modeOf = () => MODES[store.prefs.mode] ? store.prefs.mode : 'choice';
+const modeOf = () => MODES[store.prefs.mode] ? store.prefs.mode : 'choice', modeShort = id => (MODES[id] || MODES.choice).short || (MODES[id] || MODES.choice).name;
 function renderModeBanner() {
   const m = MODES[modeOf()];
   const b = $('#mode-card');
@@ -1152,13 +1156,13 @@ const NO_AUTO = /[?&]noauto\b/.test(location.search);   // tests automatisés un
 
 function startGame(cfg) {
   unlockAudio();
-  const pool = cfg.daily ? cfg.candidates.slice() : cfg.fixed ? cfg.fixed.map(id => SONG.get(id)).filter(Boolean) : shuffle(poolFor(cfg.cat).slice());
+  const pool = cfg.daily ? cfg.candidates.slice() : cfg.fixed ? cfg.fixed.map(id => SONG.get(id)).filter(Boolean) : shuffle((cfg.mode === 'year' ? poolFor(cfg.cat).filter(yearOk) : poolFor(cfg.cat)).slice());
   const rounds = cfg.endless ? Math.ceil(pool.length * .85) : Math.min(cfg.rounds, pool.length), solo = !cfg.multi && !cfg.daily;
   Object.assign(G, {
     cfg, token: G.token + 1, phase: 'loading',
     songs: pool.slice(0, rounds), spares: cfg.fixed ? [] : pool.slice(rounds, rounds + (cfg.mode === 'lyrics' ? 40 : 12)),
     i: 0, score: 0, combo: 0, bestCombo: 0, results: [], boostersWon: 0, hintUsed: false, jkUsed: {}, x2: false,
-    dur: cfg.dur || (cfg.daily ? 30 : cfg.mode === 'type' ? 25 : 20),
+    dur: cfg.dur || (cfg.daily ? 30 : cfg.mode === 'type' || cfg.mode === 'year' ? 25 : 20),
     fever: false, tw: null, lastX2: false, qod: false, qodAsked: false, qodBonus: 0, hiker: null, rider: null, rideCoins: 0, lives: LIVES,
     plan: solo && (store.settings.folie === false || store.games < 1) ? {} : twistPlan(cfg, rounds),   // la toute première partie reste simple
     hikeAt: solo && store.games >= 2 ? (cfg.endless ? 5 : rounds >= 15 ? 6 : rounds >= 10 ? 4 : rounds >= 5 ? 1 : -1) : -1,
@@ -1178,6 +1182,7 @@ function startGame(cfg) {
   $('#screen-game').classList.toggle('is-rapid', cfg.mode === 'stems');
   $('#screen-game').classList.toggle('is-type', cfg.mode === 'type');
   $('#screen-game').classList.toggle('is-lyrics', cfg.mode === 'lyrics');
+  $('#screen-game').classList.toggle('is-year', cfg.mode === 'year');
   // Une télé est branchée : le téléphone devient une manette (pas de son, grosses réponses)
   const tvCtl = !!(cfg.multi && mpHasTv());
   $('#screen-game').classList.toggle('is-tv', tvCtl);
@@ -1272,7 +1277,7 @@ const TWISTS = {
 // À plusieurs, la graine vient de la liste des chansons : même tirage sur tous les téléphones et sur la télé
 function twistPlan(cfg, n) {
   if (cfg.daily || cfg.mode === 'stems' || cfg.folie === false) return {};
-  const seed = cfg.fixed ? cfg.fixed.join('') : String(Math.random()), ids = Object.keys(TWISTS).filter(k => cfg.mode !== 'lyrics' || (k !== 'envers' && k !== 'eclair')).map(k => [k, hashStr(seed + k)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+  const seed = cfg.fixed ? cfg.fixed.join('') : String(Math.random()), ids = Object.keys(TWISTS).filter(k => (cfg.mode !== 'lyrics' && cfg.mode !== 'year') || (k !== 'envers' && k !== 'eclair')).map(k => [k, hashStr(seed + k)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
   const at = cfg.endless ? Array.from({ length: 60 }, (_, k) => 3 + k * 4) : n >= 15 ? [2, 5, 8, 11] : n >= 8 ? [2, 5, 7] : n >= 5 ? [2] : [];
   return Object.fromEntries(at.map((i, k) => [i, ids[k % ids.length]]));
 }
@@ -1409,6 +1414,60 @@ async function resolveRound(i) {
   return { song: G.songs[i], pv: null, ly: lyr ? await fetchLyrics(G.songs[i]) : null };
 }
 
+/* ================= C'ÉTAIT QUAND ? =================
+   L'autoradio, avec des années à la place des fréquences : on touche une décennie, on ajuste en faisant
+   glisser le cadran (ou avec − et +), puis « Valider ». Plus on est près, plus on gagne. */
+const YEAR_NEAR = 5, YEAR_PTS = [1000, 860, 740, 620, 500, 400];   // écart en années → points
+// Remix, reprise en concert, version réenregistrée… : l'année prête à discussion, jamais dans ce jeu
+const YEAR_FOGGY = new Set(['s109', 's195', 's245', 's390', 's456', 's587', 's647', 's749', 's995']);
+const yearOk = s => !YEAR_FOGGY.has(s.id);
+const YR = { min: 1945, max: Math.max(2026, new Date().getFullYear()), v: 1990, w: 15, touched: false, raf: 0, hold: 0 };
+function yearBuild() {
+  if ($('#yr-dec').children.length) return;
+  $('#yr-dec').innerHTML = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020].map(d => `<button type="button" data-d="${d}" aria-label="Années ${d}">${d < 2000 ? `${d % 100}` : d}</button>`).join('');
+  $('#yr-tape').style.setProperty('--w', `${YR.w}px`); $('#yr-tape').style.width = `${(YR.max - YR.min + 1) * YR.w}px`;
+  $('#yr-tape').innerHTML = Array.from({ length: YR.max - YR.min + 1 }, (_, k) => { const y = YR.min + k; return `<i style="left:${k * YR.w}px" class="${y % 10 === 0 ? 'is-10' : y % 5 === 0 ? 'is-5' : ''}">${y % 5 === 0 ? `<b>${y}</b>` : ''}</i>`; }).join('') + '<u id="yr-me" hidden>Toi</u>';
+  $('#yr-dial').setAttribute('aria-valuemax', YR.max);
+}
+function yearShow(v) {   // v peut être entre deux années pendant le glissement
+  YR.v = Math.max(YR.min, Math.min(YR.max, v)); const y = Math.round(YR.v), n = $('#yr-num');
+  $('#yr-tape').style.transform = `translate3d(${(-(YR.v - YR.min) * YR.w).toFixed(2)}px, 0, 0)`;
+  if (+n.dataset.y === y) return;
+  if (n.dataset.y && G.phase === 'playing') { buzz(3); if (Math.floor(y / 10) !== Math.floor(+n.dataset.y / 10)) sfx.zip((y - YR.min) / (YR.max - YR.min)); }
+  n.dataset.y = n.textContent = y; $('#yr-dial').setAttribute('aria-valuenow', y);
+  $$('#yr-dec button').forEach(b => b.classList.toggle('is-on', Math.floor(y / 10) * 10 === +b.dataset.d));
+}
+function yearGlide(to, ms = 380) {
+  cancelAnimationFrame(YR.raf); const from = YR.v, t0 = performance.now(); to = Math.max(YR.min, Math.min(YR.max, Math.round(to)));
+  if (REDUCED || !ms) return yearShow(to);
+  const step = t => { const k = Math.min(1, (t - t0) / ms); yearShow(from + (to - from) * (1 - (1 - k) ** 3)); if (k < 1) YR.raf = requestAnimationFrame(step); };
+  YR.raf = requestAnimationFrame(step);
+}
+function yearReset() {
+  yearBuild(); cancelAnimationFrame(YR.raf); YR.touched = false;
+  $('#year-box').hidden = false; $('#year-box').classList.remove('is-done', 'is-good'); $('#yr-me').hidden = true; $('#yr-num').dataset.y = '';
+  yearShow(1990); yearLock(true);
+}
+function yearLock(on) { $$('#year-box button').forEach(b => { b.disabled = on; }); $('#year-box').classList.toggle('is-locked', on); }
+const yearMove = to => { if (G.phase !== 'playing' || G.cfg.mode !== 'year') return; YR.touched = true; yearGlide(to); };
+function yearSubmit() {
+  if (G.phase !== 'playing') return;
+  cancelAnimationFrame(YR.raf); yearShow(Math.round(YR.v));
+  G.guess = Math.round(YR.v); G.gap = Math.abs(G.guess - G.song.year);
+  finishRound(G.gap <= YEAR_NEAR, G.gap <= YEAR_NEAR ? 'right' : 'wrong', $('#yr-num'));
+}
+// La précision compte pour les trois quarts, la rapidité pour le reste ; pile poil : moitié en plus
+function yearPoints() {
+  const left = Math.max(0, G.dur - (performance.now() - G.t0) / 1000) / G.dur;
+  return Math.round((YEAR_PTS[G.gap] || 0) * (.75 + .25 * left) * (G.gap === 0 ? 1.5 : 1) * (G.hint ? .7 : 1) / 10) * 10;
+}
+// Le cadran file jusqu'à la bonne année ; un repère reste là où on avait visé
+function yearReveal(year) {
+  yearLock(true); const me = $('#yr-me'); $('#year-box').classList.add('is-done'); $('#year-box').classList.toggle('is-good', G.gap != null && G.gap <= YEAR_NEAR);
+  me.hidden = !G.guess || G.guess === year; if (G.guess) me.style.left = `${(G.guess - YR.min) * YR.w}px`;
+  setTimeout(() => { if (G.phase === 'reveal') yearGlide(year, 900); }, 250);
+}
+
 /* ----- N'oubliez pas les paroles : paroles récupérées à la volée (LRCLIB), un mot à retrouver ----- */
 const lyricsCache = new Map();
 const STOP = new Set('avec dans pour mais plus tout tous toute comme quand nous vous elle elles ils leur leurs mon mes ton tes son ses notre votre cette cela ceux celle encore jamais toujours rien bien trop tres sans sous vers chez the and you your that this with what when where have just like dont cant will from they them there been were into baby yeah ohoh oooh nana lala'.split(' '));
@@ -1492,7 +1551,7 @@ async function startRound() {
   paintFever();
   const roulette = tw ? twistShow($('#tw'), tw, () => token === G.token) : null;
   if (G.i === G.hikeAt) hikerCome();
-  $('#game-title').textContent = G.cfg.daily ? 'Chanson mystère du jour' : G.cfg.mode === 'type' ? 'Trouve le titre et l’artiste' : G.cfg.mode === 'stems' ? 'Maintiens le disque pour écouter' : G.cfg.mode === 'lyrics' ? 'Trouve le mot qui manque' : 'Quelle est cette chanson ?';
+  $('#game-title').textContent = G.cfg.daily ? 'Chanson mystère du jour' : G.cfg.mode === 'type' ? 'Trouve le titre et l’artiste' : G.cfg.mode === 'stems' ? 'Maintiens le disque pour écouter' : G.cfg.mode === 'lyrics' ? 'Trouve le mot qui manque' : G.cfg.mode === 'year' ? 'En quelle année\u00A0?' : 'Quelle est cette chanson ?';
   G.holding = false;
   if (!G.cfg.daily) say(G.hiker ? 'Trouve, et il monte !' : G.qod ? 'Quitte ou double !' : G.lastX2 ? 'La dernière compte double !' : isLast() && G.i > 0 && !G.cfg.endless ? HOST_LINES.last() : HOST_LINES.start(G.i + 1));
   else say('3 essais, pas un de plus !');
@@ -1505,9 +1564,10 @@ async function startRound() {
   hintBtn.hidden = !!G.cfg.daily || G.cfg.mode === 'stems';
   hintBtn.disabled = true;
   renderJokers();
-  $('#hint-label').textContent = G.cfg.mode === 'type' ? 'Indice −30 %' : '50/50 −30 %';
+  $('#hint-label').textContent = G.cfg.mode === 'type' ? 'Indice −30 %' : G.cfg.mode === 'year' ? 'Titre −30 %' : '50/50 −30 %';
 
   $('#lyric').hidden = true;
+  $('#year-box').hidden = true; G.guess = G.gap = null;
   const { song, pv, ly } = await resolveRound(G.i);
   if (roulette) await roulette;   // la roue va au bout avant que la musique parte
   if (token !== G.token) return;
@@ -1531,6 +1591,8 @@ async function startRound() {
     $('#suggest').innerHTML = '';
     $('#attempts').hidden = !G.cfg.daily;
     renderAttempts();
+  } else if (G.cfg.mode === 'year') {
+    yearReset();
   } else if (G.cfg.mode === 'lyrics' && ly) {
     G.ly = ly;
     renderLyric(ly, false);
@@ -1564,7 +1626,7 @@ async function startRound() {
     // Pas d'extrait (hors ligne, bloqué…) : on joue avec des indices et un beat au bon tempo.
     startBeat(song.bpm);
     $('#clues').hidden = false;
-    $('#clues').innerHTML = `<span class="clue">Année <b>${song.year}</b></span><span class="clue">${esc(song.genre)}</span>`;
+    $('#clues').innerHTML = G.cfg.mode === 'year' ? `<span class="clue"><b>${esc(song.title)}</b> · ${esc(song.artist)}</span>` : `<span class="clue">Année <b>${song.year}</b></span><span class="clue">${esc(song.genre)}</span>`;
     $('#stage-status').textContent = 'Pas d’extrait : aide-toi des indices';
   } else {
     $('#stage-status').textContent = '';
@@ -1574,7 +1636,7 @@ async function startRound() {
   G.t0 = performance.now();
   G.lastSec = null;
   disc.classList.add('is-spinning');
-  $$('.choice').forEach(b => { b.disabled = false; });
+  $$('.choice').forEach(b => { b.disabled = false; }); yearLock(false);
   hintBtn.disabled = false;
   renderJokers();
   if (G.cfg.mode === 'type' && matchMedia('(pointer: fine)').matches) $('#type-input').focus();
@@ -1608,12 +1670,13 @@ function loop(token) {
       n.classList.remove('is-low'); void n.offsetWidth; n.classList.add('is-low');
     }
   }
-  if (left <= 0) return finishRound(false, 'timeout');
+  if (left <= 0) return G.cfg.mode === 'year' && YR.touched ? yearSubmit() : finishRound(false, 'timeout');   // une année choisie compte, même sans avoir validé
   requestAnimationFrame(() => loop(token));
 }
 
 function points() {
   if (G.cfg.mode === 'stems') return rapidPoints();
+  if (G.cfg.mode === 'year') return yearPoints();
   const left = Math.max(0, G.dur - (performance.now() - G.t0) / 1000);
   const base = 100 + 900 * (left / G.dur);
   const hintMult = G.hint ? .7 : 1;
@@ -1646,6 +1709,7 @@ function finishRound(ok, reason, sourceEl) {
     missionEvent('combo', G.combo);
     if (elapsed < 5) missionEvent('fast5');
     if (G.cfg.mode === 'type') missionEvent('typeFound');
+    if (G.cfg.mode === 'year') { missionEvent('yearHit'); if (G.gap === 0) { store.stats.years = (store.stats.years || 0) + 1; setTimeout(() => { popCombo(`PILE POIL !<small>${song.year}, bravo !</small>`, true); confetti(50); }, G.combo === FEVER_AT ? 2100 : 260); } }
     if (G.tw) { store.stats.folie++; missionEvent('folie'); }
     if (G.cfg.endless) missionEvent('run', G.results.filter(r => r.ok).length + 1);
     if (!G.cfg.daily && !G.fever && G.combo >= FEVER_AT && !isLast()) setTimeout(feverOn, 420);
@@ -1680,7 +1744,8 @@ function finishRound(ok, reason, sourceEl) {
   }
   if (G.cfg.endless && ok && G.i % STATION === STATION - 1) station();
   if (G.cfg.mode === 'lyrics' && G.ly) renderLyric(G.ly, true);
-  G.results.push({ song, ok, pts, time: elapsed, art: G.pv?.art || knownArt(song.id) });
+  if (G.cfg.mode === 'year') yearReveal(song.year);
+  G.results.push({ song, ok, pts, time: elapsed, art: G.pv?.art || knownArt(song.id), guess: G.guess });
   if (G.tw && !rapid && !player.muted && G.pv) { const u = G.pv.url, tk = G.token; fxStop(); setTimeout(() => { if (tk === G.token && G.phase === 'reveal') playPreview(u); }, 260); }   // récompense : la vraie chanson, enfin
   $('#tw-tag').hidden = true;
   if (G.cfg.multi && MP.stolenBy && MP.stolenBy.round === G.i) {
@@ -1723,6 +1788,11 @@ function finishRound(ok, reason, sourceEl) {
     : reason === 'timeout' ? 'Temps écoulé !' : 'Presque !';
   $('#reveal-title').textContent = ok ? song.title : `Réponse : ${song.title}`;
   $('#reveal-artist').textContent = `${song.artist} · ${song.year}${ok && pts ? ` · +${fmt(pts)} pts` : ''}`;
+  if (G.cfg.mode === 'year') {   // ici, c'est l'année qu'on cherchait
+    v.textContent = G.gap == null ? 'Temps écoulé !' : G.gap === 0 ? 'Pile poil !' : ok ? `À ${plural(G.gap, 'an', 'ans')} près !` : `Raté de ${plural(G.gap, 'an', 'ans')}…`;
+    $('#reveal-title').textContent = `C’était en ${song.year}${G.gap ? ` · tu as dit ${G.guess}` : ''}`;
+    $('#reveal-artist').textContent = `${song.title} · ${song.artist}${ok && pts ? ` · +${fmt(pts)} pts` : ''}`;
+  }
   $('#reveal').className = `feedback ${ok ? 'is-ok' : 'is-ko'}`;
   $('#reveal').hidden = false;
   $('#screen-game').classList.add('is-reveal');
@@ -1794,9 +1864,9 @@ const HOST_LINES = {
   end: ratio => ratio >= .8 ? 'Quelle partie, bravo !' : ratio >= .5 ? 'Belle partie !' : 'On remet ça ?',
 };
 
-/* ================= PISTE PAR PISTE : écoute au doigt + stems ================= */
+/* ================= CRESCENDO : écoute au doigt, les instruments arrivent un par un ================= */
 const RAPID_MAX = 12;            // secondes d'écoute avant que la jauge soit pleine
-// Piste par piste : on part de la rythmique, la voix arrive en dernier
+// On part de la rythmique, la voix arrive en dernier
 const STEMS = [
   { id: 'drums', label: 'Batterie', icon: 'g-drum', cost: 0 },
   { id: 'bass', label: 'Basse', icon: 'g-bass', cost: 100 },
@@ -2067,7 +2137,10 @@ function useHint() {
   say(HOST_LINES.hint(), 'wink');
   $('#btn-hint').disabled = true;
   sfx.tap();
-  if (G.cfg.mode === 'type') {
+  if (G.cfg.mode === 'year') {
+    $('#clues').hidden = false;
+    $('#clues').innerHTML = `<span class="clue"><b>${esc(G.song.title)}</b> · ${esc(G.song.artist)}</span>`;
+  } else if (G.cfg.mode === 'type') {
     // Indice volontairement léger : la forme du titre et sa première lettre, rien sur l'artiste
     const words = G.song.title.replace(/\(.*?\)|\[.*?\]/g, '').trim().split(/\s+/);
     const shape = words.map((w, k) => (k === 0 ? w[0] : '·') + '·'.repeat(Math.max(0, Math.min(w.length - 1, 8)))).join(' ');
@@ -2303,7 +2376,7 @@ function endGame() {
   $('#res-pass').hidden = !G.rider;
   if (G.rider) { $('#rp-char').innerHTML = charHTML(G.rider, { head: true, mood: 'grin' }); $('#rp-name').textContent = G.rider.name; $('#rp-say').textContent = `« ${pickOne(RIDE_WORDS)} »`; $('#rp-cta').innerHTML = isOwned('skin', G.rider.id) ? 'Voir' : skinPriceTag(G.rider); paintStage($('#res-pass'), G.rider); }
   $('#res-title').textContent = G.cfg.daily ? (found ? 'Défi réussi !' : 'Défi raté…') : award.name;
-  $('#res-kicker').textContent = G.cfg.daily ? 'Défi du jour' : `${catById(G.cfg.cat).name} · ${run ? 'survie' : G.cfg.mode === 'type' ? 'saisie' : G.cfg.mode === 'stems' ? 'piste par piste' : G.cfg.mode === 'lyrics' ? 'paroles' : '4 choix'}`;
+  $('#res-kicker').textContent = G.cfg.daily ? 'Défi du jour' : `${catById(G.cfg.cat).name} · ${run ? 'survie' : G.cfg.mode === 'lyrics' ? 'paroles' : modeShort(G.cfg.mode).toLowerCase()}`;
   $('#res-record').hidden = !record;
   $('#res-acc').textContent = `${Math.round(ratio * 100)} %`;
   $('#res-acc-label').textContent = ratio === 1 ? 'Parfait' : ratio >= .8 ? 'Génial' : ratio >= .5 ? 'Bien' : 'Précision';
@@ -2323,7 +2396,7 @@ function endGame() {
   $('#recap').innerHTML = G.results.map((r, i) => `
     <li class="${r.ok ? 'ok' : 'ko'}" style="animation-delay:${.15 + i * .05}s">
       <span class="recap-art">${coverHTML(r.song, r.art)}</span>
-      <span class="recap-txt"><b>${esc(r.song.title)}</b><span>${esc(r.song.artist)} · ${r.song.year}</span></span>
+      <span class="recap-txt"><b>${esc(r.song.title)}</b><span>${esc(r.song.artist)} · ${r.song.year}${r.guess ? ` (toi : ${r.guess})` : ''}</span></span>
       <span class="recap-pts">${r.ok ? (G.cfg.daily ? 'Trouvé' : `+${fmt(r.pts)}`) : '—'}</span>
     </li>`).join('');
   $('#btn-replay').textContent = G.cfg.daily ? 'Accueil' : G.cfg.multi ? 'Salon' : 'Rejouer';
@@ -3705,7 +3778,7 @@ function refreshScreen() {
 }
 
 /* ================= MISSIONS ================= */
-const MISSION_ICON = { found: 'note', combo: 'flame', fast5: 'clock', typeFound: 'keyboard', game: 'headphones', score: 'xp', catGame: 'target', noHint: 'bulb', dailyWin: 'mystery', opened: 'booster', fever: 'flame', folie: 'mystery', rider: 'heart', run: 'clock' };
+const MISSION_ICON = { found: 'note', combo: 'flame', fast5: 'clock', typeFound: 'keyboard', yearHit: 'clock', game: 'headphones', score: 'xp', catGame: 'target', noHint: 'bulb', dailyWin: 'mystery', opened: 'booster', fever: 'flame', folie: 'mystery', rider: 'heart', run: 'clock' };
 let misTicker = null;
 function renderMissionsSheet() {
   const M = ensureMissions();
@@ -4055,7 +4128,7 @@ const ONB_SCENE = {
 // Chaque scène a son petit scénario, rejoué en boucle tant que l'écran est affiché
 const ONB_PLAY = {
   start(el, at) {
-    const f = $('.ob-finger', el), card = $('.ob-card', el), ks = ['choice', 'type', 'stems'], paint = k => { const m = MODES[ks[k % ks.length]]; card.style.setProperty('--mc', m.color); card.style.setProperty('--ml', m.lip); $('.mb-ico', card).innerHTML = ico(m.icon); $('.mb-txt b', card).textContent = m.name; };
+    const f = $('.ob-finger', el), card = $('.ob-card', el), ks = ['choice', 'year', 'type'], paint = k => { const m = MODES[ks[k % ks.length]]; card.style.setProperty('--mc', m.color); card.style.setProperty('--ml', m.lip); $('.mb-ico', card).innerHTML = ico(m.icon); $('.mb-txt b', card).textContent = m.name; };
     paint(0); f.className = 'ob-finger';
     [0, 1, 2].forEach(n => { at(700 + n * 1300, () => f.classList.add('at-change')); at(1250 + n * 1300, () => onbTap(f, $('.mb-change', card), () => paint(n + 1))); });
     at(4500, () => { f.classList.remove('at-change'); f.classList.add('at-play'); }); at(5200, () => onbTap(f, $('.big-play', card), () => { const c = $('.camp', el); c.classList.remove('is-honk'); void c.offsetWidth; c.classList.add('is-honk'); }));
@@ -4353,14 +4426,14 @@ function mpOnMsg(m) {
   else if (m.t === 'steal' || m.t === 'stolen') { mpOnSteal(m); return; }
   else if (m.t === 'chat') { mpAddChat(m); return; }
   else if (m.t === 'react') { mpFloat(m.e, m.name); return; }
-  else if (m.t === 'score') { const p = MP.players.get(m.id); if (p) Object.assign(p, { score: m.score, found: m.found, i: m.i, done: m.done, seen: Date.now() }, m.gid ? { gid: m.gid } : {}); renderLive(); mpMaybeNext(); if (MP.isTv) tvCheck(); if (currentScreen() === 'results' && G.cfg?.multi) renderRank(); return; }
+  else if (m.t === 'score') { const p = MP.players.get(m.id); if (p) Object.assign(p, { score: m.score, found: m.found, i: m.i, done: m.done, seen: Date.now() }, m.gid ? { gid: m.gid } : {}, 'y' in m ? { y: m.y } : {}); renderLive(); mpMaybeNext(); if (MP.isTv) tvCheck(); if (currentScreen() === 'results' && G.cfg?.multi) renderRank(); return; }
   if (MP.isTv) tvRender();
   else if (currentScreen() === 'multi') renderMulti();
 }
 // L'hôte prépare la partie : extraits disponibles en priorité, mêmes 4 réponses pour tous
 function mpStart() {
   if (!iAmHost()) return;
-  const all = shuffle(poolFor(MP.cfg.cat).slice());
+  const all = shuffle((MP.cfg.mode === 'year' ? poolFor(MP.cfg.cat).filter(yearOk) : poolFor(MP.cfg.cat)).slice());
   const pool = [...all.filter(s => hasCatalogPreview(s.id)), ...all.filter(s => !hasCatalogPreview(s.id))];
   const songs = pool.slice(0, Math.min(MP.cfg.rounds, pool.length));
   const src = poolFor(MP.cfg.cat);
@@ -4389,7 +4462,7 @@ function mpReport(done) {
   if (!MP.tx || !MP.me) return;
   Object.assign(MP.me, { score: G.score, found: G.results.filter(r => r.ok).length, i: G.results.length, done });
   const me = MP.players.get(MP.me.id); if (me) Object.assign(me, mpSelf());
-  MP.tx.send(Object.assign({ t: 'score' }, { id: MP.me.id, score: MP.me.score, found: MP.me.found, i: MP.me.i, done, gid: MP.me.gid || null }));
+  MP.tx.send(Object.assign({ t: 'score' }, { id: MP.me.id, score: MP.me.score, found: MP.me.found, i: MP.me.i, done, gid: MP.me.gid || null }, G.cfg?.mode === 'year' ? { y: G.guess } : {}));
   renderLive();
 }
 const mpRanked = () => mpPlayers().sort((a, b) => (b.score || 0) - (a.score || 0));
@@ -4476,7 +4549,7 @@ function renderMulti() {
     $('#mp-folie').checked = MP.cfg.folie !== false;
   }
   // Résumé des règles, visible par tous
-  const c = MP.cfg, mn = { choice: '4 choix', type: 'Saisie', stems: 'Piste par piste' }[c.mode || 'choice'];
+  const c = MP.cfg, mn = (MODES[c.mode] || MODES.choice).name;
   $('#mp-rules').innerHTML = `<span>${ico('g-note')}${esc(catById(c.cat).name)}</span><span>${c.rounds} manches</span><span>${mn}</span><span>${c.dur || 20} s</span>${c.board !== false ? `<span>Piques ${c.tone === 'soft' ? 'gentilles 😇' : 'trash 🤡'}</span>` : ''}${c.folie !== false ? '<span>Manches folles 🎡</span>' : ''}${c.jokers === false ? '<span>Sans jokers</span>' : ''}`;
   const ready = list.filter(p => p.ready).length, allReady = list.length >= 2 && ready === list.length;
   $('#mp-wait').textContent = list.length < 2 ? 'Invite au moins un ami avec le bouton « Inviter ».'
@@ -4504,8 +4577,9 @@ function toggleReady() {
 // salon sur le canal annuaire « DIR », lu par la liste des salons.
 const PUB_MODES = [
   { id: 'choice', l: 'C', name: '4 choix', icon: 'g-headphones' },
+  { id: 'year', l: 'A', name: 'L’année', icon: 'g-year' },
   { id: 'type', l: 'T', name: 'Saisie', icon: 'g-keyboard' },
-  { id: 'stems', l: 'S', name: 'Piste par piste', icon: 'g-bolt' },
+  { id: 'stems', l: 'S', name: 'Crescendo', icon: 'g-cresc' },
 ];
 const PUB_FAST = NO_AUTO && /[?&]fastpub\b/.test(location.search);   // tests automatisés
 const PUB_ROUNDS = PUB_FAST ? 2 : 8, PUB_GO = 3000, PUB_MAX = 12;
@@ -4516,12 +4590,12 @@ const TV_ICO = $('#mp-cast svg')?.outerHTML || '';
 const PUB = { mode: 'choice', view: 'start', dir: new Map(), dirTx: null, tick: null, sent: 0, adv: 0, listT: null };
 const pubCode = (mode, cat) => `P${(PUB_MODES.find(m => m.id === mode) || PUB_MODES[0]).l}${String(Math.max(0, CATS.findIndex(c => c.id === cat))).padStart(3, '0')}`;
 function pubParse(code) {
-  const m = /^P([CTS])(\d{3})$/.exec(code || '');
+  const m = /^P([CATS])(\d{3})$/.exec(code || '');
   if (!m) return null;
   const mode = PUB_MODES.find(x => x.l === m[1]), cat = CATS[+m[2]];
   return mode && cat ? { code, mode: mode.id, cat: cat.id } : null;
 }
-const pubCfg = pub => ({ cat: pub.cat, rounds: PUB_ROUNDS, mode: pub.mode, dur: pub.mode === 'type' ? 25 : 20, board: true, tone: 'soft', jokers: true, folie: true });
+const pubCfg = pub => ({ cat: pub.cat, rounds: PUB_ROUNDS, mode: pub.mode, dur: pub.mode === 'type' || pub.mode === 'year' ? 25 : 20, board: true, tone: 'soft', jokers: true, folie: true });
 // On ne lance un joueur dans la partie que s'il est dans le salon (pas s'il est parti en boutique…)
 const pubCanPlay = () => !MP.inGame && ['multi', 'results'].includes(currentScreen());
 // Les heures ne sont pas les mêmes d'un téléphone à l'autre : on transmet des durées restantes
@@ -4581,7 +4655,7 @@ function pubGameOver(st, now) {
   if (now - (st.startedAt || now) < 6000) return false;   // le temps que chacun annonce qu'il joue
   const ps = mpPeople().filter(p => p.gid === st.gid);
   if (!ps.length || ps.every(p => p.done)) return true;
-  const per = ((pubParse(MP.code)?.mode === 'type' ? 25 : 20) + 16) * 1000;
+  const per = ((['type', 'year'].includes(pubParse(MP.code)?.mode) ? 25 : 20) + 16) * 1000;
   return now - st.startedAt > (st.tot || PUB_ROUNDS) * per + 20000;   // filet si un joueur a disparu
 }
 function pubTick() {
@@ -4834,12 +4908,19 @@ function tvRender() {
   }
   if (TVM.phase === 'reveal' && s) {
     const found = ps.filter(p => (p.found || 0) > (TVM.base[p.id] || 0));
+    if (g.mode === 'year') {   // chacun est placé selon l'écart avec la bonne année
+      const near = ps.slice().sort((a, b) => Math.abs((a.y || 0) - s.year) - Math.abs((b.y || 0) - s.year));
+      body.innerHTML = `<div class="tv-reveal is-year"><div class="tv-cover">${coverHTML(s)}</div><div class="tv-rv-txt"><small>C’était en…</small><h1>${s.year}</h1><h2>${esc(s.title)} · ${esc(s.artist)}</h2>
+      <div class="tv-years">${near.map(p => { const d = p.y ? Math.abs(p.y - s.year) : null; return `<span class="${d === 0 ? 'is-top' : d != null && d <= YEAR_NEAR ? 'is-ok' : 'is-ko'}">${av(p)}<b>${esc(p.name)}</b><em>${p.y || '—'}</em><i>${d == null ? 'pas répondu' : d === 0 ? 'pile poil !' : `${plural(d, 'an', 'ans')} d’écart`}</i></span>`; }).join('')}</div>
+</div></div>`;
+      return;
+    }
     body.innerHTML = `<div class="tv-reveal"><div class="tv-cover">${coverHTML(s)}</div><div class="tv-rv-txt"><small>C’était…</small><h1>${esc(s.title)}</h1><h2>${esc(s.artist)} · ${s.year}</h2>
       <div class="tv-found">${found.length ? found.map(p => `<span>${av(p)}${esc(p.name)}</span>`).join('') : '<span class="tv-none">Personne n’a trouvé !</span>'}</div>
 </div></div>`;
     return;
   }
-  body.innerHTML = `<div class="tv-play">${TVM.tw ? `<div class="tv-twist" style="--c:${TWISTS[TVM.tw].c}">${ico(TWISTS[TVM.tw].icon)}${TWISTS[TVM.tw].name} · points ×2</div>` : TVM.round && TVM.round === g.songs.length - 1 && g.folie !== false ? '<div class="tv-twist" style="--c:#E5484D">Dernière chanson · points ×2</div>' : ''}<h1>Quelle est cette chanson&nbsp;?</h1><p class="tv-status">${answered}/${ps.length} ont répondu</p></div>`;
+  body.innerHTML = `<div class="tv-play">${TVM.tw ? `<div class="tv-twist" style="--c:${TWISTS[TVM.tw].c}">${ico(TWISTS[TVM.tw].icon)}${TWISTS[TVM.tw].name} · points ×2</div>` : TVM.round && TVM.round === g.songs.length - 1 && g.folie !== false ? '<div class="tv-twist" style="--c:#E5484D">Dernière chanson · points ×2</div>' : ''}<h1>${g.mode === 'year' ? 'C’est sorti en quelle année' : 'Quelle est cette chanson'}&nbsp;?</h1><p class="tv-status">${answered}/${ps.length} ont répondu</p></div>`;
 }
 
 /* Chat & réactions du salon */
@@ -4962,6 +5043,23 @@ $('#btn-replay-audio').addEventListener('click', () => {
   setTimeout(() => b.classList.remove('is-playing'), 1600);
 });
 const holdEl = $('#hold');
+// Cadran des années : glisser avec élan, décennies, − et + (rester appuyé pour défiler)
+{
+  const dial = $('#yr-dial'); let d = null;
+  dial.addEventListener('pointerdown', e => { if (G.phase !== 'playing' || G.cfg?.mode !== 'year') return; e.preventDefault(); cancelAnimationFrame(YR.raf); dial.setPointerCapture?.(e.pointerId); YR.touched = true; d = { x: e.clientX, v: YR.v, lx: e.clientX, lt: performance.now(), s: 0, moved: false }; });
+  dial.addEventListener('pointermove', e => { if (!d) return; const now = performance.now(), dt = Math.max(8, now - d.lt); if (Math.abs(e.clientX - d.x) > 4) d.moved = true; d.s = d.s * .6 + (e.clientX - d.lx) / dt * .4; d.lx = e.clientX; d.lt = now; yearShow(d.v - (e.clientX - d.x) / YR.w); });
+  const up = e => { if (!d) return; const q = d; d = null; if (!q.moved) { const r = dial.getBoundingClientRect(); return yearGlide(YR.v + (e.clientX - r.left - r.width / 2) / YR.w, 260); } yearGlide(YR.v - (performance.now() - q.lt > 90 ? 0 : q.s) * 170 / YR.w, 420); };
+  ['pointerup', 'pointercancel'].forEach(n => dial.addEventListener(n, up));
+  dial.addEventListener('keydown', e => { const k = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -10, PageUp: 10 }[e.key]; if (k) { e.preventDefault(); yearMove(Math.round(YR.v) + k); } else if (e.key === 'Enter') { e.preventDefault(); yearSubmit(); } });
+  $('#yr-dec').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return; const D = +b.dataset.d, y = Math.round(YR.v); yearMove(Math.floor(y / 10) * 10 === D ? y : D + 5); });
+  [['#yr-minus', -1], ['#yr-plus', 1]].forEach(([sel, k]) => {
+    const b = $(sel), stop = () => { clearTimeout(YR.hold); clearInterval(YR.hold); };
+    b.addEventListener('pointerdown', () => { stop(); if (b.disabled) return; YR.touched = true; const go = () => { cancelAnimationFrame(YR.raf); yearShow(Math.round(YR.v) + k); }; go(); YR.hold = setTimeout(() => { YR.hold = setInterval(() => { if (G.phase !== 'playing') return stop(); go(); }, 85); }, 380); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(n => b.addEventListener(n, stop));
+    b.addEventListener('click', e => { if (!e.detail && !b.disabled) yearMove(Math.round(YR.v) + k); });   // clavier et lecteurs d'écran
+  });
+  $('#yr-ok').addEventListener('click', () => { sfx.tap(); yearSubmit(); });
+}
 holdEl.addEventListener('pointerdown', e => { if (G.cfg?.mode !== 'stems') return; e.preventDefault(); holdEl.setPointerCapture?.(e.pointerId); holdStart(); });
 ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => holdEl.addEventListener(ev, holdEnd));
 holdEl.addEventListener('contextmenu', e => { if (G.cfg?.mode === 'stems') e.preventDefault(); });
@@ -5262,7 +5360,7 @@ document.addEventListener('visibilitychange', () => {
 });
 document.addEventListener('pointerdown', wakeAudio, { passive: true });
 
-if (/[?&]debug\b/.test(location.search)) Object.assign(window, { __tvStart: tvStart, __tvCheck: tvCheck }), window.__PQ = { audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, FX, MP, TVM, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements };
+if (/[?&]debug\b/.test(location.search)) Object.assign(window, { __tvStart: tvStart, __tvCheck: tvCheck }), window.__PQ = { audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, FX, MP, TVM, YR, yearShow, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements };
 // Le son se débloque au tout premier toucher, quel que soit l'endroit (iOS / WebView)
 ['pointerdown', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { once: true, passive: true }));
 ensureMissions();
