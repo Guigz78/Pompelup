@@ -128,7 +128,7 @@ window.PompeCamp = (() => {
     <div class="game-meta">
       <span class="game-round" id="game-round">Manche 1/10</span>
       <span class="fever" id="fever" role="img" aria-label="Fièvre : 3 bonnes réponses d’affilée doublent les points"><i class="fv-i"><svg class="ico"><use href="#i-flame"/></svg></i><i class="fv-i"><svg class="ico"><use href="#i-flame"/></svg></i><i class="fv-i"><svg class="ico"><use href="#i-flame"/></svg></i><b>Fièvre</b></span>
-      <span class="game-score" aria-live="polite"><b class="mult" id="mult" hidden>×2</b><svg class="ico"><use href="#i-xp"/></svg><span id="game-score">0</span></span>
+      <span class="game-score" aria-live="polite"><b class="mult" id="mult" hidden>×2</b><svg class="ico"><use href="#i-xp"/></svg><span id="game-score">0</span><span class="pot" id="pot" role="img" aria-label="Cagnotte"><i class="coin"></i><b id="pot-n">0</b></span></span>
     </div>
     <div class="mp-live" id="mp-live" hidden></div>
     <div class="mp-react" id="mp-react" hidden></div>
@@ -162,6 +162,7 @@ window.PompeCamp = (() => {
           <div class="timer-num" id="timer-num" aria-live="off">20</div>
         </div>
       </div>
+      <span class="rd-front" id="rd-front" aria-hidden="true"></span>
       <div class="hiker" id="hiker" aria-hidden="true" hidden></div>
       <div class="stage-status" id="stage-status">On démarre…</div>
       <div class="tw-tag" id="tw-tag" hidden></div>
@@ -208,6 +209,7 @@ window.PompeCamp = (() => {
           <button class="joker jk-x2" id="jk-x2" type="button" aria-label="Joker double points"><span class="jk-ico">×2</span><span class="jk-lbl">Points doublés</span><b id="jk-x2-n">0</b></button>
           <button class="joker jk-steal" id="jk-steal" type="button" aria-label="Joker voleur de points"><svg class="ico"><use href="#i-g-bolt"/></svg><span class="jk-lbl">Voleur</span><b id="jk-steal-n">0</b></button>
         </div>
+        <button class="stop-btn" id="btn-stop" type="button" hidden><span class="st-oct" aria-hidden="true">STOP</span><span class="st-txt"><b><span class="sr-only">STOP, </span>J’encaisse</b><small><i class="coin"></i><span id="stop-n">0</span></small></span></button>
       </div>
     </div>
 
@@ -220,7 +222,7 @@ window.PompeCamp = (() => {
           <div class="reveal-artist" id="reveal-artist"></div>
         </div>
       </div>
-      <button class="btn btn-block btn-next" id="btn-next" type="button" hidden><span>Continuer</span><i id="next-progress"></i></button>
+      <div class="fb-btns"><button class="btn btn-red btn-stop2" id="btn-stop2" type="button" hidden>STOP<small><i class="coin"></i><span id="stop2-n">0</span></small></button><button class="btn btn-block btn-next" id="btn-next" type="button" hidden><span>Continuer</span><i id="next-progress"></i></button></div>
     </div>
   </section>
 
@@ -246,6 +248,19 @@ window.PompeCamp = (() => {
     </div>
   </div>
 
+  <!-- ================= SURVIE : STOP OU ENCORE ================= -->
+  <div class="qod sto" id="sto" role="dialog" aria-modal="true" aria-labelledby="sto-t" hidden>
+    <div class="qod-in">
+      <div class="qod-art sto-art" id="sto-art" aria-hidden="true"><i class="sto-way"></i><span class="qod-bus" id="sto-bus"></span><span class="sto-sign"><i>STOP</i></span></div>
+      <h2 class="qod-t gv" id="sto-t">Stop ou encore&nbsp;?</h2>
+      <div class="sto-gift" id="sto-gift" hidden></div>
+      <div class="sto-pot"><small>Ta cagnotte</small><b><i class="coin"></i><span id="sto-pot">0</span></b></div>
+      <div class="sto-next" id="sto-next"></div>
+      <p class="qod-p">En panne, tu ne gardes que <b id="sto-half">0</b>.</p>
+      <div class="sto-btns"><button class="btn btn-red" id="sto-stop" type="button">STOP<small id="sto-win">J’encaisse 0</small></button><button class="btn btn-green" id="sto-go" type="button">ENCORE&nbsp;!</button></div>
+    </div>
+  </div>
+
   <!-- ================= RÉSULTATS ================= -->
   <section class="screen" id="screen-results" aria-label="Résultats">
     <div class="res-hero">
@@ -263,7 +278,7 @@ window.PompeCamp = (() => {
     <section class="panel mp-rank" id="mp-rank" hidden></section>
     <div class="res-pub" id="res-pub" hidden><span class="res-pub-n" id="res-pub-n">0/1</span><span class="res-pub-t"><b id="res-pub-t">0/1 prêt pour la suivante</b><small>La partie suivante commence quand tout le monde est prêt.</small></span><span class="res-pub-btns"><button class="btn btn-sm btn-outline" id="res-pub-leave" type="button">Quitter</button><button class="btn btn-sm btn-green" id="res-pub-ready" type="button">Je suis prêt</button></span></div>
     <div class="rcards">
-      <div class="rcard rc-gold"><div class="rc-head">Score</div><div class="rc-body"><svg class="ico"><use href="#i-xp"/></svg><b id="res-score">0</b></div></div>
+      <div class="rcard rc-gold"><div class="rc-head" id="res-score-label">Score</div><div class="rc-body"><svg class="ico"><use id="res-score-ico" href="#i-xp"/></svg><b id="res-score">0</b></div></div>
       <div class="rcard rc-green"><div class="rc-head" id="res-acc-label">Précision</div><div class="rc-body"><svg class="ico"><use href="#i-target"/></svg><b id="res-acc">0 %</b></div></div>
       <div class="rcard rc-blue"><div class="rc-head" id="res-speed-label">Rapidité</div><div class="rc-body"><svg class="ico"><use href="#i-clock"/></svg><b id="res-time">–</b></div></div>
     </div>

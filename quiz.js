@@ -340,6 +340,8 @@ const ACHS = [
     tiers: [[3, { coins: 60 }], [20, { boosters: 2 }], [60, { gold: 1 }]] },
   { id: 'years', icon: 'g-year', color: 'teal', name: 'Machine à remonter le temps', label: n => `Trouve ${plural(n, 'année', 'années')} pile poil`, val: () => store.stats.years || 0,
     tiers: [[1, { coins: 60 }], [15, { boosters: 2 }], [60, { gold: 1 }]] },
+  { id: 'pot', icon: 'g-stop', color: 'red', name: 'Sang-froid', label: n => `Encaisse une cagnotte de ${n} jetons en Survie`, val: () => store.stats.pot || 0,
+    tiers: [[50, { coins: 60 }], [200, { boosters: 1 }], [600, { gold: 1 }]] },
   { id: 'run', icon: 'g-wheel', color: 'orange', name: 'Increvable', label: n => `Trouve ${n} chansons dans une Survie`, val: () => store.bestRun || 0,
     tiers: [[10, { coins: 100 }], [25, { boosters: 2 }], [50, { gold: 1 }]] },
   { id: 'level', icon: 'g-crown', color: 'gold', name: 'Légende vivante', label: n => `Atteins le niveau ${n}`, val: () => levelOf(store.xp).lvl,
@@ -791,6 +793,8 @@ const sfx = {
   booster: () => { [84, 88, 91, 96].forEach((m, i) => bell(m, i * .05, .06, .9)); pad([72, 76, 79], 0, .02, 1.2); },
   needle: () => { noise(.08, 2500, 1800, .05, 'highpass'); tone(90, .18, 'sine', .08, .02, 55); },
   whoosh: () => noise(.5, 500, 2200, .07, 'bandpass'),
+  cash: () => { [84, 88, 91, 96, 100, 103, 108].forEach((m, i) => bell(m, i * .055, .065, .6)); noise(.3, 6000, 9000, .04, 'highpass'); },
+  thunder: () => { noise(1.3, 220, 60, .5, 'lowpass'); noise(.12, 2600, 700, .16, 'bandpass'); },
   // Le disque glisse hors de la pochette ; la plaque certifiée claque dessus
   slide: () => { noise(.34, 1500, 4200, .055, 'highpass'); tone(150, .16, 'sine', .07, .3, 90); },
   stamp: () => { tone(120, .16, 'sine', .22, 0, 52); noise(.06, 5200, 2400, .16, 'bandpass'); [96, 103, 108].forEach((m, i) => bell(m, .015 + i * .018, .045, .7)); },
@@ -1008,7 +1012,7 @@ const MODES = {
   type: { name: 'Saisie', desc: 'Écris le titre ou le nom du chanteur.', icon: 'g-keyboard', color: '#7B5CFF', lip: '#5A3DE0', land: 'neige' },
   stems: { name: 'Crescendo', desc: 'Les instruments arrivent un par un, la voix en dernier.', icon: 'g-cresc', color: '#FF4FA3', lip: '#D6307F', land: 'ville' },
   lyrics: { name: 'N’oubliez pas les paroles', desc: 'Trouve le mot qui manque dans la chanson.', icon: 'g-mic', color: '#F08A00', lip: '#C46D00', land: 'foret' },
-  survie: { name: 'Survie', desc: '3 roues de secours, une route sans fin. Tiens le plus longtemps possible !', icon: 'g-wheel', color: '#E5484D', lip: '#B4282D', land: 'canyon' },
+  survie: { name: 'Survie', desc: 'Chaque chanson remplit ta cagnotte. Dis STOP avant la panne\u00A0!', icon: 'g-wheel', color: '#E5484D', lip: '#B4282D', land: 'canyon' },
 };
 const modeOf = () => MODES[store.prefs.mode] ? store.prefs.mode : 'choice', modeShort = id => (MODES[id] || MODES.choice).short || (MODES[id] || MODES.choice).name;
 function renderModeBanner() {
@@ -1157,13 +1161,14 @@ const NO_AUTO = /[?&]noauto\b/.test(location.search);   // tests automatisés un
 function startGame(cfg) {
   unlockAudio();
   const pool = cfg.daily ? cfg.candidates.slice() : cfg.fixed ? cfg.fixed.map(id => SONG.get(id)).filter(Boolean) : shuffle((cfg.mode === 'year' ? poolFor(cfg.cat).filter(yearOk) : poolFor(cfg.cat)).slice());
+  if (cfg.endless) pool.splice(0, pool.length, ...runOrder(pool));
   const rounds = cfg.endless ? Math.ceil(pool.length * .85) : Math.min(cfg.rounds, pool.length), solo = !cfg.multi && !cfg.daily;
   Object.assign(G, {
     cfg, token: G.token + 1, phase: 'loading',
     songs: pool.slice(0, rounds), spares: cfg.fixed ? [] : pool.slice(rounds, rounds + (cfg.mode === 'lyrics' ? 40 : 12)),
     i: 0, score: 0, combo: 0, bestCombo: 0, results: [], boostersWon: 0, hintUsed: false, jkUsed: {}, x2: false,
     dur: cfg.dur || (cfg.daily ? 30 : cfg.mode === 'type' || cfg.mode === 'year' ? 25 : 20),
-    fever: false, tw: null, lastX2: false, qod: false, qodAsked: false, qodBonus: 0, hiker: null, rider: null, rideCoins: 0, lives: LIVES,
+    fever: false, tw: null, lastX2: false, qod: false, qodAsked: false, qodBonus: 0, hiker: null, rider: null, rideCoins: 0, lives: LIVES, pot: 0, gain: 0, out: null, station: -1,
     plan: solo && (store.settings.folie === false || store.games < 1) ? {} : twistPlan(cfg, rounds),   // la toute première partie reste simple
     hikeAt: solo && store.games >= 2 ? (cfg.endless ? 5 : rounds >= 15 ? 6 : rounds >= 10 ? 4 : rounds >= 5 ? 1 : -1) : -1,
     qodOk: solo && !cfg.endless && rounds >= 5 && store.games >= 1,
@@ -1173,6 +1178,7 @@ function startGame(cfg) {
   $('#game-score').dataset.v = 0;
   $('#game-gauge').hidden = !!cfg.daily;
   $('.game-score').hidden = !!cfg.daily;
+  $('#screen-game').classList.toggle('is-survie', !!cfg.endless); $('#sto').hidden = $('#btn-stop').hidden = $('#btn-stop2').hidden = true; potShow(true); runWeather(null);
   $('#lives').hidden = !cfg.endless; if (cfg.endless) { $('#game-gauge').hidden = true; $('#lives').innerHTML = Array.from({ length: LIVES }, () => `<img src="${SCN}roue-${busOf()}.webp" alt="">`).join(''); }
   $('#rider').hidden = $('#hiker').hidden = $('#tw').hidden = $('#tw-tag').hidden = $('#qod').hidden = true;
   paintFever();
@@ -1278,7 +1284,12 @@ const TWISTS = {
 function twistPlan(cfg, n) {
   if (cfg.daily || cfg.mode === 'stems' || cfg.folie === false) return {};
   const seed = cfg.fixed ? cfg.fixed.join('') : String(Math.random()), ids = Object.keys(TWISTS).filter(k => (cfg.mode !== 'lyrics' && cfg.mode !== 'year') || (k !== 'envers' && k !== 'eclair')).map(k => [k, hashStr(seed + k)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
-  const at = cfg.endless ? Array.from({ length: 60 }, (_, k) => 3 + k * 4) : n >= 15 ? [2, 5, 8, 11] : n >= 8 ? [2, 5, 7] : n >= 5 ? [2] : [];
+  if (cfg.endless) {
+    const wet = ids.filter(k => ['panne', 'eau', 'radio', 'eclair'].includes(k)), at = [[3], [2], [1, 3], [0, 2]], plan = {}; let k = 0;
+    for (let i = 0; i < 300; i++) { const lv = runLv(i); if (!at[lv] || at[lv].includes(i % STATION)) { const l = lv === 4 ? wet : ids; plan[i] = l[k++ % l.length]; } }
+    return plan;
+  }
+  const at = n >= 15 ? [2, 5, 8, 11] : n >= 8 ? [2, 5, 7] : n >= 5 ? [2] : [];
   return Object.fromEntries(at.map((i, k) => [i, ids[k % ids.length]]));
 }
 const twistClass = tw => { const st = $('#stage'); [...st.classList].filter(c => c.startsWith('tw-')).forEach(c => st.classList.remove(c)); if (tw) st.classList.add(`tw-${tw}`); };
@@ -1393,12 +1404,92 @@ function askQod() {
   $('#reveal').hidden = true; $('#qod').hidden = false; stopMusic(); sfx.heart(); clearInterval(askQod.t); askQod.t = setInterval(() => { if ($('#qod').hidden) clearInterval(askQod.t); else sfx.heart(); }, 1100); kbFocus($('#qod-go'));
 }
 function answerQod(yes) { if ($('#qod').hidden) return; clearInterval(askQod.t); $('#qod').hidden = true; G.qod = yes; yes ? (sfx.honk(), buzz([30, 30, 80])) : sfx.tap(); G.i++; startRound(); }
-/* --- Survie : roues de secours et stations-service --- */
+/* --- Survie : stop ou encore ? ---
+   Chaque chanson trouvée remplit la cagnotte. STOP à tout moment : on garde tout. Trois erreurs : la panne, et la moitié est perdue.
+   Toutes les 5 chansons, une station-service : elle répare une roue, puis le niveau monte (moins de temps, réponses pièges, météo). */
+const RUN = [
+  { name: 'Tranquille', dur: 16, gain: 3, c: '#3FA653', ic: 'run-sun', txt: 'Que des tubes, 16 secondes par chanson.' },
+  { name: 'Ça roule', dur: 13, gain: 5, c: '#1C9FE0', ic: 'run-road', txt: 'Plus que 13 secondes par chanson.' },
+  { name: 'Ça grimpe', dur: 11, gain: 8, c: '#E8871E', ic: 'run-mount', w: 'climb', txt: '11 secondes, et des réponses pièges.' },
+  { name: 'Brouillard', dur: 9, gain: 12, c: '#74839F', ic: 'run-fog', w: 'fog', txt: '9 secondes, et des réponses toutes floues.' },
+  { name: 'Tempête', dur: 8, gain: 17, c: '#4B59C9', ic: 'run-storm', w: 'storm', txt: '8 secondes, et l’orage brouille la musique.' },
+  { name: 'Enfer', dur: 7, gain: 24, c: '#D8341F', ic: 'g-flame', w: 'hell', txt: '7 secondes et des titres rares. Accroche-toi !' },
+];
+const runLv = (i = G.i) => Math.floor(i / STATION);
+function runOf(lv) {
+  const k = lv - RUN.length + 1, r = RUN[Math.min(lv, RUN.length - 1)]; if (k <= 0) return r;
+  const dur = Math.max(5, 7 - k * .5); return Object.assign({}, r, { name: `Enfer ${k + 1}`, dur, gain: r.gain + k * 6, txt: `${String(dur).replace('.', ',')} secondes. Personne ne tient ici !` });
+}
+// Une chanson est connue si elle fait partie des disques de diamant ou de platine, ou si son artiste revient souvent dans le catalogue
+const ARTIST_N = SONGS.reduce((m, q) => m.set(q.artist, (m.get(q.artist) || 0) + 1), new Map());
+const fame = q => (LEGENDARY_IDS.has(q.id) ? 3 : EPIC_IDS.has(q.id) ? 2.2 : 0) + Math.min(1.6, ARTIST_N.get(q.artist) * .16);
+function runOrder(list) {
+  const l = list.map(q => [fame(q) + Math.random() * 1.2, q]).sort((a, b) => b[0] - a[0]).map(x => x[1]), n = l.length, out = new Set();
+  [[0, .1], [.06, .25], [.2, .45], [.4, .7], [.6, 1], [.7, 1]].forEach(([a, b]) => { const from = Math.floor(a * n); shuffle(l.slice(from, Math.max(Math.ceil(b * n), from + STATION * 2)).filter(q => !out.has(q))).slice(0, STATION).forEach(q => out.add(q)); });
+  return [...out, ...shuffle(l.filter(q => !out.has(q)))];
+}
+// Mauvaises réponses : très différentes au début, puis de plus en plus proches (même époque, même genre, même artiste)
+function runChoices(song, lv, n = 3) {
+  const w = Math.max(-.25, Math.min(1, (lv - 1) / 4)), near = q => (q.artist === song.artist ? 5 : 0) + (q.genre === song.genre ? 2 : 0) + Math.max(0, 3 - Math.abs(q.year - song.year) / 3);
+  const l = poolFor(G.cfg.cat).filter(q => q.id !== song.id).map(q => [near(q) * w + Math.random() * 2.4, q]).sort((a, b) => b[0] - a[0]), seen = new Set([cleanTitle(song.title)]), out = []; let same = 0;
+  for (const [, q] of l) { const k = cleanTitle(q.title); if (seen.has(k) || (q.artist === song.artist && ++same > (lv >= 4 ? 2 : 1))) continue; seen.add(k); out.push(q); if (out.length === n) return out; }
+  return [...out, ...shuffle(SONGS.filter(q => !seen.has(cleanTitle(q.title)))).slice(0, n - out.length)];
+}
+const runWeather = w => { const st = $('#stage'); if (w) st.dataset.w = w; else delete st.dataset.w; $('#screen-game').classList.toggle('is-fog', w === 'fog'); };
+function runLevelShow() {
+  const lv = runLv(), r = runOf(lv), el = $('#game-round'); el.innerHTML = `<b class="lv-n" style="--c:${r.c}">${lv + 1}</b>${r.name}`; el.setAttribute('aria-label', `Niveau ${lv + 1}, ${r.name}, chanson ${G.i + 1}`);
+  runWeather(r.w);
+  if (G.i && G.i % STATION === 0) { popCombo(`NIVEAU ${lv + 1}<small>${r.name}</small>`, true); if (r.w === 'storm') sfx.thunder(); else sfx.fanfare(); buzz([40, 40, 80]); }
+}
+// Cagnotte : elle grimpe à vue d'œil, les pièces partent du disque
+function potShow(now) {
+  const els = ['#pot-n', '#stop-n', '#stop2-n'].map(q => $(q)), from = now ? G.pot || 0 : +els[0].dataset.v || 0, to = G.pot || 0, t0 = performance.now(); els[0].dataset.v = to;
+  $('#btn-stop').disabled = !to;
+  const step = t => { const k = now ? 1 : Math.min(1, (t - t0) / 650), v = fmt(Math.round(from + (to - from) * k)); els.forEach(e => { e.textContent = v; }); if (k < 1) requestAnimationFrame(step); }; step(t0);
+}
+function potFill(n) {
+  G.gain = n; G.pot += n; const a = $('#disc').getBoundingClientRect(), b = $('#pot').getBoundingClientRect();
+  if (!REDUCED && $('#pot').animate) for (let k = 0; k < Math.min(9, 3 + Math.round(n / 6)); k++) {
+    const c = document.createElement('i'), x0 = a.left + a.width / 2, y0 = a.top + a.height / 2, dx = b.left + 14 - x0, dy = b.top + b.height / 2 - y0, sx = (Math.random() - .5) * 90; c.className = 'coin coin-fly'; c.style.left = `${x0}px`; c.style.top = `${y0}px`; document.body.appendChild(c);
+    c.animate([{ transform: 'translate(-50%, -50%) scale(.3)', opacity: 0 }, { transform: `translate(calc(-50% + ${sx}px), calc(-50% - ${20 + Math.random() * 40}px)) scale(1.15)`, opacity: 1, offset: .35, easing: 'cubic-bezier(.5,0,.8,.5)' }, { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.7)`, opacity: 1 }], { duration: 620, delay: k * 55, fill: 'both' }).onfinish = () => c.remove();
+  }
+  setTimeout(() => { potShow(); sfx.coin(); const p = $('#pot'); p.classList.remove('is-hit'); void p.offsetWidth; p.classList.add('is-hit'); }, REDUCED ? 0 : 560);
+}
 function loseLife() { G.lives--; const w = $$('#lives img')[G.lives]; if (w) w.classList.add('is-lost'); $('#lives').setAttribute('aria-label', plural(Math.max(0, G.lives), 'roue de secours', 'roues de secours')); if (G.lives === 1) setTimeout(() => toast('Plus qu’une roue de secours !'), 500); }
-function station() {
-  const heal = G.lives < LIVES;
-  if (heal) { const w = $$('#lives img')[G.lives]; G.lives++; w.classList.remove('is-lost'); w.classList.add('is-back'); } else { store.coins += 40; G.rideCoins += 40; }
-  setTimeout(() => { popCombo(`STATION !<small>${heal ? '+1 roue de secours' : '+40 jetons'}</small>`, true); sfx.booster(); }, G.combo === FEVER_AT ? 2100 : 450);
+const STO = { t: 0, at: 0, kind: '', live: false };
+// kind : 'station' (toutes les 5 chansons) ou 'stop' (le joueur a touché STOP). Le chrono et la musique attendent.
+function askStop(kind) {
+  if (!G.cfg?.endless || !$('#sto').hidden || (G.phase !== 'playing' && G.phase !== 'reveal') || isLast()) return;
+  if (G.phase === 'reveal' && (G.i + 1) % STATION === 0 && G.station !== G.i) kind = 'station';
+  const st = kind === 'station', lv = runLv(), r = runOf(st ? lv + 1 : lv), D = DECORS[ROAD.decor] ? ROAD.decor : 'foret'; let gift = '';
+  clearTimeout(G.autoNext); Object.assign(STO, { kind, live: G.phase === 'playing', at: performance.now() });
+  if (STO.live) { G.phase = 'paused'; stopMusic(); }
+  if (st) {   // la station répare une roue ; si elles sont toutes là, elle remplit la cagnotte
+    G.station = G.i;
+    if (G.lives < LIVES) { const w = $$('#lives img')[G.lives]; G.lives++; w.classList.remove('is-lost'); w.classList.add('is-back'); gift = `${ico('g-wheel')}Une roue réparée !`; }
+    else { const n = 10 * (lv + 1); G.pot += n; potShow(); gift = `<i class="coin"></i>+${n} offerts par la station`; }
+  }
+  const pot = fmt(G.pot);
+  $('#sto-art').style.backgroundImage = `url(${SCN}${D}-pres.webp), linear-gradient(${DECORS[D].sky})`; $('#sto-bus').innerHTML = busHTML(busOf(), { head: meHTML({ head: true, mood: 'grin' }) });
+  $('#sto-gift').innerHTML = gift; $('#sto-gift').hidden = !gift; $('#sto-pot').textContent = pot; $('#sto-win').textContent = `J’encaisse ${pot}`; $('#sto-half').textContent = fmt(Math.floor(G.pot / 2));
+  $('#sto-next').hidden = !st; $('#sto-next').style.setProperty('--c', r.c); $('#sto-next').innerHTML = `<span class="sto-ic">${ico(r.ic)}</span><span class="sto-nt"><small>Ensuite, niveau ${lv + 2}</small><b>${r.name}</b><em>${r.txt}</em></span><span class="sto-gain"><b>${r.gain} <i class="coin"></i></b><small>par chanson</small></span>`;
+  $('#sto-go').innerHTML = `ENCORE&nbsp;!<small>${st ? 'Je prends le risque' : STO.live ? 'La chanson reprend' : 'Je continue'}</small>`; toastQueue.length = 0; $('#toast').hidden = true;
+  $('#reveal').hidden = true; $('#sto').hidden = false; sfx.heart(); clearInterval(STO.t); STO.t = setInterval(() => { if ($('#sto').hidden) clearInterval(STO.t); else sfx.heart(); }, 1100); kbFocus($('#sto-go'));
+}
+function answerStop(stop) {
+  if ($('#sto').hidden) return;
+  clearInterval(STO.t); $('#sto').hidden = true;
+  if (stop) { G.out = 'stop'; sfx.stamp(); buzz([40, 40, 120]); return endGame(); }
+  sfx.honk(); buzz([30, 30, 80]);
+  if (!STO.live) { G.i++; return runMore(); }
+  G.t0 += performance.now() - STO.at; G.phase = 'playing';   // la chanson reprend, avec le temps qui restait
+  if (G.pv) G.tw ? playTwisted(G.tw, G.pv.url, player, (tk => () => tk === G.token)(G.token)) : player.play().catch(() => {}); else startBeat(G.song.bpm);
+  loop(G.token);
+}
+// Petite playlist : on la rejoue dans un autre ordre
+function runMore() {
+  if (G.i >= G.songs.length) { const seen = new Set(G.results.slice(-12).map(r => r.song.id)); G.songs.push(...shuffle(poolFor(G.cfg.cat)).filter(q => !seen.has(q.id))); }
+  startRound();
 }
 
 async function resolveRound(i) {
@@ -1510,6 +1601,7 @@ function renderLyric(q, reveal) {
 }
 
 function distractors(song, n = 3, srcIn) {
+  if (!srcIn && G.cfg?.endless) return runChoices(song, runLv(), n);
   const src = srcIn || (G.cfg.daily ? SONGS : poolFor(G.cfg.cat));
   const seen = new Set([cleanTitle(song.title)]);
   const same = shuffle(src.filter(s => s.genre === song.genre && s.id !== song.id));
@@ -1547,15 +1639,21 @@ async function startRound() {
   roadRound(G.i);
   const tw = G.tw = G.plan[G.i] || null;
   G.lastX2 = !!(G.cfg.multi && G.cfg.folie !== false && G.i > 0 && G.i === G.songs.length - 1);   // à plusieurs, la dernière chanson compte double
-  if (G.cfg.endless) G.dur = Math.max(7, 16 - Math.floor(G.i / 3));
+  const wild = G.cfg.endless && runLv() >= 4;   // Tempête et Enfer : plus le temps de lancer la roue, l'effet tombe d'un coup
+  if (G.cfg.endless) { G.dur = runOf(runLv()).dur; G.gain = 0; }
   paintFever();
-  const roulette = tw ? twistShow($('#tw'), tw, () => token === G.token) : null;
+  const roulette = tw && !wild ? twistShow($('#tw'), tw, () => token === G.token) : null;
   if (G.i === G.hikeAt) hikerCome();
   $('#game-title').textContent = G.cfg.daily ? 'Chanson mystère du jour' : G.cfg.mode === 'type' ? 'Trouve le titre et l’artiste' : G.cfg.mode === 'stems' ? 'Maintiens le disque pour écouter' : G.cfg.mode === 'lyrics' ? 'Trouve le mot qui manque' : G.cfg.mode === 'year' ? 'En quelle année\u00A0?' : 'Quelle est cette chanson ?';
   G.holding = false;
   if (!G.cfg.daily) say(G.hiker ? 'Trouve, et il monte !' : G.qod ? 'Quitte ou double !' : G.lastX2 ? 'La dernière compte double !' : isLast() && G.i > 0 && !G.cfg.endless ? HOST_LINES.last() : HOST_LINES.start(G.i + 1));
   else say('3 essais, pas un de plus !');
-  $('#game-round').textContent = G.cfg.daily ? 'Défi du jour' : G.cfg.endless ? `Chanson ${G.i + 1}` : `Manche ${G.i + 1}/${G.songs.length}`;
+  $('#game-round').textContent = G.cfg.daily ? 'Défi du jour' : `Manche ${G.i + 1}/${G.songs.length}`;
+  if (G.cfg.endless) {
+    runLevelShow(); $('#btn-stop').hidden = false;
+    if (!G.i && (store.stats.runs || 0) < 3) say('Dis STOP quand tu veux !', 'happy', 3600);
+    if (tw && wild) { twistScene(tw); if (G.i % STATION) popCombo(`${TWISTS[tw].name}<small>${TWISTS[tw].txt}</small>`, true); }
+  }
   $('#stage-status').textContent = G.i === 0 ? 'On démarre…' : 'La radio cherche…';
   setTimer(1, G.dur);
   $('#choices').innerHTML = '';
@@ -1564,7 +1662,7 @@ async function startRound() {
   hintBtn.hidden = !!G.cfg.daily || G.cfg.mode === 'stems';
   hintBtn.disabled = true;
   renderJokers();
-  $('#hint-label').textContent = G.cfg.mode === 'type' ? 'Indice −30 %' : G.cfg.mode === 'year' ? 'Titre −30 %' : '50/50 −30 %';
+  $('#hint-label').textContent = G.cfg.mode === 'type' ? 'Indice −30 %' : G.cfg.mode === 'year' ? 'Titre −30 %' : G.cfg.endless ? '50/50' : '50/50 −30 %';
 
   $('#lyric').hidden = true;
   $('#year-box').hidden = true; G.guess = G.gap = null;
@@ -1697,6 +1795,7 @@ function finishRound(ok, reason, sourceEl) {
     G.bestCombo = Math.max(G.bestCombo, G.combo);
     const m = multOf(); pts = points() * m;
     G.score += pts;
+    if (G.cfg.endless) potFill(Math.max(1, Math.round(runOf(runLv()).gain * m * (G.hint ? .7 : 1))));
     sfx.right(G.combo);
     buzz(35);
     flyPoints(`+${fmt(pts)}${m > 1 ? ` ×${m}` : ''}`, sourceEl || $('#disc'));
@@ -1742,10 +1841,9 @@ function finishRound(ok, reason, sourceEl) {
     const was = G.score; G.score = ok ? G.score * 2 : Math.round(G.score / 20) * 10; G.qodBonus = G.score - was; animateScore();
     setTimeout(() => { popCombo(ok ? `DOUBLÉ !<small>${fmt(G.score)} points</small>` : 'AÏE !<small>Moitié perdue…</small>', true); ok ? (sfx.fanfare(), confetti(90)) : sfx.putt(); }, 500);
   }
-  if (G.cfg.endless && ok && G.i % STATION === STATION - 1) station();
   if (G.cfg.mode === 'lyrics' && G.ly) renderLyric(G.ly, true);
   if (G.cfg.mode === 'year') yearReveal(song.year);
-  G.results.push({ song, ok, pts, time: elapsed, art: G.pv?.art || knownArt(song.id), guess: G.guess });
+  G.results.push({ song, ok, pts, time: elapsed, art: G.pv?.art || knownArt(song.id), guess: G.guess, gain: ok ? G.gain : 0 });
   if (G.tw && !rapid && !player.muted && G.pv) { const u = G.pv.url, tk = G.token; fxStop(); setTimeout(() => { if (tk === G.token && G.phase === 'reveal') playPreview(u); }, 260); }   // récompense : la vraie chanson, enfin
   $('#tw-tag').hidden = true;
   if (G.cfg.multi && MP.stolenBy && MP.stolenBy.round === G.i) {
@@ -1787,7 +1885,7 @@ function finishRound(ok, reason, sourceEl) {
   v.textContent = ok ? (G.combo > FEVER_AT ? `${G.combo} d’affilée !` : pickOne(['Excellent !', 'Bien joué !', 'Trop fort !', 'Parfait !']))
     : reason === 'timeout' ? 'Temps écoulé !' : 'Presque !';
   $('#reveal-title').textContent = ok ? song.title : `Réponse : ${song.title}`;
-  $('#reveal-artist').textContent = `${song.artist} · ${song.year}${ok && pts ? ` · +${fmt(pts)} pts` : ''}`;
+  $('#reveal-artist').textContent = `${song.artist} · ${song.year}${ok && pts ? ` · +${G.cfg.endless ? plural(G.gain, 'jeton', 'jetons') : `${fmt(pts)} pts`}` : ''}`;
   if (G.cfg.mode === 'year') {   // ici, c'est l'année qu'on cherchait
     v.textContent = G.gap == null ? 'Temps écoulé !' : G.gap === 0 ? 'Pile poil !' : ok ? `À ${plural(G.gap, 'an', 'ans')} près !` : `Raté de ${plural(G.gap, 'an', 'ans')}…`;
     $('#reveal-title').textContent = `C’était en ${song.year}${G.gap ? ` · tu as dit ${G.guess}` : ''}`;
@@ -1804,6 +1902,7 @@ function finishRound(ok, reason, sourceEl) {
   const next = $('#btn-next');
   next.querySelector('span').textContent = last ? 'Voir les résultats' : 'Continuer';
   next.hidden = false;
+  $('#btn-stop2').hidden = !G.cfg.endless || last || !G.pot;
   const bar = $('#next-progress');
   const wait = G.cfg.daily || (last && G.qod) ? 4600 : 3600;
   bar.style.transition = 'none'; bar.style.width = '0';
@@ -1834,11 +1933,11 @@ function nextRound() {
   $('#mp-board-ov').hidden = true;
   if (G.cfg.multi && $('#btn-next').disabled) return;
   clearTimeout(G.autoNext);
-  if (isLast()) return endGame();
+  if (isLast()) { if (G.cfg.endless) G.out = 'panne'; return endGame(); }
+  if (G.cfg.endless && (G.i + 1) % STATION === 0 && G.station !== G.i) return askStop('station');
   if (G.qodOk && !G.qodAsked && G.i === G.songs.length - 2 && G.score >= 800) return askQod();
   G.i++;
-  if (G.cfg.endless && G.i >= G.songs.length) { const seen = new Set(G.results.slice(-12).map(r => r.song.id)); G.songs.push(...shuffle(poolFor(G.cfg.cat)).filter(q => !seen.has(q.id))); }   // petite playlist : on la rejoue dans un autre ordre
-  startRound();
+  runMore();
 }
 const isLast = () => G.cfg.endless ? G.lives <= 0 : G.i >= G.songs.length - 1;
 
@@ -2353,6 +2452,7 @@ function endGame() {
     missionEvent('catGame', 1, G.cfg.cat);
     if (!G.hintUsed) missionEvent('noHint');
   }
+  if (G.cfg.endless) { coins = G.out === 'panne' ? Math.floor(G.pot / 2) : G.pot; store.stats.runs = (store.stats.runs || 0) + 1; store.stats.pot = Math.max(store.stats.pot || 0, G.out === 'stop' ? coins : 0); }
   store.coins += coins;
   const run = !!G.cfg.endless, record = run ? found > (store.bestRun || 0) : !G.cfg.daily && G.score > store.best && G.score > 0;
   if (record) { if (run) store.bestRun = found; else store.best = G.score; }
@@ -2382,7 +2482,7 @@ function endGame() {
   $('#res-acc-label').textContent = ratio === 1 ? 'Parfait' : ratio >= .8 ? 'Génial' : ratio >= .5 ? 'Bien' : 'Précision';
   $('#res-line').textContent = G.cfg.daily
     ? (found ? `Trouvé en ${plural(G.tries + 1, 'essai', 'essais')} !` : 'Pas cette fois… reviens demain !')
-    : run ? `${plural(found, 'chanson trouvée', 'chansons trouvées')}${record ? '' : ` · record : ${store.bestRun}`}`
+    : run ? `${G.out === 'panne' ? 'En panne ! La moitié de la cagnotte est restée sur la route' : 'Cagnotte encaissée'} · ${plural(found, 'chanson', 'chansons')}${record ? '' : ` (record : ${store.bestRun})`}`
     : `${found}/${n} trouvée${found > 1 ? 's' : ''}${found === n && n > 0 ? ', sans faute !' : ''}${G.qod ? (G.qodBonus > 0 ? ' · score doublé !' : ' · quitte ou double raté') : ''}`;
   $('#res-combo').textContent = `×${G.bestCombo}`;
   const okTimes = G.results.filter(r => r.ok).map(r => r.time), avg = okTimes.length ? okTimes.reduce((a, b) => a + b, 0) / okTimes.length : 0;
@@ -2397,7 +2497,7 @@ function endGame() {
     <li class="${r.ok ? 'ok' : 'ko'}" style="animation-delay:${.15 + i * .05}s">
       <span class="recap-art">${coverHTML(r.song, r.art)}</span>
       <span class="recap-txt"><b>${esc(r.song.title)}</b><span>${esc(r.song.artist)} · ${r.song.year}${r.guess ? ` (toi : ${r.guess})` : ''}</span></span>
-      <span class="recap-pts">${r.ok ? (G.cfg.daily ? 'Trouvé' : `+${fmt(r.pts)}`) : '—'}</span>
+      <span class="recap-pts">${r.ok ? (G.cfg.daily ? 'Trouvé' : r.gain ? `+${fmt(r.gain)} <i class="coin"></i>` : `+${fmt(r.pts)}`) : '—'}</span>
     </li>`).join('');
   $('#btn-replay').textContent = G.cfg.daily ? 'Accueil' : G.cfg.multi ? 'Salon' : 'Rejouer';
   $('#mp-rank').hidden = !G.cfg.multi;
@@ -2407,10 +2507,12 @@ function endGame() {
   $('#screen-results').scrollTop = 0; window.scrollTo(0, 0);
   mountChar($('#res-char'), sk, { accs: myAccs(), heure, mood: good ? 'happy' : 'sad', pad: 1.1, padY: 1.34, up: .1, feet: .86, dance: good ? sk.dance || 'victory' : 'sad', beats: good ? 24 : 1e5, delay: 40 });
 
+  $('#res-score-label').textContent = run ? 'Cagnotte' : 'Score'; $('#res-score-ico').setAttribute('href', run ? '#i-coin' : '#i-xp');
+  if (run && coins) setTimeout(sfx.cash, 500);
   const el = $('#res-score');
   if (G.cfg.daily) el.textContent = found ? '+150' : '0';
   else {
-    const target = G.score, t0 = performance.now();
+    const target = run ? coins : G.score, t0 = performance.now();
     const step = t => { const k = Math.min(1, (t - t0) / 900); el.textContent = fmt(target * (1 - (1 - k) ** 3)); if (k < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
   }
@@ -2456,6 +2558,7 @@ function quitGame() {
     Object.assign(store.daily, { done: true, won: false, title: G.song?.title, artist: G.song?.artist });
     save();
   }
+  if (G.cfg?.endless && G.pot) { const n = G.lives > 0 ? G.pot : Math.floor(G.pot / 2); G.pot = 0; store.coins += n; save(); renderCoins(true); setTimeout(() => toast(`Cagnotte encaissée : +${fmt(n)} jetons`), 300); }
   $('#quit-sheet').hidden = true;
   show('home');
 }
@@ -5069,6 +5172,7 @@ document.addEventListener('keyup', e => { if (e.code === 'Space') holdEnd(); });
 $('#btn-next').addEventListener('click', nextRound);
 $('#btn-quit').addEventListener('click', () => {
   if (G.phase === 'done' || G.phase === 'idle') return show('home');
+  if (G.cfg?.endless && G.pot && !isLast() && (G.phase === 'playing' || G.phase === 'reveal')) return askStop('stop');
   $('#quit-char').innerHTML = meHTML({ mood: 'sad' });
   $('#quit-sheet').hidden = false;
   kbFocus($('#quit-cancel'));
@@ -5083,6 +5187,10 @@ $('#sh-go').addEventListener('click', shareGo);
 $('#sh-save').addEventListener('click', shareSave);
 $('#sh-copy').addEventListener('click', shareCopy);
 $('#share-sheet').addEventListener('click', e => { if (e.target.id === 'share-sheet' || e.target.closest('#sh-close')) $('#share-sheet').hidden = true; });
+$('#btn-stop').addEventListener('click', () => { sfx.tap(); askStop('stop'); });
+$('#btn-stop2').addEventListener('click', () => { sfx.tap(); askStop('stop'); });
+$('#sto-stop').addEventListener('click', () => answerStop(true));
+$('#sto-go').addEventListener('click', () => answerStop(false));
 $('#qod-go').addEventListener('click', () => answerQod(true));
 $('#qod-no').addEventListener('click', () => answerQod(false));
 $('#res-pass').addEventListener('click', () => { if (G.rider) { unlockAudio(); sfx.tap(); openSkin(G.rider.id); } });
@@ -5337,6 +5445,7 @@ document.addEventListener('keydown', e => {
     if (!$('#reward-overlay').hidden) { closeReward(false); return; }
   }
   if (currentScreen() !== 'game') return;
+  if (e.key === 'Escape' && !$('#sto').hidden) { answerStop(false); return; }
   if (e.key === 'Escape') { $('#quit-sheet').hidden ? $('#btn-quit').click() : ($('#quit-sheet').hidden = true); return; }
   if (G.phase === 'reveal' && (e.key === 'Enter' || e.key === ' ') && document.activeElement?.id !== 'type-input') { e.preventDefault(); nextRound(); return; }
   if (G.phase === 'playing' && G.cfg.mode !== 'type' && /^[1-4]$/.test(e.key)) {
@@ -5360,7 +5469,7 @@ document.addEventListener('visibilitychange', () => {
 });
 document.addEventListener('pointerdown', wakeAudio, { passive: true });
 
-if (/[?&]debug\b/.test(location.search)) Object.assign(window, { __tvStart: tvStart, __tvCheck: tvCheck }), window.__PQ = { audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, FX, MP, TVM, YR, yearShow, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements, show, openVinyl, tearPack, revealCard, closeBooster, openAllBoosters, closeAllOpen,
+if (/[?&]debug\b/.test(location.search)) Object.assign(window, { __tvStart: tvStart, __tvCheck: tvCheck }), window.__PQ = { audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, FX, MP, TVM, YR, yearShow, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements, show, askStop, answerStop, runOf, runChoices, runOrder, openVinyl, tearPack, revealCard, closeBooster, openAllBoosters, closeAllOpen,
   boTap: () => (BO?.state === 'cards' ? revealCard() : nextCard()),
   testBooster(r) { store.boosters = Math.max(1, store.boosters); store.opened = Math.max(1, store.opened); openBooster(); const l = BY_RARITY[r]; BO.cards = [0, 1, 2].map(k => ({ song: l[k + 3], rarity: r, art: knownArt(l[k + 3].id) })); BO.best = r; } };
 // Le son se débloque au tout premier toucher, quel que soit l'endroit (iOS / WebView)
