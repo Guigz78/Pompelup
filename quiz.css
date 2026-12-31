@@ -466,8 +466,9 @@ button.counter:active { background: var(--polar); }
 .fb-ko { display: none; }
 .fb-txt { min-width: 0; }
 .reveal-verdict { font: 800 24px/1.1 var(--display); color: var(--green-lip); }
-.reveal-title { font: 800 16px var(--text); color: var(--green-lip); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reveal-title { font: 800 16px var(--text); color: var(--green-lip); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .reveal-artist { font: 700 14px var(--text); color: var(--green-lip); opacity: .85; }
+.reveal-note { opacity: 1; margin-top: 2px; }
 .btn-next { --bg: var(--green); --lp: var(--green-lip); overflow: hidden; margin-bottom: var(--lip); }
 .btn-next span { position: relative; z-index: 1; }
 .btn-next i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255,255,255,.22); }
@@ -2477,6 +2478,7 @@ body.is-tv-mode { background: #1A1238; overflow: hidden; }
 .tv-rv-txt small { font: 800 2.8vh var(--text); letter-spacing: .3vw; text-transform: uppercase; opacity: .8; }
 .tv-rv-txt h1 { font: 800 8vh/1.05 var(--display); max-width: 50vw; }
 .tv-rv-txt h2 { font: 700 4vh var(--text); opacity: .85; margin-top: 1vh; }
+.tv-ad { margin-top: .8vh; font: 800 2.8vh/1.25 var(--text); max-width: 32vw; }
 .tv-found { display: flex; flex-wrap: wrap; gap: 1.4vw; margin-top: 4vh; }
 .tv-found span { display: inline-flex; align-items: center; gap: .8vw; padding: 1vh 1.4vw 1vh 1vh; border-radius: 99px; background: var(--green); font: 800 2.8vh var(--text); }
 .tv-found .tv-none { background: rgba(255,255,255,.15); padding: 1vh 2vw; }

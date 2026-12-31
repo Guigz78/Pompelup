@@ -9,16 +9,21 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const ico = (n, c) => window.ico(n, c);
 const LOGO_SRC = 'assets/logo.svg';
-const SONGS = (window.SONGS || []).filter(s => s.genre !== 'Pub' && (!s.q || (window.PREVIEWS || {})[s.id]));   // films, jeux, dessins animés : seulement avec un extrait relu
+const SONGS = (window.SONGS || []).filter(s => !s.q || (window.PREVIEWS || {})[s.id]);   // films, jeux, dessins animés, pubs : seulement avec un extrait relu
 // Thèmes où l'on cherche l'œuvre et pas la chanson
 const THEMES = {
-  Film: { ask: 'C’est quel film\u00A0?', when: 'Ce film est sorti quand\u00A0?', ph: 'Nom du film…', ic: 'g-film' },
-  'Jeux vidéo': { ask: 'C’est quel jeu\u00A0?', when: 'Ce jeu est sorti quand\u00A0?', ph: 'Nom du jeu…', ic: 'g-pad' },
+  Film: { ask: 'C’est quel film\u00A0?', when: 'Ce film est sorti quand\u00A0?', ph: 'Nom du film…', ic: 'g-film', mot: 'Film' },
+  'Jeux vidéo': { ask: 'C’est quel jeu\u00A0?', when: 'Ce jeu est sorti quand\u00A0?', ph: 'Nom du jeu…', ic: 'g-pad', mot: 'Jeu' },
   BD: { ask: 'C’est quel dessin animé ou quelle BD\u00A0?', when: 'C’est sorti quand\u00A0?', ph: 'BD ou dessin animé…', ic: 'g-pow' },
+  Pub: { ask: 'C’est quelle pub\u00A0?', when: 'Cette pub est passée quand\u00A0?', ph: 'Nom de la marque…', ic: 'g-mega', mot: 'Marque' },
 };
 const themeOf = s => (s?.q && THEMES[s.genre]) || null;
-const sameKind = s => q => (s.q ? q.genre === s.genre : !q.q);   // un film ne se devine que parmi des films
-const byOf = s => s.track ? `« ${s.track} » · ${s.artist}` : s.artist;   // ce qu'on entend, sous le nom de l'œuvre
+const sameKind = s => q => (s.q ? q.genre === s.genre && !s.sauf?.includes(q.title) : !q.q);   // un film ne se devine que parmi des films ; « sauf » : une autre marque a aussi pris ce morceau
+const byOf = s => s.track ? `«\u00A0${s.track}\u00A0»\u00A0· ${s.artist}` : s.artist;   // ce qu'on entend, sous le nom de l'œuvre
+const dated = s => typeof s.flou === 'string' ? '' : ` · ${s.year}`;   // l'année d'une pub ancienne n'est parfois connue qu'à la décennie près
+// La pub en une ligne : « Pub de 2009 : les bébés en rollers »
+const adLine = (s, date = true) => s.genre !== 'Pub' || (!date && !s.pub) ? '' : (!date || s.flou === '?' ? 'La pub' : typeof s.flou === 'string' ? `Pub des ${s.flou}` : `Pub de ${s.year}`) + (s.pub ? `\u00A0: ${s.pub}` : '');
+const VINYLS = SONGS.filter(s => s.genre !== 'Pub');   // une pub se devine, elle ne se collectionne pas
 const SONG = new Map(SONGS.map(s => [s.id, s]));
 const REDUCED = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -131,6 +136,7 @@ const CATS = [
   { id: 'Film', name: 'Films', illu: 'assets/illu-film.svg', pos: '50% 60%', bg: '#FFE0C2', isNew: true },
   { id: 'Jeux vidéo', name: 'Jeux vidéo', illu: 'assets/illu-jeu.svg', pos: '50% 50%', bg: '#DCD6FF', isNew: true },
   { id: 'BD', name: 'BD & animés', illu: 'assets/illu-bd.svg', pos: '50% 50%', bg: '#CDEFFF', isNew: true },
+  { id: 'Pub', name: 'Pubs TV', illu: 'assets/illu-pub.svg', pos: '50% 50%', bg: '#C8F0DA', isNew: true },
 ].map(c => Object.assign(c, { test: c.test || (s => s.genre === c.id) })).filter(c => !c.isNew || SONGS.filter(c.test).length >= 12);
 const CATS_SHOWN = [CATS[0], ...CATS.filter(c => c.isNew), ...CATS.slice(1).filter(c => !c.isNew)];
 const catById = id => CATS.find(c => c.id === id) || CATS[0];
@@ -161,7 +167,7 @@ const RARITY = new Map(SONGS.map(s => {
   const h = hashStr(s.id) % 100;
   return [s.id, h < 5 ? 'epic' : h < 31 ? 'rare' : 'common'];
 }));
-const BY_RARITY = Object.fromEntries(RARITIES.map(r => [r, SONGS.filter(s => RARITY.get(s.id) === r)]));
+const BY_RARITY = Object.fromEntries(RARITIES.map(r => [r, VINYLS.filter(s => RARITY.get(s.id) === r)]));
 const ODDS = { common: 62, rare: 28, epic: 8.5, legendary: 1.5 };
 const ODDS_LAST = { rare: 75, epic: 20, legendary: 5 };
 const ODDS_WELCOME = { epic: 70, legendary: 30 };
@@ -684,7 +690,7 @@ function pumpArt() {
 
 function fallbackCover(song) {
   // Pochette typographique (en attendant la vraie pochette de l'album)
-  return `<span class="cover-fb"><span class="cf-disc"></span><span class="cf-txt"><span class="cf-title">${esc(song.title)}</span><span class="cf-artist">${esc(song.artist)} · ${song.year}</span></span></span>`;
+  return `<span class="cover-fb"><span class="cf-disc"></span><span class="cf-txt"><span class="cf-title">${esc(song.title)}</span><span class="cf-artist">${esc(song.artist)}${dated(song)}</span></span></span>`;
 }
 function coverHTML(song, art = knownArt(song.id)) {
   return `<span class="cover" data-cover="${song.id}" style="--sc:${song.color || '#6D28D9'}">${art ? `<img src="${esc(art)}" alt="" loading="lazy" decoding="async">` : fallbackCover(song)}</span>`;
@@ -1189,14 +1195,20 @@ function gamePool(cat, mode) {
   if (mode === 'lyrics') { const l = poolFor(cat).filter(s => !s.q); return l.length ? l : poolFor('all').filter(s => !s.q); }
   return mode === 'year' ? poolFor(cat).filter(s => yearOk(s) && (!s.q || THEMES[cat])) : poolFor(cat);
 }
+// Une même marque ne revient pas avant une quinzaine de chansons
+function spread(list, gap = 15) {
+  const left = list.slice(), out = [], key = s => s.genre === 'Pub' ? s.title : s.id;
+  while (left.length) { const last = out.slice(-gap).map(key); out.push(left.splice(Math.max(0, left.findIndex(s => !last.includes(key(s)))), 1)[0]); }
+  return out;
+}
 const G = { phase: 'idle', token: 0 };
 const CREW_MAX = 5, HIKES = [1, 6, 12, 18, 22, 27, 32, 37, 42, 47, 52];   // Survie : chansons où quelqu'un attend au bord de la route, tant qu'il reste de la place sur le toit
 const NO_AUTO = /[?&]noauto\b/.test(location.search);   // tests automatisés uniquement
 
 function startGame(cfg) {
   unlockAudio();
-  const pool = cfg.daily ? cfg.candidates.slice() : cfg.fixed ? cfg.fixed.map(id => SONG.get(id)).filter(Boolean) : shuffle(gamePool(cfg.cat, cfg.mode));
-  if (cfg.endless) pool.splice(0, pool.length, ...runOrder(pool));
+  const pool = cfg.daily ? cfg.candidates.slice() : cfg.fixed ? cfg.fixed.map(id => SONG.get(id)).filter(Boolean) : spread(shuffle(gamePool(cfg.cat, cfg.mode)));
+  if (cfg.endless) pool.splice(0, pool.length, ...spread(runOrder(pool)));
   const rounds = cfg.endless ? Math.ceil(pool.length * .85) : Math.min(cfg.rounds, pool.length), solo = !cfg.multi && !cfg.daily;
   Object.assign(G, {
     cfg, token: G.token + 1, phase: 'loading',
@@ -1504,7 +1516,7 @@ function runOf(lv) {
 }
 // Une chanson est connue si elle fait partie des disques de diamant ou de platine, ou si son artiste revient souvent dans le catalogue
 const ARTIST_N = SONGS.reduce((m, q) => m.set(q.artist, (m.get(q.artist) || 0) + 1), new Map());
-const fame = q => (LEGENDARY_IDS.has(q.id) ? 3 : EPIC_IDS.has(q.id) ? 2.2 : 0) + Math.min(1.6, ARTIST_N.get(q.artist) * .16);
+const fame = q => (LEGENDARY_IDS.has(q.id) ? 3 : EPIC_IDS.has(q.id) ? 2.2 : q.mix ? 1.6 : 0) + Math.min(1.6, ARTIST_N.get(q.artist) * .16);
 function runOrder(list) {
   const l = list.map(q => [fame(q) + Math.random() * 1.2, q]).sort((a, b) => b[0] - a[0]).map(x => x[1]), n = l.length, out = new Set();
   [[0, .1], [.06, .25], [.2, .45], [.4, .7], [.6, 1], [.7, 1]].forEach(([a, b]) => { const from = Math.floor(a * n); shuffle(l.slice(from, Math.max(Math.ceil(b * n), from + STATION * 2)).filter(q => !out.has(q))).slice(0, STATION).forEach(q => out.add(q)); });
@@ -1512,7 +1524,7 @@ function runOrder(list) {
 }
 // Mauvaises réponses : très différentes au début, puis de plus en plus proches (même époque, même genre, même artiste)
 function runChoices(song, lv, n = 3) {
-  const w = Math.max(-.25, Math.min(1, (lv - 1) / 4)), near = q => (q.artist === song.artist ? 5 : 0) + (q.genre === song.genre ? 2 : 0) + Math.max(0, 3 - Math.abs(q.year - song.year) / 3);
+  const w = Math.max(-.25, Math.min(1, (lv - 1) / 4)), near = q => (q.artist === song.artist ? 5 : 0) + (q.genre === song.genre && (!q.rayon || q.rayon === song.rayon) ? 2 : 0) + Math.max(0, 3 - Math.abs(q.year - song.year) / 3);
   const l = (song.q ? SONGS : poolFor(G.cfg.cat)).filter(sameKind(song)).filter(q => q.id !== song.id).map(q => [near(q) * w + Math.random() * 2.4, q]).sort((a, b) => b[0] - a[0]), seen = new Set([cleanTitle(song.title)]), out = []; let same = 0;
   for (const [, q] of l) { const k = cleanTitle(q.title); if (seen.has(k) || (q.artist === song.artist && ++same > (lv >= 4 ? 2 : 1))) continue; seen.add(k); out.push(q); if (out.length === n) return out; }
   return [...out, ...shuffle(SONGS.filter(sameKind(song)).filter(q => !seen.has(cleanTitle(q.title)))).slice(0, n - out.length)];
@@ -1593,7 +1605,7 @@ async function resolveRound(i) {
 const YEAR_NEAR = 5, YEAR_PTS = [1000, 860, 740, 620, 500, 400];   // écart en années → points
 // Remix, reprise en concert, version réenregistrée… : l'année prête à discussion, jamais dans ce jeu
 const YEAR_FOGGY = new Set(['s109', 's195', 's245', 's390', 's456', 's587', 's647', 's749', 's995']);
-const yearOk = s => !YEAR_FOGGY.has(s.id);
+const yearOk = s => !YEAR_FOGGY.has(s.id) && !s.flou;
 const YR = { min: 1945, max: Math.max(2026, new Date().getFullYear()), v: 1990, w: 15, touched: false, raf: 0, hold: 0 };
 function yearBuild() {
   if ($('#yr-dec').children.length) return;
@@ -1687,6 +1699,10 @@ function distractors(song, n = 3, srcIn) {
   const ok = sameKind(song), src = (srcIn || (song.q || G.cfg.daily ? SONGS : poolFor(G.cfg.cat))).filter(ok);
   const seen = new Set([cleanTitle(song.title)]);
   const same = shuffle(src.filter(s => s.genre === song.genre && s.id !== song.id));
+  if (song.rayon) {   // une pub : deux marques du même rayon, puis une venue d'ailleurs
+    const near = same.filter(s => s.rayon === song.rayon && cleanTitle(s.title) !== cleanTitle(song.title)), two = near.filter((s, k) => near.findIndex(q => q.title === s.title) === k).slice(0, 2);
+    same.sort((a, b) => two.includes(b) - two.includes(a) || (a.rayon === song.rayon) - (b.rayon === song.rayon));
+  }
   const other = shuffle(src.filter(s => s.genre !== song.genre && s.id !== song.id));
   const out = [];
   for (const s of [...same, ...other, ...shuffle(SONGS.filter(ok))]) {
@@ -1698,6 +1714,9 @@ function distractors(song, n = 3, srcIn) {
   }
   return out;
 }
+
+// Sans extrait à écouter : l'année et le genre, ou le titre du morceau pour une pub
+const cluesOf = s => s.genre === 'Pub' ? `<span class="clue">${esc(byOf(s))}</span>` : `<span class="clue">Année <b>${s.year}</b></span><span class="clue">${esc(s.genre)}</span>`;
 
 async function startRound() {
   const token = ++G.token;
@@ -1772,7 +1791,7 @@ async function startRound() {
     $('#type-artist').value = '';
     $('#type-artist').classList.remove('is-wrong');
     $('#type-artist').hidden = $('#type-scale').hidden = !!G.cfg.daily;
-    $('#type-input').placeholder = G.cfg.daily ? 'Écris le titre…' : th ? th.ph : 'Titre…'; $('#type-artist').placeholder = th ? 'Musicien…' : 'Artiste…';
+    $('#type-input').placeholder = G.cfg.daily ? 'Écris le titre…' : th ? th.ph : 'Titre…'; $('#type-artist').placeholder = th ? 'Musicien…' : 'Artiste…'; $('#type-scale').innerHTML = `${th?.mot || 'Titre'} <b>ou</b> ${th ? 'musicien' : 'artiste'}\u00A0: des points · Les <b>deux</b>\u00A0: bonus`;
     $('#suggest').innerHTML = '';
     $('#attempts').hidden = !G.cfg.daily;
     renderAttempts();
@@ -1811,7 +1830,7 @@ async function startRound() {
     // Pas d'extrait (hors ligne, bloqué…) : on joue avec des indices et un beat au bon tempo.
     startBeat(song.bpm);
     $('#clues').hidden = false;
-    $('#clues').innerHTML = G.cfg.mode === 'year' ? `<span class="clue"><b>${esc(song.title)}</b> · ${esc(song.artist)}</span>` : `<span class="clue">Année <b>${song.year}</b></span><span class="clue">${esc(song.genre)}</span>`;
+    $('#clues').innerHTML = G.cfg.mode === 'year' ? `<span class="clue"><b>${esc(song.title)}</b> · ${esc(song.artist)}</span>` : cluesOf(song);
     $('#stage-status').textContent = 'Pas d’extrait : aide-toi des indices';
   } else {
     $('#stage-status').textContent = '';
@@ -1973,7 +1992,9 @@ function finishRound(ok, reason, sourceEl) {
   v.textContent = ok ? (G.combo > FEVER_AT ? `${G.combo} d’affilée !` : pickOne(['Excellent !', 'Bien joué !', 'Trop fort !', 'Parfait !']))
     : reason === 'timeout' ? 'Temps écoulé !' : 'Presque !';
   $('#reveal-title').textContent = ok ? song.title : `Réponse : ${song.title}`;
-  $('#reveal-artist').textContent = `${byOf(song)} · ${song.year}${ok && pts ? ` · +${G.cfg.endless ? plural(G.gain, 'jeton', 'jetons') : `${fmt(pts)} pts`}` : ''}`;
+  const ad = adLine(song, G.cfg.mode !== 'year');
+  $('#reveal-note').hidden = !ad; $('#reveal-note').textContent = ad;
+  $('#reveal-artist').textContent = `${byOf(song)}${ad ? '' : dated(song)}${ok && pts ? ` · +${G.cfg.endless ? plural(G.gain, 'jeton', 'jetons') : `${fmt(pts)} pts`}` : ''}`;
   if (G.cfg.mode === 'year') {   // ici, c'est l'année qu'on cherchait
     v.textContent = G.gap == null ? 'Temps écoulé !' : G.gap === 0 ? 'Pile poil !' : ok ? `À ${plural(G.gap, 'an', 'ans')} près !` : `Raté de ${plural(G.gap, 'an', 'ans')}…`;
     $('#reveal-title').textContent = `C’était en ${song.year}${G.gap ? ` · tu as dit ${G.guess}` : ''}`;
@@ -2035,7 +2056,7 @@ const host = {
   timer: null,
   say(text, ic) {
     const bubble = $('#host-bubble');
-    if (!/^(g-film|g-pad|g-pow)$/.test(ic || '')) { ic = ''; bubble.classList.remove('is-ask'); }
+    if (!/^(g-film|g-pad|g-pow|g-mega)$/.test(ic || '')) { ic = ''; bubble.classList.remove('is-ask'); }
     $('#host-ico').innerHTML = ic ? ico(ic) : '';
     $('#host-text').textContent = String(text).replace(/ ([!?:;»])/g, '\u00A0$1');   // la ponctuation ne part jamais seule à la ligne
     bubble.classList.remove('is-pop'); void bubble.offsetWidth; bubble.classList.add('is-pop');
@@ -2139,7 +2160,7 @@ async function startRapidRound(token, song, pv) {
   if (!G.rapidSrc) {
     G.rapidSrc = 'beat';
     $('#clues').hidden = false;
-    $('#clues').innerHTML = `<span class="clue">Année <b>${song.year}</b></span><span class="clue">${esc(song.genre)}</span>`;
+    $('#clues').innerHTML = cluesOf(song);
   }
   renderStems();
   $('#rapid').hidden = false;
@@ -2587,7 +2608,7 @@ function endGame() {
   $('#recap').innerHTML = G.results.map((r, i) => `
     <li class="${r.ok ? 'ok' : 'ko'}" style="animation-delay:${.15 + i * .05}s">
       <span class="recap-art">${coverHTML(r.song, r.art)}</span>
-      <span class="recap-txt"><b>${esc(r.song.title)}</b><span>${esc(byOf(r.song))} · ${r.song.year}${r.guess ? ` (toi : ${r.guess})` : ''}</span></span>
+      <span class="recap-txt"><b>${esc(r.song.title)}</b><span>${esc(byOf(r.song))}${dated(r.song)}${r.guess ? ` (toi : ${r.guess})` : ''}</span></span>
       <span class="recap-pts">${r.ok ? (G.cfg.daily ? 'Trouvé' : r.gain ? `+${fmt(r.gain)} <i class="coin"></i>` : `+${fmt(r.pts)}`) : '—'}</span>
     </li>`).join('');
   $('#btn-replay').textContent = G.cfg.daily ? 'Accueil' : G.cfg.multi ? 'Salon' : 'Rejouer';
@@ -3129,7 +3150,7 @@ const COLL = { filter: 'all', shown: 60 };
 let tileObserver = null;
 function renderCollection() {
   const ids = ownedIds();
-  const total = SONGS.length;
+  const total = VINYLS.length;
   $('#coll-n').textContent = ids.length;
   $('#coll-of').textContent = `/ ${total} vinyles`;
   $('#coll-pct').textContent = `${(ids.length / total * 100).toFixed(1).replace('.', ',')} %`;
@@ -3212,7 +3233,7 @@ function renderCollection() {
 
 const CHAR_LINES = [
   n => n ? `${plural(n, 'vinyle', 'vinyles')} au mur, pas mal !` : 'Mon mur est tout vide…',
-  () => `Encore ${fmt(SONGS.length - ownedIds().length)} vinyles à trouver !`,
+  () => `Encore ${fmt(VINYLS.length - ownedIds().length)} vinyles à trouver !`,
   () => totalBoosters() ? `Tu as ${plural(totalBoosters(), 'booster', 'boosters')} à ouvrir !` : 'On se fait une partie ?',
   () => `J’adore ${pickOne(ownedIds().map(id => SONG.get(id).artist).concat(['le disco', 'le vinyle']))} !`,
 ];
@@ -3600,10 +3621,10 @@ function buyJoker(k) {
 /* Vinyles à l'unité, avec recherche */
 const VINYL_PRICE = { common: 1000, rare: 1000, epic: 5000, legendary: 10000 };
 const VS = { q: '', r: 'all', shown: 30 };
-const SEARCH_KEY = new Map(SONGS.map(s => [s.id, normalize(`${s.title} ${s.artist}`)]));
+const SEARCH_KEY = new Map(VINYLS.map(s => [s.id, normalize(`${s.title} ${s.artist}`)]));
 function searchSongs(q, ids) {
   const words = normalize(q).split(' ').filter(Boolean);
-  const src = ids ? ids.map(id => SONG.get(id)).filter(Boolean) : SONGS;
+  const src = ids ? ids.map(id => SONG.get(id)).filter(Boolean) : VINYLS;
   if (!words.length) return src.slice();
   return src.filter(s => { const k = SEARCH_KEY.get(s.id); return words.every(w => k.includes(w)); })
     .sort((a, b) => (normalize(a.title).startsWith(words[0]) ? 0 : 1) - (normalize(b.title).startsWith(words[0]) ? 0 : 1));
@@ -4069,7 +4090,7 @@ function renderStatsPanel() {
     ['Réussite', store.played ? `${Math.round(store.found / store.played * 100)} %` : '–'], ['Chansons trouvées', fmt(store.found)],
     ['Combo max', `×${store.stats.bestCombo}`], ['Réponses éclair', fmt(store.stats.fast)],
     ['Parties sans faute', fmt(store.stats.perfect)], ['Défis réussis', fmt(store.stats.dailyWins)],
-    ['Meilleure série', plural(store.stats.bestStreak, 'jour', 'jours')], ['Vinyles', `${ownedIds().length}/${SONGS.length}`],
+    ['Meilleure série', plural(store.stats.bestStreak, 'jour', 'jours')], ['Vinyles', `${ownedIds().length}/${VINYLS.length}`],
     ['Disques de diamant', `${legend}/${BY_RARITY.legendary.length}`], ['Boosters ouverts', fmt(store.opened)],
   ];
   const aw = store.awards || {};
@@ -4147,7 +4168,7 @@ const passTier = () => Math.min(PASS_TIERS, Math.floor(passState().pts / PASS_ST
 const seasonCat = () => CATS[1 + new Date().getMonth() % (CATS.length - 1)];
 function seasonSong(k, gold) {
   const pool = poolFor(seasonCat().id).filter(s => gold ? RANK[RARITY.get(s.id)] >= 2 : RANK[RARITY.get(s.id)] === 1);
-  const src = pool.length ? pool : SONGS;
+  const src = pool.length ? pool : VINYLS;
   return src[hashStr(`${seasonKey()}-${k}-${gold}`) % src.length].id;
 }
 function passReward(k, gold) {
@@ -4652,7 +4673,7 @@ function mpOnMsg(m) {
 function mpStart() {
   if (!iAmHost()) return;
   const all = shuffle(gamePool(MP.cfg.cat, MP.cfg.mode));
-  const pool = [...all.filter(s => hasCatalogPreview(s.id)), ...all.filter(s => !hasCatalogPreview(s.id))];
+  const pool = spread([...all.filter(s => hasCatalogPreview(s.id)), ...all.filter(s => !hasCatalogPreview(s.id))]);
   const songs = pool.slice(0, Math.min(MP.cfg.rounds, pool.length));
   const src = poolFor(MP.cfg.cat);
   const game = { id: Math.random().toString(36).slice(2, 8), cat: MP.cfg.cat, mode: MP.cfg.mode, dur: MP.cfg.dur, board: MP.cfg.board, tone: MP.cfg.tone, jokers: MP.cfg.jokers, folie: MP.cfg.folie !== false, songs: songs.map(s => s.id), options: songs.map(s => shuffle([s, ...distractors(s, 3, src)]).map(x => x.id)) };
@@ -5118,12 +5139,12 @@ function tvRender() {
     const found = ps.filter(p => (p.found || 0) > (TVM.base[p.id] || 0));
     if (g.mode === 'year') {   // chacun est placé selon l'écart avec la bonne année
       const near = ps.slice().sort((a, b) => Math.abs((a.y || 0) - s.year) - Math.abs((b.y || 0) - s.year));
-      body.innerHTML = `<div class="tv-reveal is-year"><div class="tv-cover">${coverHTML(s)}</div><div class="tv-rv-txt"><small>C’était en…</small><h1>${s.year}</h1><h2>${esc(s.title)} · ${esc(byOf(s))}</h2>
+      body.innerHTML = `<div class="tv-reveal is-year"><div class="tv-cover">${coverHTML(s)}</div><div class="tv-rv-txt"><small>C’était en…</small><h1>${s.year}</h1><h2>${esc(s.title)} · ${esc(byOf(s))}</h2>${adLine(s, false) ? `<p class="tv-ad">${esc(adLine(s, false))}</p>` : ''}
       <div class="tv-years">${near.map(p => { const d = p.y ? Math.abs(p.y - s.year) : null; return `<span class="${d === 0 ? 'is-top' : d != null && d <= YEAR_NEAR ? 'is-ok' : 'is-ko'}">${av(p)}<b>${esc(p.name)}</b><em>${p.y || '—'}</em><i>${d == null ? 'pas répondu' : d === 0 ? 'pile poil !' : `${plural(d, 'an', 'ans')} d’écart`}</i></span>`; }).join('')}</div>
 </div></div>`;
       return;
     }
-    body.innerHTML = `<div class="tv-reveal"><div class="tv-cover">${coverHTML(s)}</div><div class="tv-rv-txt"><small>C’était…</small><h1>${esc(s.title)}</h1><h2>${esc(byOf(s))} · ${s.year}</h2>
+    body.innerHTML = `<div class="tv-reveal"><div class="tv-cover">${coverHTML(s)}</div><div class="tv-rv-txt"><small>C’était…</small><h1>${esc(s.title)}</h1><h2>${esc(byOf(s))}${adLine(s) ? '' : dated(s)}</h2>${adLine(s) ? `<p class="tv-ad">${esc(adLine(s))}</p>` : ''}
       <div class="tv-found">${found.length ? found.map(p => `<span>${av(p)}${esc(p.name)}</span>`).join('') : '<span class="tv-none">Personne n’a trouvé !</span>'}</div>
 </div></div>`;
     return;
@@ -5572,7 +5593,7 @@ document.addEventListener('visibilitychange', () => {
 });
 document.addEventListener('pointerdown', wakeAudio, { passive: true });
 
-if (/[?&]debug\b/.test(location.search)) Object.assign(window, { __tvStart: tvStart, __tvCheck: tvCheck }), window.__PQ = { audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, FX, MP, TVM, YR, yearShow, renderMulti, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements, show, askStop, answerStop, runOf, runChoices, runOrder, openVinyl, tearPack, revealCard, closeBooster, openAllBoosters, closeAllOpen,
+if (/[?&]debug\b/.test(location.search)) Object.assign(window, { __tvStart: tvStart, __tvCheck: tvCheck }), window.__PQ = { distractors, gamePool, spread, judge, SONG, audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, FX, MP, TVM, YR, yearShow, renderMulti, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements, show, askStop, answerStop, runOf, runChoices, runOrder, openVinyl, tearPack, revealCard, closeBooster, openAllBoosters, closeAllOpen,
   boTap: () => (BO?.state === 'cards' ? revealCard() : nextCard()),
   testBooster(r) { store.boosters = Math.max(1, store.boosters); store.opened = Math.max(1, store.opened); openBooster(); const l = BY_RARITY[r]; BO.cards = [0, 1, 2].map(k => ({ song: l[k + 3], rarity: r, art: knownArt(l[k + 3].id) })); BO.best = r; } };
 // Le son se débloque au tout premier toucher, quel que soit l'endroit (iOS / WebView)
