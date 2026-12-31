@@ -248,7 +248,8 @@ function cabProps() {
       string: rod, dice: [0, 1].map(i => S(bump(brick(0, 0, 0, .135, .135, .135, .05), (x, y, z) => .02 * (.62 - P.cells(x * 13 + i, y * 13, z * 13))), [-.2, -.2, -.2, .2, .2, .2], .018, (x, y, z) => { const a = [Math.abs(x), Math.abs(y), Math.abs(z)], m = Math.max(...a), [u, v] = a[0] === m ? [y, z] : a[1] === m ? [x, z] : [x, y], n = a[0] === m ? 5 : a[1] === m ? 1 : 2 + i, pts = { 1: [[0, 0]], 2: [[-.055, .055], [.055, -.055]], 3: [[-.06, .06], [0, 0], [.06, -.06]], 5: [[-.06, .06], [.06, .06], [0, 0], [-.06, -.06], [.06, -.06]] }[n]; return pts.some(([p, q]) => Math.hypot(u - p, v - q) < .03) ? [.05, .03, .08] : [1, 1, 1]; })),
     };
   }
-  const g = new T.Group(), add = (geo, mat, to = g, x) => { const m = new T.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; if (x) Object.assign(m.userData, x); to.add(m); return m; }, C = cabGeo;
+  const g = new T.Group(), add = (geo, mat, to = g, x) => { if (geo.attributes.ao) geo.deleteAttribute('ao');   // formes partagées : l'ancienne ombre des creux ne doit pas rester dans la carte graphique
+    const m = new T.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; if (x) Object.assign(m.userData, x); to.add(m); return m; }, C = cabGeo;
   add(C.seat, M.suede('#D9622B')); add(C.dash, M.leather('#43355C'));
   // fond de la cabine : paroi avec une vraie vitre, on voit défiler le paysage à travers
   const w = new T.Shape(); w.moveTo(-2.2, -.4); w.lineTo(3.2, -.4); w.lineTo(3.2, 4.4); w.lineTo(-2.2, 4.4); w.closePath(); const hole = (x0, y0, x1, y1, r) => { const p = new T.Path(); p.moveTo(x0 + r, y0); p.lineTo(x1 - r, y0); p.quadraticCurveTo(x1, y0, x1, y0 + r); p.lineTo(x1, y1 - r); p.quadraticCurveTo(x1, y1, x1 - r, y1); p.lineTo(x0 + r, y1); p.quadraticCurveTo(x0, y1, x0, y1 - r); p.lineTo(x0, y0 + r); p.quadraticCurveTo(x0, y0, x0 + r, y0); return p; };
