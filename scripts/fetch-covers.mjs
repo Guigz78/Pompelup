@@ -66,7 +66,7 @@ function best(list, song, title, artist, extra = () => '') {
 }
 // Films, jeux vidéo, dessins animés : on cherche les morceaux listés dans « q » ([titre, interprète, mot obligatoire]).
 // « * » = interprète libre : le titre du morceau ou de l'album doit alors citer l'œuvre (ou le mot obligatoire).
-const BAD_THEME = /karaoke|tribute|in the style|made famous|originally performed|8 bit|workout|sing along|backing track|ringtone|music box|for kids|lofi|lo fi|trap remix|sped up|slowed|nightcore|reprise des|epic version|hits studio|chillhop|jazz version|metal version|meditation|sleep/;
+const BAD_THEME = /karaoke|tribute|in the style|made famous|originally performed|8 bit|workout|sing along|backing track|ringtone|music box|for kids|lofi|lo fi|trap remix|sped up|slowed|nightcore|hardstyle|epic rework|reprise des|epic version|hits studio|chillhop|jazz version|metal version|meditation|sleep/;
 const STOP = new Set(['les', 'des', 'une', 'the', 'and', 'dans', 'pour', 'avec', 'sur', 'qui', 'serie', 'tele', 'dessin', 'anime', 'film']);
 function themeOk(track, artist, album, [want, who, must], song) {
   const text = ` ${norm2(track)} ${norm2(album)} `, a = ` ${norm2(track)} `, b = norm2(want);
@@ -79,7 +79,7 @@ function themeOk(track, artist, album, [want, who, must], song) {
     const cites = words.length && words.filter(w => text.includes(w)).length >= Math.ceil(words.length * .6);
     if (!must && !cites && b.split(' ').length < 3) return 0;
   } else if (!artistOk(artist, { artist: who }) && !norm2(artist).includes(norm2(who))) return 0;
-  return (exact ? 4 : 1) + (/live|remix|edit|version|acoustic|demo|cover|piano|instrumental/i.test(`${track} ${album}`) ? 0 : 2) + (/soundtrack|bande originale|motion picture|generique/i.test(norm2(album)) ? 1 : 0);
+  return (exact ? 4 : 1) + (/live|remix|rework|hardstyle|edit|version|acoustic|demo|cover|piano|instrumental|reprise|\bmix\b/i.test(`${track} ${album}`) ? 0 : 2) + (/soundtrack|bande originale|motion picture|generique/i.test(norm2(album)) ? 1 : 0);
 }
 const norm2 = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const bestTheme = (list, song, q, track, artist, album) => list.map(x => [themeOk(track(x), artist(x), album(x), q, song), x]).filter(x => x[0]).sort((p, q2) => q2[0] - p[0])[0]?.[1] || null;
