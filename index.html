@@ -313,7 +313,7 @@ window.PompeCamp = (() => {
     </header>
     <div class="scroll">
       <span class="bar room-gauge"><span id="coll-fill"></span></span>
-      <div class="chips-row" id="rar-filter" role="radiogroup" aria-label="Rareté"></div>
+      <div class="chips-row" id="rar-filter" role="radiogroup" aria-label="Certification"></div>
       <div class="house" id="room">
         <div class="house-wall">
           <div class="wall-track" id="coll-top"></div>
@@ -324,7 +324,7 @@ window.PompeCamp = (() => {
           <span class="nook-bubble" id="nook-bubble" hidden></span>
         </button>
       </div>
-      <h2 class="sec-title" id="shelf-title" hidden>Sur les étagères</h2>
+      <h2 class="sec-title" id="shelf-title" hidden>Le reste de ma collection</h2>
       <div class="wall" id="coll-grid"></div>
       <div class="coll-empty" id="coll-empty" hidden>
         <svg class="ico coll-empty-ico" aria-hidden="true"><use href="#i-vinyl"/></svg>
@@ -392,7 +392,7 @@ window.PompeCamp = (() => {
     <div class="pv-body">
       <button class="pv-gold" id="pass-buy" type="button">
         <span class="pv-gold-ico"><svg class="ico"><use href="#i-crown"/></svg></span>
-        <span class="pv-gold-txt"><b>Pass Or</b><small id="pass-gold-sub">Débloque la colonne Or : skins exclusifs, Boosters Or, jokers</small></span>
+        <span class="pv-gold-txt"><b>Pass Or</b><small id="pass-gold-sub">Débloque la colonne Or : skins exclusifs, Boosters Platine, jokers</small></span>
         <span class="pv-gold-cta" id="pass-buy-tag">1 500</span>
       </button>
       <button class="pv-claim-all" id="pass-claim-all" type="button" hidden><svg class="ico"><use href="#i-gift"/></svg><span id="pass-claim-txt">Tout récupérer</span></button>
@@ -647,7 +647,7 @@ window.PompeCamp = (() => {
   <div class="overlay overlay-sheet" id="vinyl-sheet" hidden>
     <div class="sheet vsheet" role="dialog" aria-modal="true" aria-labelledby="vs-title">
       <div class="vs-visual" id="vs-visual"></div>
-      <span class="rar-pill" id="vs-rarity"></span>
+      <span class="cert" id="vs-rarity"></span>
       <div class="vs-title" id="vs-title"></div>
       <div class="vs-meta" id="vs-meta"></div>
       <div class="vs-own" id="vs-own"></div>
@@ -679,7 +679,7 @@ window.PompeCamp = (() => {
               <div class="pack-foil"></div>
               <img class="pack-logo" src="assets/logo.svg" alt="Pompelup" draggable="false">
               <div class="pack-name">Booster<br>vinyle</div>
-              <div class="pack-sub">3 vinyles · 1 rare garanti</div>
+              <div class="pack-sub">1 disque d’or garanti</div>
               <span class="sc-sticker">3<small>vinyles</small></span>
             </div>
             <div class="sc-in" aria-hidden="true"><b>Pompelup Records</b><span>Pressage limité · 33 tours</span><i></i><i></i><i></i><i></i></div>

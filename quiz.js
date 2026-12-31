@@ -126,10 +126,18 @@ const poolFor = id => SONGS.filter(catById(id).test);
 const RARITIES = ['common', 'rare', 'epic', 'legendary'];
 const RANK = { common: 0, rare: 1, epic: 2, legendary: 3, mythic: 4 };   // « mythic » : seulement pour les skins
 const R_NAME = { common: 'Commune', rare: 'Rare', epic: 'Épique', legendary: 'Légendaire', mythic: 'Mythique' };
-const R_NAMES = { common: 'Communes', rare: 'Rares', epic: 'Épiques', legendary: 'Légendaires' };
 const R_COLOR = { common: '#AFAFAF', rare: '#1CB0F6', epic: '#CE82FF', legendary: '#FFC800', mythic: '#FF4FA3' };
 const R_GLOW = { common: 'rgba(175,175,175,.28)', rare: 'rgba(28,176,246,.55)', epic: 'rgba(206,130,255,.6)', legendary: 'rgba(255,200,0,.7)' };
 const R_RAY = { common: 'rgba(255,255,255,.05)', rare: 'rgba(28,176,246,.14)', epic: 'rgba(206,130,255,.18)', legendary: 'rgba(255,200,0,.24)' };
+// Les vinyles sont certifiés comme les vrais disques : classique, or, platine, diamant
+const V_NAME = { common: 'Classique', rare: 'Or', epic: 'Platine', legendary: 'Diamant' };
+const V_NAMES = { common: 'Classiques', rare: 'Or', epic: 'Platine', legendary: 'Diamant' };
+const V_DISC = { common: 'Disque classique', rare: 'Disque d’or', epic: 'Disque de platine', legendary: 'Disque de diamant' };
+const V_COLOR = { common: '#D9D3EA', rare: '#FFC21A', epic: '#D5E2F5', legendary: '#8FF0FF' };
+const V_GLOW = { common: 'rgba(205,190,255,.3)', rare: 'rgba(255,190,20,.6)', epic: 'rgba(190,215,255,.62)', legendary: 'rgba(120,235,255,.72)' };
+const V_RAY = { common: 'rgba(255,255,255,.05)', rare: 'rgba(255,205,60,.18)', epic: 'rgba(220,235,255,.18)', legendary: 'rgba(170,245,255,.26)' };
+// Couleurs d'une carte de booster : un vinyle a sa certification, un accessoire garde sa rareté
+const tintOf = c => c.acc ? [R_COLOR[c.rarity], R_GLOW[c.rarity], R_RAY[c.rarity]] : [V_COLOR[c.rarity], V_GLOW[c.rarity], V_RAY[c.rarity]];
 const DUP_COINS = { common: 15, rare: 40, epic: 100, legendary: 250 };
 const LEGENDARY_IDS = new Set(['s3', 's2', 's1', 's16', 's15', 's211', 's286', 's4', 's6', 's29', 's331', 's76', 's5', 's39', 's186', 's156', 's661', 's11', 's490', 's894', 's75', 's12', 's157', 's868', 's188', 's53', 's27', 's14']);
 const EPIC_IDS = new Set(['s52', 's9', 's7', 's8', 's13', 's91', 's38', 's37', 's200', 's49', 's195', 's487', 's78', 's496', 's352', 's34', 's48', 's10', 's462', 's453', 's71', 's35', 's68', 's246', 's280', 's17', 's21', 's23', 's121', 's359', 's673', 's167', 's851', 's206', 's187', 's189']);
@@ -316,7 +324,7 @@ const ACHS = [
     tiers: [[1, { coins: 100 }], [3, { item: 'theme:club' }], [10, { gold: 1 }]] },
   { id: 'coll', icon: 'g-vinyl', color: 'teal', name: 'Collectionneur', label: n => `Possède ${n} vinyles`, val: () => ownedIds().length,
     tiers: [[10, { coins: 80 }], [50, { coins: 200 }], [150, { coins: 500 }], [400, { coins: 1000 }]] },
-  { id: 'legend', icon: 'g-star', color: 'gold', name: 'Légendes', label: n => `Possède ${plural(n, 'vinyle légendaire', 'vinyles légendaires')}`, val: () => ownedIds().filter(id => RARITY.get(id) === 'legendary').length,
+  { id: 'legend', icon: 'g-star', color: 'gold', name: 'Chasse aux diamants', label: n => `Possède ${plural(n, 'disque de diamant', 'disques de diamant')}`, val: () => ownedIds().filter(id => RARITY.get(id) === 'legendary').length,
     tiers: [[1, { coins: 100 }], [5, { item: 'disc:holo' }], [10, { item: 'skin:gold' }], [15, { coins: 1000, gold: 1 }]] },
   { id: 'streak', icon: 'g-flame', color: 'orange', name: 'Fidèle', label: n => `Joue ${n} jours d’affilée`, val: () => store.stats.bestStreak,
     tiers: [[3, { boosters: 1 }], [7, { item: 'theme:aurora' }], [30, { coins: 1500, gold: 1 }]] },
@@ -354,32 +362,19 @@ function rewardParts(r) {
   const parts = [];
   if (r.coins) parts.push(`+${fmt(r.coins)} jetons`);
   if (r.boosters) parts.push(`+${plural(r.boosters, 'booster', 'boosters')}`);
-  if (r.gold) parts.push(`+${plural(r.gold, 'Booster Or', 'Boosters Or')}`);
+  if (r.gold) parts.push(`+${plural(r.gold, 'Booster Platine', 'Boosters Platine')}`);
   if (r.jokers?.x2) parts.push(`+${plural(r.jokers.x2, 'joker ×2', 'jokers ×2')}`);
   if (r.jokers?.steal) parts.push(`+${plural(r.jokers.steal, 'joker Voleur', 'jokers Voleur')}`);
   if (r.item) { const [k, id] = r.item.split(':'); const it = itemOf(k, id); parts.push(`${KIND_NAME[k]} « ${itemName(k, it).replace('Avatar ', '')} »`); }
   return parts;
 }
-// Tête de carte selon la rareté, façon Hearthstone : gemme centrale + ornements de plus en plus riches
-const GEM = { common: ['#FFFFFF', '#C9CED6'], rare: ['#7FD3FF', '#1CB0F6'], epic: ['#D9A8FF', '#9B4DFF'], legendary: ['#FFD27A', '#FF7A00'] };
-function crestSVG(r) {
-  const [g1, g2] = GEM[r] || GEM.common, id = `gm-${r}`;
-  const gem = `<defs><radialGradient id="${id}" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="${g1}"/><stop offset="1" stop-color="${g2}"/></radialGradient></defs>`;
-  const bezel = c => `<circle cx="80" cy="40" r="15" fill="${c}" stroke="rgba(0,0,0,.35)" stroke-width="2"/>`;
-  const stone = `<path d="M80 28 L90 40 L80 52 L70 40 Z" fill="url(#${id})" stroke="rgba(0,0,0,.3)" stroke-width="1.5"/><path d="M80 28 L84 40 L80 52" fill="rgba(255,255,255,.25)"/>`;
-  if (r === 'legendary') return `<svg viewBox="0 0 160 64">${gem}
-    <path d="M66 38 C50 20 30 14 8 18 C22 24 26 30 26 34 C16 32 10 36 6 42 C20 40 30 44 36 48 C46 46 56 46 66 44 Z" fill="#F5B81C" stroke="#8A5A00" stroke-width="2"/>
-    <path d="M94 38 C110 20 130 14 152 18 C138 24 134 30 134 34 C144 32 150 36 154 42 C140 40 130 44 124 48 C114 46 104 46 94 44 Z" fill="#F5B81C" stroke="#8A5A00" stroke-width="2"/>
-    <path d="M62 34 L66 8 L74 22 L80 2 L86 22 L94 8 L98 34 Z" fill="#FFC800" stroke="#8A5A00" stroke-width="2"/>
-    <circle cx="80" cy="40" r="20" fill="rgba(255,150,0,.35)"/>${bezel('#E9B949')}${stone}</svg>`;
-  if (r === 'epic') return `<svg viewBox="0 0 160 64">${gem}
-    <path d="M66 40 C54 28 40 24 22 26 C34 32 38 38 40 46 C48 44 58 44 66 44 Z" fill="#B57CFF" stroke="#5A2A9E" stroke-width="2"/>
-    <path d="M94 40 C106 28 120 24 138 26 C126 32 122 38 120 46 C112 44 102 44 94 44 Z" fill="#B57CFF" stroke="#5A2A9E" stroke-width="2"/>${bezel('#D9C3FF')}${stone}</svg>`;
-  if (r === 'rare') return `<svg viewBox="0 0 160 64">${gem}
-    <rect x="44" y="36" width="72" height="8" rx="4" fill="#D7DEE8" stroke="#6B7686" stroke-width="2"/>${bezel('#E4E9F0')}${stone}</svg>`;
-  return `<svg viewBox="0 0 160 64">${gem}${bezel('#D8D2C8')}${stone}</svg>`;
+// Blason en haut de la pochette : lauriers d'or, ailes de platine, couronne de diamant (rien sur un classique)
+const crestHTML = r => r === 'common' ? '' : `<span class="crest crest-${r}" aria-hidden="true"></span>`;
+const plateHTML = r => r === 'common' ? '' : `<span class="plq" aria-hidden="true">${V_NAME[r]}</span>`;
+// Un vinyle : la pochette, et son disque qui en sort par le bas. big : disque bien visible, étiquette comprise
+function lpHTML(song, { r = RARITY.get(song.id), art = knownArt(song.id), big = false, cls = '' } = {}) {
+  return `<span class="lp ct r-${r}${big ? ' is-big' : ''}${cls ? ` ${cls}` : ''}"><span class="lp-disc"><i class="lp-lab" style="--sc:${song.color || '#6D28D9'}">${big && art ? `<img src="${esc(art)}" alt="">` : ''}</i></span><span class="lp-sleeve">${coverHTML(song, art)}</span>${crestHTML(r)}</span>`;
 }
-const crestHTML = r => `<span class="crest crest-${r}" aria-hidden="true">${crestSVG(r)}</span>`;
 function rewardInline(r) {
   if (r.item) { const [k, id] = r.item.split(':'); return k === 'skin' ? `<span class="rw-mini">${charHTML(itemOf(k, id), { head: true })}</span>` : ico('palette'); }
   if (r.gold) return '<i class="mini-booster mp-gold"></i>';
@@ -500,8 +495,8 @@ function dealOfTheDay() {
   return Object.assign(d, { price: Math.round(d.it.price * .6 / 10) * 10 });
 }
 const PACKS = [
-  { id: 'std', name: 'Booster', short: '3 vinyles', desc: '3 vinyles, dont au moins 1 rare.', price: 500, give: { boosters: 1 } },
-  { id: 'gold', name: 'Booster Or', short: 'Épique garanti', desc: '3 vinyles de qualité : 1 épique garanti et 25 % de chances de légendaire sur le dernier.', price: 700, give: { gold: 1 } },
+  { id: 'std', name: 'Booster', short: '3 vinyles', desc: '3 vinyles, dont au moins 1 disque d’or.', price: 500, give: { boosters: 1 } },
+  { id: 'gold', name: 'Booster Platine', short: 'Platine garanti', desc: '3 beaux vinyles : 1 disque de platine garanti, et 1 chance sur 4 qu’il soit de diamant.', price: 700, give: { gold: 1 } },
   { id: 'bundle', name: 'Lot de 5', short: '5 boosters', desc: '5 boosters vinyle d’un coup, soit 500 jetons d’économie.', price: 2000, give: { boosters: 5 }, tag: '−20 %' },
 ];
 // Jokers : utilisables une fois par partie chacun
@@ -676,7 +671,8 @@ function coverHTML(song, art = knownArt(song.id)) {
   return `<span class="cover" data-cover="${song.id}" style="--sc:${song.color || '#6D28D9'}">${art ? `<img src="${esc(art)}" alt="" loading="lazy" decoding="async">` : fallbackCover(song)}</span>`;
 }
 function fillCover(el, art) {
-  const cov = el.matches?.('.cover') ? el : el.querySelector('.cover');
+  const cov = el.matches?.('.cover') ? el : el.querySelector('.cover'), lab = art && el.querySelector('.lp.is-big .lp-lab:empty');
+  if (lab) lab.innerHTML = `<img src="${esc(art)}" alt="">`;
   if (!cov || !art || cov.querySelector('img')) return;
   const img = new Image();
   img.alt = '';
@@ -690,7 +686,7 @@ document.addEventListener('error', e => {
   if (img.tagName !== 'IMG') return;
   const cov = img.closest('.cover');
   if (cov && SONG.get(cov.dataset.cover)) { cov.innerHTML = fallbackCover(SONG.get(cov.dataset.cover)); return; }
-  if (img.closest('.recap-art, .vs-label, .vc-label')) img.remove();
+  if (img.closest('.recap-art, .lp-lab')) img.remove();
 }, true);
 
 /* ---------------- Audio ---------------- */
@@ -795,6 +791,9 @@ const sfx = {
   booster: () => { [84, 88, 91, 96].forEach((m, i) => bell(m, i * .05, .06, .9)); pad([72, 76, 79], 0, .02, 1.2); },
   needle: () => { noise(.08, 2500, 1800, .05, 'highpass'); tone(90, .18, 'sine', .08, .02, 55); },
   whoosh: () => noise(.5, 500, 2200, .07, 'bandpass'),
+  // Le disque glisse hors de la pochette ; la plaque certifiée claque dessus
+  slide: () => { noise(.34, 1500, 4200, .055, 'highpass'); tone(150, .16, 'sine', .07, .3, 90); },
+  stamp: () => { tone(120, .16, 'sine', .22, 0, 52); noise(.06, 5200, 2400, .16, 'bandpass'); [96, 103, 108].forEach((m, i) => bell(m, .015 + i * .018, .045, .7)); },
   // Le camping-car : klaxon deux tons, moteur qui s'emballe, pneus qui crissent, pot d'échappement
   honk: () => [[0, .12], [.18, .32]].forEach(([t, d]) => [349, 440, 523].forEach((f, k) => { rawTone(f, d, 'square', .034 - k * .006, t); rawTone(f * 1.006, d, 'sawtooth', .02, t); })),
   vroom: (d = .55) => { tone(58, d, 'sawtooth', .075, 0, 150); tone(87, d, 'square', .03, 0, 224); noise(d, 180, 900, .1, 'lowpass'); },
@@ -944,6 +943,7 @@ function toast(msg) {
 }
 window.PompeToast = toast;   // messages venus de l'appli iPhone
 function nextToast() {
+  if (RW || (BO && /tearing|cards|reveal/.test(BO.state))) { toastBusy = true; setTimeout(nextToast, 500); return; }   // jamais par-dessus un vinyle qu'on découvre
   const ms = toastQueue.length > 1 ? 1700 : 2300;
   const msg = toastQueue.shift();
   const t = $('#toast');
@@ -2596,24 +2596,23 @@ function openAllBoosters() {
     packs++;
   }
   all.sort((a, b) => (RANK[b.rarity] - RANK[a.rarity]) || (b.isNew - a.isNew));
-  const by = r => all.filter(c => c.rarity === r).length;
+  const by = r => all.filter(c => c.song && c.rarity === r).length, accs = all.filter(c => c.acc).length;
   $('#ao-title').textContent = `${plural(packs, 'booster ouvert', 'boosters ouverts')} !`;
-  $('#ao-stats').innerHTML = RARITIES.slice().reverse().filter(r => by(r)).map(r => `<span class="ao-st r-${r}"><i></i>${by(r)} ${R_NAMES[r].toLowerCase()}</span>`).join('')
-    + `<span class="ao-st">${all.filter(c => c.isNew).length} nouveaux</span>${coins ? `<span class="ao-st"><i class="coin"></i>+${fmt(coins)}</span>` : ''}`;
+  $('#ao-stats').innerHTML = RARITIES.slice().reverse().filter(r => by(r)).map(r => `<span class="ao-st ct r-${r}"><i></i>${r === 'common' ? plural(by(r), 'classique', 'classiques') : `${by(r)} ${V_NAME[r].toLowerCase()}`}</span>`).join('')
+    + (accs ? `<span class="ao-st">${plural(accs, 'accessoire', 'accessoires')}</span>` : '') + `<span class="ao-st">${plural(all.filter(c => c.isNew).length, 'nouveau', 'nouveaux')}</span>${coins ? `<span class="ao-st"><i class="coin"></i>+${fmt(coins)}</span>` : ''}`;
   $('#ao-grid').innerHTML = all.map((c, k) => {
     const name = c.acc ? c.acc.name : c.song.title, sub = c.acc ? 'Accessoire' : c.song.artist;
-    const art = c.acc ? `<span class="ao-acc">${ico('palette')}</span>` : coverHTML(c.song);
-    return `<div class="ao-card r-${c.rarity}" style="animation-delay:${Math.min(k, 30) * .06}s"${c.song ? ` data-id="${c.song.id}"` : ''}>
-      <span class="ao-cover">${art}</span>${crestHTML(c.rarity)}
+    const art = c.acc ? `<span class="ao-acc">${window.PompeChar.accHTML(c.acc)}</span>` : lpHTML(c.song, { r: c.rarity });
+    return `<div class="ao-card${c.song ? ' ct' : ''} r-${c.rarity}" style="animation-delay:${Math.min(k, 30) * .06}s"${c.song ? ` data-id="${c.song.id}"` : ''}>
+      <span class="ao-art">${art}${c.isNew ? '<em class="ao-new">Nouveau</em>' : `<em class="ao-dup">+${c.dupCoins} <i class="coin"></i></em>`}</span>
       <b>${esc(name)}</b><small>${esc(sub)}</small>
-      ${c.isNew ? '<em class="ao-new">Nouveau</em>' : `<em class="ao-dup">+${c.dupCoins} <i class="coin"></i></em>`}
     </div>`;
   }).join('');
   $$('#ao-grid .ao-card[data-id]').forEach(el => { const s = SONG.get(el.dataset.id); if (s && !knownArt(s.id)) queueArt(s, a => fillCover(el, a)); });
   $('#all-open').hidden = false;
   document.body.style.overflow = 'hidden';
   sfx.fanfare(); buzz([30, 60, 30]);
-  if (by('legendary') || by('epic')) confetti(90, ['#FFC800', '#CE82FF', '#FF4FA3', '#fff']);
+  if (by('legendary') || by('epic')) confetti(90, ['#FFC800', '#D5E2F5', '#8FF0FF', '#fff']);
   renderCoins(true); renderBadges(); checkAchievements();
 }
 function closeAllOpen(toColl) {
@@ -2639,17 +2638,18 @@ function openBooster() {
   bo.style.setProperty('--ray', 'rgba(255,255,255,.05)');
   pack.className = kind === 'gold' ? 'pack is-gold' : 'pack';
   pack.hidden = false;
-  $('.pack-name', pack).innerHTML = kind === 'gold' ? 'Booster<br>Or' : 'Booster<br>vinyle';
-  $('.pack-sub', pack).textContent = kind === 'gold' ? '3 vinyles · épique garanti' : '3 vinyles · 1 rare garanti';
+  $('.pack-name', pack).innerHTML = kind === 'gold' ? 'Booster<br>Platine' : 'Booster<br>vinyle';
+  $('.pack-sub', pack).textContent = kind === 'gold' ? 'Platine garanti' : '1 disque d’or garanti';
   pack.style.setProperty('--tear', 0);
-  pack.style.setProperty('--leak', R_COLOR[best]);
+  pack.style.setProperty('--leak', tintOf(cards[cards.length - 1])[0]);
+  $$('.sl-disc', pack).forEach((d, i) => { const c = cards[2 - i]; d.className = `sl-disc${c.song ? ` ct r-${c.rarity}` : ''}`; });   // le plus beau disque devant
   $('#vstack').innerHTML = '';
   $('#bo-fx').innerHTML = '';
   $('#bo-stage').hidden = false;
   $('#bo-summary').hidden = true;
   $('#bo-hint').hidden = false;
   $('#bo-hint').textContent = 'Glisse ton doigt pour ouvrir la pochette';
-  $('#bo-count').textContent = BO.welcome ? 'Booster de bienvenue' : kind === 'gold' ? 'Booster Or' : 'Booster vinyle';
+  $('#bo-count').textContent = BO.welcome ? 'Booster de bienvenue' : kind === 'gold' ? 'Booster Platine' : 'Booster vinyle';
   $('#bo-left').textContent = totalBoosters() > 1 ? `×${totalBoosters()}` : '';
   document.body.style.overflow = 'hidden';
   sfx.whoosh();
@@ -2744,9 +2744,10 @@ function tearPack() {
   buzz([20, 30, 60]);
   pack.classList.add('is-torn');
   resetTilt();
-  bo.style.setProperty('--glow', R_GLOW[BO.best]);
+  const [col, glow] = tintOf(BO.cards[BO.cards.length - 1]);
+  bo.style.setProperty('--glow', glow);
   $('#bo-hint').textContent = '';
-  burst(RANK[BO.best] >= 2 ? 30 : 16, R_COLOR[BO.best], '44%');
+  burst(RANK[BO.best] >= 2 ? 30 : 16, col, '44%');
   setTimeout(() => { pack.classList.add('is-out'); sfx.whoosh(); dealCards(); }, 700);
 }
 
@@ -2767,16 +2768,15 @@ function cardHTML(c, i) {
   </div>`;
   }
   const s = c.song;
-  return `<div class="vc r-${c.rarity}" data-i="${i}" style="--sc:${s.color || '#6D28D9'}" role="button" tabindex="-1" aria-label="Vinyle ${i + 1} sur 3">
+  return `<div class="vc ct r-${c.rarity}" data-i="${i}" role="button" tabindex="-1" aria-label="Vinyle ${i + 1} sur 3">
     <div class="vc-flip">
       <div class="vc-back"><img class="vc-back-logo" src="${LOGO_SRC}" alt="" draggable="false"><span class="vc-back-q">?</span><span class="vc-back-tap">Tape pour révéler</span></div>
       <div class="vc-front">
-        <div class="vc-disc"><div class="vc-disc-spin"><div class="vc-label">${c.art ? `<img src="${esc(c.art)}" alt="">` : ''}</div></div></div>
-        <div class="vc-sleeve">${coverHTML(s, c.art)}</div>${crestHTML(c.rarity)}
+        ${lpHTML(s, { r: c.rarity, art: c.art, big: true })}
       </div>
     </div>
     <div class="vc-info">
-      <span class="rar-pill r-${c.rarity}">${R_NAME[c.rarity]}</span>
+      <span class="cert">${V_DISC[c.rarity]}</span>
       <div class="vc-title">${esc(s.title)}</div>
       <div class="vc-artist">${esc(s.artist)} · ${s.year}</div>
       ${c.isNew ? '<span class="vc-tag is-new">Nouveau !</span>' : `<span class="vc-tag is-dup">Doublon · +${c.dupCoins} <i class="coin"></i></span>`}
@@ -2811,9 +2811,7 @@ function dealCards() {
 }
 function refreshCardArt(el, c) {
   if (!c.art) return;
-  fillCover(el.querySelector('.vc-sleeve'), c.art);
-  const label = el.querySelector('.vc-label');
-  if (label && !label.querySelector('img')) label.innerHTML = `<img src="${esc(c.art)}" alt="">`;
+  fillCover(el, c.art);
 }
 function revealCard() {
   if (BO?.state !== 'cards') return;
@@ -2824,7 +2822,7 @@ function revealCard() {
   const charge = REDUCED ? 0 : c.rarity === 'legendary' ? 1150 : c.rarity === 'epic' ? 620 : 0;
   if (charge) {
     el.classList.add('is-charging');
-    $('#booster').style.setProperty('--glow', R_GLOW[c.rarity]);
+    $('#booster').style.setProperty('--glow', tintOf(c)[1]);
     sfx.charge(charge);
     buzz(c.rarity === 'legendary' ? [40, 60, 40, 60, 40, 60, 120] : [30, 50, 30]);
   }
@@ -2833,10 +2831,11 @@ function revealCard() {
     el.classList.remove('is-charging');
     el.classList.add('is-flipped');
     sfx.whoosh();
-    setTimeout(() => { if (BO) rarityImpact(c.rarity); }, 280);
+    setTimeout(() => { if (BO) rarityImpact(c); }, 280);
     setTimeout(() => {
       if (!BO) return;
-      el.classList.add('is-open');
+      el.classList.add('is-open');   // le disque glisse hors de la pochette, vers le bas
+      if (c.song) { sfx.slide(); if (c.rarity !== 'common') setTimeout(() => { if (!BO || !el.classList.contains('is-open')) return; sfx.stamp(); buzz(c.rarity === 'legendary' ? [30, 30, 90] : 35); burst(12, tintOf(c)[0], '64%'); }, REDUCED ? 0 : 640); }
       BO.state = 'revealed';
       boPreview(c.song);
       $('#bo-hint').textContent = BO.idx < BO.cards.length - 1 ? 'Tape pour le vinyle suivant' : 'Tape pour voir ton butin';
@@ -2855,19 +2854,19 @@ async function boPreview(song) {
   listen.currentTime = 0;
   listen.play().catch(() => {});
 }
-function rarityImpact(r) {
-  const bo = $('#booster');
-  bo.style.setProperty('--glow', R_GLOW[r]);
-  bo.style.setProperty('--ray', R_RAY[r]);
+function rarityImpact(c) {
+  const bo = $('#booster'), r = c.rarity, [col, glow, ray] = tintOf(c);
+  bo.style.setProperty('--glow', glow);
+  bo.style.setProperty('--ray', ray);
   bo.classList.toggle('is-hot', RANK[r] >= 2);
   sfx.reveal(r);
-  burst([14, 26, 42, 70][RANK[r]], R_COLOR[r], '40%', RANK[r] >= 2);
+  burst([14, 26, 42, 70][RANK[r]], col, '40%', RANK[r] >= 2);
   if (r === 'legendary') {
     bo.classList.remove('is-flash', 'is-shake'); void bo.offsetWidth;
     bo.classList.add('is-flash', 'is-shake');
     setTimeout(() => bo.classList.remove('is-flash', 'is-shake'), 750);
     buzz([80, 40, 160]);
-    confetti(70, ['#FFC800', '#FFE066', '#FF9600', '#FFFFFF']);
+    confetti(70, c.acc ? ['#FFC800', '#FFE066', '#FF9600', '#FFFFFF'] : ['#8FF0FF', '#FFFFFF', '#C9B8FF', '#FFC2EC']);
   } else if (r === 'epic') {
     bo.classList.remove('is-shake'); void bo.offsetWidth;
     bo.classList.add('is-shake');
@@ -2915,11 +2914,11 @@ function showSummary() {
   const cards = BO.cards, best = BO.best, fresh = cards.filter(c => c.isNew).length;
   $('#bo-stage').hidden = true;
   $('#bo-hint').hidden = true;
-  $('#bo-sum-title').textContent = best === 'legendary' ? 'Légendaire !' : fresh === 3 ? '3 nouveaux vinyles !' : fresh ? `${plural(fresh, 'nouveau vinyle', 'nouveaux vinyles')} !` : 'Que des doublons… +jetons !';
+  $('#bo-sum-title').textContent = cards.some(c => c.song && c.rarity === 'legendary') ? 'Du diamant !' : cards.some(c => c.song && c.rarity === 'epic') && fresh ? 'Du platine !' : fresh === 3 ? '3 nouveaux vinyles !' : fresh ? `${plural(fresh, 'nouveau vinyle', 'nouveaux vinyles')} !` : 'Que des doublons… +jetons !';
   $('#bo-sum-grid').innerHTML = cards.map(c => `
-    <div class="bs r-${c.rarity}">
-      <span class="bs-cover${c.acc ? ' bs-acc' : ''}">${c.acc ? window.PompeChar.accHTML(c.acc) : coverHTML(c.song, c.art)}</span>
-      <span class="rar-pill r-${c.rarity}">${R_NAME[c.rarity]}</span>
+    <div class="bs${c.song ? ' ct' : ''} r-${c.rarity}">
+      ${c.acc ? `<span class="bs-cover bs-acc">${window.PompeChar.accHTML(c.acc)}</span>` : lpHTML(c.song, { r: c.rarity, art: c.art, cls: 'is-drop' })}
+      <span class="rar-pill r-${c.rarity}">${c.acc ? R_NAME[c.rarity] : V_NAME[c.rarity]}</span>
       <b>${esc(c.acc ? c.acc.name : c.song.title)}</b>
     </div>`).join('');
   const n = totalBoosters();
@@ -2948,8 +2947,8 @@ function renderCollection() {
 
   const counts = Object.fromEntries(RARITIES.map(r => [r, 0]));
   ids.forEach(id => counts[RARITY.get(id)]++);
-  $('#rar-filter').innerHTML = [['all', 'Tous', ids.length, total], ...RARITIES.slice().reverse().map(r => [r, R_NAMES[r], counts[r], BY_RARITY[r].length])]
-    .map(([k, label, have, of]) => `<button class="rf ${k === 'all' ? '' : `r-${k}`}" type="button" role="radio" data-r="${k}" aria-checked="${COLL.filter === k}">${k === 'all' ? '' : '<i></i>'}${label} <small>${have}/${of}</small></button>`).join('');
+  $('#rar-filter').innerHTML = [['all', 'Tous', ids.length, total], ...RARITIES.slice().reverse().map(r => [r, V_NAMES[r], counts[r], BY_RARITY[r].length])]
+    .map(([k, label, have, of]) => `<button class="rf ${k === 'all' ? '' : `ct r-${k}`}" type="button" role="radio" data-r="${k}" aria-checked="${COLL.filter === k}">${k === 'all' ? '' : '<i></i>'}${label} <small>${have}/${of}</small></button>`).join('');
 
   const list = ids.filter(id => COLL.filter === 'all' || RARITY.get(id) === COLL.filter)
     .sort((a, b) => (RANK[RARITY.get(b)] - RANK[RARITY.get(a)]) || (store.coll[b].t - store.coll[a].t));
@@ -2959,8 +2958,8 @@ function renderCollection() {
   const shown = list.slice(0, COLL.shown);
   const frameHTML = (id, i) => {
     const s = SONG.get(id), r = RARITY.get(id), e = store.coll[id];
-    return `<button class="frame vt r-${r}" type="button" data-id="${id}" style="animation-delay:${Math.min(i, 18) * .025}s" aria-label="${esc(s.title)} — ${esc(s.artist)}, ${R_NAME[r].toLowerCase()}">
-      <span class="frame-in"><span class="frame-disc"></span><span class="frame-cover">${coverHTML(s)}</span></span>${crestHTML(r)}
+    return `<button class="frame vt ct r-${r}" type="button" data-id="${id}" style="animation-delay:${Math.min(i, 18) * .025}s" aria-label="${esc(s.title)} — ${esc(s.artist)}, ${V_DISC[r].toLowerCase()}">
+      <span class="frame-in">${lpHTML(s, { r })}</span>${plateHTML(r)}
       ${e.seen === false ? '<span class="vt-new">NEW</span>' : e.n > 1 ? `<span class="vt-n">×${e.n}</span>` : ''}
     </button>`;
   };
@@ -3041,17 +3040,18 @@ function openVinyl(id) {
   vsSong = s;
   const r = RARITY.get(id), art = knownArt(id);
   const vis = $('#vs-visual');
-  vis.className = `vs-visual r-${r}`;
-  vis.innerHTML = `<div class="vs-disc"><div class="vs-label">${art ? `<img src="${esc(art)}" alt="">` : ''}</div></div><div class="vs-sleeve">${coverHTML(s, art)}${crestHTML(r)}</div>`;
+  vis.className = `vs-visual ct r-${r}`;
+  vis.innerHTML = lpHTML(s, { r, art, big: true, cls: 'is-drop' });
+  sfx.slide();
   const pill = $('#vs-rarity');
-  pill.className = `rar-pill r-${r}`;
-  pill.textContent = R_NAME[r];
+  pill.className = `cert ct r-${r}`;
+  pill.textContent = V_DISC[r];
   $('#vs-title').textContent = s.title;
   $('#vs-meta').textContent = `${s.artist} · ${s.year} · ${s.genre}`;
   $('#vs-own').textContent = `${plural(e.n, 'exemplaire', 'exemplaires')} · obtenu le ${new Date(e.t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`;
   $('#vs-play').textContent = 'Écouter';
   $('#vinyl-sheet').hidden = false;
-  if (!art) getArt(s).then(a => { if (a && vsSong === s) { fillCover(vis, a); $('.vs-label', vis).innerHTML = `<img src="${esc(a)}" alt="">`; } });
+  if (!art) getArt(s).then(a => { if (a && vsSong === s) fillCover(vis, a); });
   kbFocus($('#vs-close'));
   // L'extrait démarre tout seul à l'ouverture du vinyle
   try { listen.pause(); } catch (e) {}
@@ -3118,7 +3118,7 @@ function renderShop() {
   }
   renderShopTimers();
   $('#shop-packs').innerHTML = PACKS.map(p => `
-    <button class="pk pk-card pk-${p.id}" type="button" data-pack="${p.id}">${p.tag ? `<span class="pk-tag">${p.tag}</span>` : p.id === 'gold' ? '<span class="pk-tag is-gold">Épique garanti</span>' : ''}
+    <button class="pk pk-card pk-${p.id}" type="button" data-pack="${p.id}">${p.tag ? `<span class="pk-tag">${p.tag}</span>` : p.id === 'gold' ? '<span class="pk-tag is-gold">Platine garanti</span>' : ''}
       <span class="pk-art">${p.id === 'bundle' ? `${ico('booster')}${ico('booster')}${ico('booster')}` : ico(p.id === 'gold' ? 'booster-gold' : 'booster')}</span>
       <b>${p.name}</b><small>${p.short}</small>
       <span class="pk-price"><i class="coin"></i>${fmt(p.price)}</span>
@@ -3415,18 +3415,18 @@ function searchSongs(q, ids) {
     .sort((a, b) => (normalize(a.title).startsWith(words[0]) ? 0 : 1) - (normalize(b.title).startsWith(words[0]) ? 0 : 1));
 }
 function renderVinylShop() {
-  $('#vs-rar').innerHTML = [['all', 'Toutes'], ...RARITIES.map(r => [r, R_NAMES[r]])]
-    .map(([k, label]) => `<button class="rf ${k === 'all' ? '' : `r-${k}`}" type="button" role="radio" data-r="${k}" aria-checked="${VS.r === k}">${k === 'all' ? '' : '<i></i>'}${label}</button>`).join('');
+  $('#vs-rar').innerHTML = [['all', 'Tous'], ...RARITIES.slice().reverse().map(r => [r, V_NAMES[r]])]
+    .map(([k, label]) => `<button class="rf ${k === 'all' ? '' : `ct r-${k}`}" type="button" role="radio" data-r="${k}" aria-checked="${VS.r === k}">${k === 'all' ? '' : '<i></i>'}${label}</button>`).join('');
   let list = searchSongs(VS.q).filter(s => VS.r === 'all' || RARITY.get(s.id) === VS.r);
   // Sans recherche : d'abord ce qui manque, les plus rares en tête
   if (!VS.q) list.sort((a, b) => (!!store.coll[a.id] - !!store.coll[b.id]) || (RANK[RARITY.get(b.id)] - RANK[RARITY.get(a.id)]) || (hashStr(a.id + dayKey()) - hashStr(b.id + dayKey())));
   const shown = list.slice(0, VS.shown);
   $('#vs-results').innerHTML = shown.length ? shown.map(s => {
     const r = RARITY.get(s.id), own = !!store.coll[s.id], arm = SHOP_CONFIRM === `v:${s.id}`;
-    return `<button class="vsi r-${r}${own ? ' is-owned' : ''}${arm ? ' is-confirm' : ''}" type="button" data-vid="${s.id}">
-      <span class="vsi-cover">${coverHTML(s)}</span>${crestHTML(r)}
+    return `<button class="vsi ct r-${r}${own ? ' is-owned' : ''}${arm ? ' is-confirm' : ''}" type="button" data-vid="${s.id}">
+      <span class="vsi-stage">${lpHTML(s, { r })}</span>
       <span class="vsi-txt"><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></span>
-      <span class="vsi-rar"><i></i>${R_NAME[r]}</span>
+      <span class="vsi-rar">${V_DISC[r]}</span>
       <span class="vsi-price">${own ? `${ico('g-check')}Possédé` : arm ? 'Confirmer' : `<i class="coin"></i>${fmt(VINYL_PRICE[r])}`}</span>
     </button>`;
   }).join('') : `<p class="vs-empty">Aucun vinyle ne correspond à « ${esc(VS.q)} ».</p>`;
@@ -3444,7 +3444,7 @@ function buyVinyl(id) {
   store.coll[id] = { n: 1, t: Date.now(), seen: false };
   save();
   sfx.booster(); buzz([30, 40, 30]);
-  showReward({ kicker: `Vinyle ${R_NAME[r].toLowerCase()}`, title: s.title, reward: {}, visual: `<span class="rw-sleeve">${coverHTML(s)}</span>`, extra: `${s.artist} rejoint ton mur` });
+  showReward({ kicker: V_DISC[r], title: s.title, reward: {}, visual: `<span class="rw-lp">${lpHTML(s, { r, big: true, cls: 'is-drop' })}</span>`, extra: `${s.artist} rejoint ton mur` });
   renderVinylShop();
   checkAchievements();
 }
@@ -3498,7 +3498,7 @@ function renderRoomSheet() {
     const pins = roomPins();
     $('#rm-slots').innerHTML = pins.map((id, k) => `<button class="rm-slot${k === RM.slot ? ' is-on' : ''}" type="button" data-slot="${k}" aria-label="Cadre ${k + 1}">${id ? coverHTML(SONG.get(id)) : `<span class="rm-auto">Auto</span>`}${id ? `<i class="rm-x" data-unpin="${k}" aria-label="Retirer">${ico('g-close')}</i>` : ''}</button>`).join('');
     const list = searchSongs(RM.q, ownedIds()).sort((a, b) => RANK[RARITY.get(b.id)] - RANK[RARITY.get(a.id)]).slice(0, 60);
-    $('#rm-list').innerHTML = list.length ? list.map(s => `<button class="rm-v r-${RARITY.get(s.id)}${pins.includes(s.id) ? ' is-pinned' : ''}" type="button" data-pin="${s.id}"><span class="rm-v-cover">${coverHTML(s)}</span><span class="rm-v-t"><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></span></button>`).join('') : '<p class="vs-empty">Aucun vinyle trouvé dans ta collection.</p>';
+    $('#rm-list').innerHTML = list.length ? list.map(s => `<button class="rm-v ct r-${RARITY.get(s.id)}${pins.includes(s.id) ? ' is-pinned' : ''}" type="button" data-pin="${s.id}"><span class="rm-v-cover">${coverHTML(s)}</span><span class="rm-v-t"><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></span></button>`).join('') : '<p class="vs-empty">Aucun vinyle trouvé dans ta collection.</p>';
     $$('#rm-list .rm-v, #rm-slots .rm-slot').forEach(t => { const id = t.dataset.pin || pins[+t.dataset.slot]; const s = id && SONG.get(id); if (s && !knownArt(s.id)) queueArt(s, a => fillCover(t, a)); });
   } else {
     const [arr, key] = RM.tab === 'wall' ? [ROOM_WALLS, 'wall'] : RM.tab === 'couch' ? [ROOM_COUCHES, 'couch'] : [ROOM_FRAMES, 'frame'];
@@ -3876,7 +3876,7 @@ function renderStatsPanel() {
     ['Combo max', `×${store.stats.bestCombo}`], ['Réponses éclair', fmt(store.stats.fast)],
     ['Parties sans faute', fmt(store.stats.perfect)], ['Défis réussis', fmt(store.stats.dailyWins)],
     ['Meilleure série', plural(store.stats.bestStreak, 'jour', 'jours')], ['Vinyles', `${ownedIds().length}/${SONGS.length}`],
-    ['Légendaires', `${legend}/${BY_RARITY.legendary.length}`], ['Boosters ouverts', fmt(store.opened)],
+    ['Disques de diamant', `${legend}/${BY_RARITY.legendary.length}`], ['Boosters ouverts', fmt(store.opened)],
   ];
   const aw = store.awards || {};
   $('#pf-stats').innerHTML = `<h3 class="aw-h">Mes disques</h3><div class="aw-row">${['diamant', 'platine', 'or', 'argent', 'bronze'].map(k => `<span class="aw-cell${aw[k] ? '' : ' is-none'}">${awardHTML(k)}<b>${aw[k] || 0}</b></span>`).join('')}</div><div class="stat-grid">${S.map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('')}</div>`;
@@ -3929,10 +3929,10 @@ function renderBoosters() {
       ${packArt(p.id)}<span class="row-txt"><b>${p.name}</b><small>${p.desc}</small></span>
       <span class="price-btn"><i class="coin"></i>${fmt(p.price)}</span>
     </button>`).join('');
-  $('#bx-odds').innerHTML = RARITIES.slice().reverse().map(r => `<div class="bx-odd r-${r}"><span class="rar-pill r-${r}">${R_NAME[r]}</span><span class="bar bar-sm"><span style="width:${Math.max(3, ODDS[r])}%;--bar:${R_COLOR[r]}"></span></span><b>${String(ODDS[r]).replace('.', ',')} %</b></div>`).join('')
-    + '<small class="bx-g-help">Chaque booster contient 3 vinyles, dont au moins 1 rare. Le Booster Or garantit un épique.</small>';
+  $('#bx-odds').innerHTML = RARITIES.slice().reverse().map(r => `<div class="bx-odd ct r-${r}"><span class="rar-pill r-${r}">${V_NAME[r]}</span><span class="bar bar-sm"><span style="width:${Math.max(3, ODDS[r])}%;--bar:${{ common: '#8B84A0', rare: '#FFC21A', epic: '#9DB2D6', legendary: '#5CD8F5' }[r]}"></span></span><b>${String(ODDS[r]).replace('.', ',')} %</b></div>`).join('')
+    + '<small class="bx-g-help">Chaque booster contient 3 vinyles, dont au moins 1 disque d’or. Le Booster Platine garantit un disque de platine.</small>';
   const recent = ownedIds().sort((a, b) => store.coll[b].t - store.coll[a].t).slice(0, 6);
-  $('#bx-recent').innerHTML = recent.length ? recent.map(id => { const s = SONG.get(id), r = RARITY.get(id); return `<button class="bs r-${r} bx-v" type="button" data-id="${id}"><span class="bs-cover">${coverHTML(s)}</span><b>${esc(s.title)}</b></button>`; }).join('') : '<p class="bx-g-help">Ouvre ton premier booster pour commencer ta collection !</p>';
+  $('#bx-recent').innerHTML = recent.length ? recent.map(id => { const s = SONG.get(id), r = RARITY.get(id); return `<button class="bs ct r-${r} bx-v" type="button" data-id="${id}">${lpHTML(s, { r })}<b>${esc(s.title)}</b></button>`; }).join('') : '<p class="bx-g-help">Ouvre ton premier booster pour commencer ta collection !</p>';
 }
 
 /* ================= PASS DE SAISON (façon Pass Royale) ================= */
@@ -3984,7 +3984,7 @@ function addPassPts(n) {
   P.pts = Math.min(PASS_TIERS * PASS_STEP, P.pts + n);
   if (passTier() > before) setTimeout(() => toast(`Pass de saison : palier ${passTier()} atteint !`), 700);
 }
-function rewardKind(r) { if (r.item) { const k = r.item.split(':')[0]; return k === 'skin' ? 'Skin' : k === 'acc' ? 'Accessoire' : 'Objet'; } return r.song ? 'Vinyle' : r.gold ? 'Booster Or' : r.boosters ? 'Booster' : r.jokers ? 'Joker' : 'Monnaie'; }
+function rewardKind(r) { if (r.item) { const k = r.item.split(':')[0]; return k === 'skin' ? 'Skin' : k === 'acc' ? 'Accessoire' : 'Objet'; } return r.song ? 'Vinyle' : r.gold ? 'Booster Platine' : r.boosters ? 'Booster' : r.jokers ? 'Joker' : 'Monnaie'; }
 function rewardArt(r) {
   if (r.item) { const [k, id] = r.item.split(':'); const it = itemOf(k, id); return k === 'skin' ? `<span class="pr-char">${charHTML(it, { mood: 'happy' })}</span>` : k === 'acc' ? `<span class="pr-char">${charHTML(mySkin(), { head: true, accs: myAccs(it) })}</span>` : `<span class="pr-box">${ico('vinyl')}</span>`; }
   if (r.song) { const s = SONG.get(r.song); return `<span class="pr-sleeve">${coverHTML(s)}</span>`; }
@@ -3994,7 +3994,7 @@ function rewardArt(r) {
 function rewardLabel(r) {
   if (r.item) { const [k, id] = r.item.split(':'); return itemOf(k, id)?.name || 'Objet'; }
   if (r.song) return SONG.get(r.song)?.title || 'Vinyle';
-  if (r.gold) return 'Booster Or';
+  if (r.gold) return 'Booster Platine';
   if (r.boosters) return 'Booster';
   if (r.jokers) return r.jokers.x2 ? `Joker ×2${r.jokers.x2 > 1 ? ` (${r.jokers.x2})` : ''}` : `Voleur${r.jokers.steal > 1 ? ` (${r.jokers.steal})` : ''}`;
   return `+${fmt(r.coins)}`;
@@ -4014,7 +4014,7 @@ function renderPass() {
   $('#pass-pts').textContent = max ? 'Pass terminé !' : `${P.pts % PASS_STEP}/${PASS_STEP} XP`;
   const gb = $('#pass-buy');
   gb.classList.toggle('is-owned', P.gold);
-  $('#pass-gold-sub').textContent = P.gold ? 'Activé : toutes les récompenses Or sont à toi' : 'Débloque la colonne Or : skins exclusifs, Boosters Or, jokers';
+  $('#pass-gold-sub').textContent = P.gold ? 'Activé : toutes les récompenses Or sont à toi' : 'Débloque la colonne Or : skins exclusifs, Boosters Platine, jokers';
   $('#pass-buy-tag').innerHTML = P.gold ? ico('g-check') : passInEuro() ? PASS_EURO : `<i class="coin"></i>${fmt(PASS_PRICE)}`;
   const n = passClaimable();
   $('#pass-claim-all').hidden = !n;
@@ -4123,7 +4123,7 @@ const ONB_SCENE = {
     <div class="ob-ui"><div class="mode-banner ob-card"><span class="mb-top"><span class="mb-ico"></span><span class="mb-txt"><small>Ton jeu</small><b></b><em>Tout mélangé · 10 chansons</em></span><span class="mb-change">Changer</span></span><span class="big-play">${ico('g-play')}Jouer</span></div><i class="ob-finger"></i></div>`,
   play: () => `<div class="ob-scene ob-road"><div class="rd-land is-on" style="--k1:#4FB0E8;--k2:#C9EDF8"><i class="rd-sky"></i><i class="rd-sun"></i><i class="rd-far" style="background-image:url(${SCN}foret-loin.webp)"></i><i class="rd-near" style="background-image:url(${SCN}foret-pres.webp)"></i></div><i class="rd-way"></i><span class="rd-disco"><i></i><i></i><i></i></span><span class="ob-bus">${busHTML(busOf(), { head: ['happy', 'grin'].map(m => `<span data-m="${m}">${meHTML({ head: true, mood: m })}</span>`).join('') })}</span><div class="combo"></div></div>
     <div class="ob-ui"><div class="ob-meta"><span class="fever"><i class="fv-i">${ico('flame')}</i><i class="fv-i">${ico('flame')}</i><i class="fv-i">${ico('flame')}</i><b>Fièvre</b></span><span class="game-score">${ico('xp')}<span>0</span></span></div><div class="ob-tiles"></div><i class="ob-finger"></i></div>`,
-  vinyl: () => { const pick = r => (BY_RARITY[r] || []).find(q => knownArt(q.id)) || (BY_RARITY[r] || SONGS)[0]; return `<div class="ob-scene"><div class="camp" data-camp="nuit"></div><i class="ob-rays"></i><span class="ob-pack">${ico('booster')}</span><div class="ob-cards">${['rare', 'legendary', 'epic'].map(r => `<span class="frame vt r-${r}"><span class="frame-in"><span class="frame-cover">${coverHTML(pick(r))}</span></span>${crestHTML(r)}</span>`).join('')}</div><span class="ob-me is-low">${meHTML({ mood: 'grin' })}</span></div>`; },
+  vinyl: () => { const pick = r => (BY_RARITY[r] || []).find(q => knownArt(q.id)) || (BY_RARITY[r] || SONGS)[0]; return `<div class="ob-scene"><div class="camp" data-camp="nuit"></div><i class="ob-rays"></i><span class="ob-pack">${ico('booster')}</span><div class="ob-cards">${['rare', 'legendary', 'epic'].map(r => `<span class="frame vt ct r-${r}"><span class="frame-in">${lpHTML(pick(r), { r })}</span>${plateHTML(r)}</span>`).join('')}</div><span class="ob-me is-low">${meHTML({ mood: 'grin' })}</span></div>`; },
 };
 // Chaque scène a son petit scénario, rejoué en boucle tant que l'écran est affiché
 const ONB_PLAY = {
@@ -5360,7 +5360,9 @@ document.addEventListener('visibilitychange', () => {
 });
 document.addEventListener('pointerdown', wakeAudio, { passive: true });
 
-if (/[?&]debug\b/.test(location.search)) Object.assign(window, { __tvStart: tvStart, __tvCheck: tvCheck }), window.__PQ = { audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, FX, MP, TVM, YR, yearShow, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements };
+if (/[?&]debug\b/.test(location.search)) Object.assign(window, { __tvStart: tvStart, __tvCheck: tvCheck }), window.__PQ = { audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, FX, MP, TVM, YR, yearShow, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements, show, openVinyl, tearPack, revealCard, closeBooster, openAllBoosters, closeAllOpen,
+  boTap: () => (BO?.state === 'cards' ? revealCard() : nextCard()),
+  testBooster(r) { store.boosters = Math.max(1, store.boosters); store.opened = Math.max(1, store.opened); openBooster(); const l = BY_RARITY[r]; BO.cards = [0, 1, 2].map(k => ({ song: l[k + 3], rarity: r, art: knownArt(l[k + 3].id) })); BO.best = r; } };
 // Le son se débloque au tout premier toucher, quel que soit l'endroit (iOS / WebView)
 ['pointerdown', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { once: true, passive: true }));
 ensureMissions();
