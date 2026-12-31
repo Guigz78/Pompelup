@@ -1010,7 +1010,6 @@ window.COVERS = {
 "f74":"https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/5b/2b/95/5b2b95ba-276e-b57f-8f2c-45059c281fb0/mzi.khdhtdfc.jpg/600x600bb.jpg",
 "f75":"https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/74/0d/94/740d9464-ef6c-6db0-5617-ffee13f43cd0/603497870356.jpg/600x600bb.jpg",
 "f76":"https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/52/79/15/52791571-e98d-c48c-621a-6f3680acbac1/00008811183622.rgb.jpg/600x600bb.jpg",
-"f77":"https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/61/ed/19/61ed19a8-081c-1e55-334d-8147debf638c/00028947950844.rgb.jpg/600x600bb.jpg",
 "f80":"https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/ff/df/d9/ffdfd915-749b-85d1-d63b-158d9c197927/5099909117358.jpg/600x600bb.jpg",
 "f81":"https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/03/1b/a8/031ba803-7ca2-913c-06f4-3df9505db942/4250783604766_cover.jpg/600x600bb.jpg",
 "f82":"https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/be/d5/f2/bed5f298-0a82-69b9-22a4-76b77d5f8d1d/cover.jpg/600x600bb.jpg",

@@ -9,7 +9,16 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const ico = (n, c) => window.ico(n, c);
 const LOGO_SRC = 'assets/logo.svg';
-const SONGS = (window.SONGS || []).filter(s => !s.q);   // films, jeux et dessins animés : affichés une fois leurs extraits vérifiés
+const SONGS = (window.SONGS || []).filter(s => !s.q || (window.PREVIEWS || {})[s.id]);   // films, jeux, dessins animés : seulement avec un extrait relu
+// Thèmes où l'on cherche l'œuvre et pas la chanson
+const THEMES = {
+  Film: { ask: 'C’est quel film\u00A0?', when: 'Ce film est sorti quand\u00A0?', ph: 'Nom du film…', ic: 'g-film' },
+  'Jeux vidéo': { ask: 'C’est quel jeu\u00A0?', when: 'Ce jeu est sorti quand\u00A0?', ph: 'Nom du jeu…', ic: 'g-pad' },
+  BD: { ask: 'C’est quel dessin animé ou quelle BD\u00A0?', when: 'C’est sorti quand\u00A0?', ph: 'BD ou dessin animé…', ic: 'g-pow' },
+};
+const themeOf = s => (s?.q && THEMES[s.genre]) || null;
+const sameKind = s => q => (s.q ? q.genre === s.genre : !q.q);   // un film ne se devine que parmi des films
+const byOf = s => s.track ? `« ${s.track} » · ${s.artist}` : s.artist;   // ce qu'on entend, sous le nom de l'œuvre
 const SONG = new Map(SONGS.map(s => [s.id, s]));
 const REDUCED = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -103,7 +112,7 @@ const hms = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return [s / 36
 /* ---------------- Catégories ---------------- */
 // illu : illustration de genre, pos : cadrage, bg : fond de la vignette
 const CATS = [
-  { id: 'all', name: 'Tout mélangé', illu: 'assets/illu-dance.svg', pos: '50% 40%', bg: '#FDE68A', test: () => true },
+  { id: 'all', name: 'Tout mélangé', illu: 'assets/illu-dance.svg', pos: '50% 40%', bg: '#FDE68A', test: s => !s.q || s.mix },   // les films et génériques que tout le monde connaît s'y glissent aussi
   { id: 'Pop', name: 'Pop', illu: 'assets/illu-pop.png', pos: '50% 30%', bg: '#BAE6FD' },
   { id: 'Rock', name: 'Rock', illu: 'assets/illu-rock.svg', pos: '40% 30%', bg: '#A7F3D0' },
   { id: 'Hip-Hop', name: 'Hip-Hop', illu: 'assets/illu-rap.svg', pos: '50% 35%', bg: '#FBCFE8' },
@@ -112,13 +121,18 @@ const CATS = [
   { id: 'Rap Français', name: 'Rap FR', illu: 'assets/illu-rap.svg', pos: '30% 70%', bg: '#FED7AA' },
   { id: 'Latino', name: 'Latino', illu: 'assets/illu-monde.svg', pos: '50% 40%', bg: '#FDE68A' },
   { id: 'K-Pop', name: 'K-Pop', illu: 'assets/illu-pop.png', pos: '20% 50%', bg: '#F5D0FE' },
-  { id: 'd70', name: '60s & 70s', illu: 'assets/illu-jazz.svg', pos: '60% 30%', bg: '#FED7AA', test: s => s.year < 1980 },
-  { id: 'd80', name: 'Années 80', illu: 'assets/illu-rap.svg', pos: '60% 20%', bg: '#C7D2FE', test: s => s.year >= 1980 && s.year < 1990 },
-  { id: 'd90', name: 'Années 90', illu: 'assets/illu-rock.svg', pos: '80% 70%', bg: '#BBF7D0', test: s => s.year >= 1990 && s.year < 2000 },
-  { id: 'd00', name: 'Années 2000', illu: 'assets/illu-dance.svg', pos: '80% 40%', bg: '#FBCFE8', test: s => s.year >= 2000 && s.year < 2010 },
-  { id: 'd10', name: 'Années 2010', illu: 'assets/illu-pop.png', pos: '80% 20%', bg: '#BAE6FD', test: s => s.year >= 2010 && s.year < 2020 },
-  { id: 'd20', name: 'Années 2020', illu: 'assets/illu-monde.svg', pos: '20% 60%', bg: '#A5F3FC', test: s => s.year >= 2020 },
-].map(c => Object.assign(c, { test: c.test || (s => s.genre === c.id) }));
+  { id: 'd70', name: '60s & 70s', illu: 'assets/illu-jazz.svg', pos: '60% 30%', bg: '#FED7AA', test: s => !s.q && s.year < 1980 },
+  { id: 'd80', name: 'Années 80', illu: 'assets/illu-rap.svg', pos: '60% 20%', bg: '#C7D2FE', test: s => !s.q && s.year >= 1980 && s.year < 1990 },
+  { id: 'd90', name: 'Années 90', illu: 'assets/illu-rock.svg', pos: '80% 70%', bg: '#BBF7D0', test: s => !s.q && s.year >= 1990 && s.year < 2000 },
+  { id: 'd00', name: 'Années 2000', illu: 'assets/illu-dance.svg', pos: '80% 40%', bg: '#FBCFE8', test: s => !s.q && s.year >= 2000 && s.year < 2010 },
+  { id: 'd10', name: 'Années 2010', illu: 'assets/illu-pop.png', pos: '80% 20%', bg: '#BAE6FD', test: s => !s.q && s.year >= 2010 && s.year < 2020 },
+  { id: 'd20', name: 'Années 2020', illu: 'assets/illu-monde.svg', pos: '20% 60%', bg: '#A5F3FC', test: s => !s.q && s.year >= 2020 },
+  // toujours à la fin : les codes des salons publics suivent l'ordre de la liste
+  { id: 'Film', name: 'Films', illu: 'assets/illu-film.svg', pos: '50% 60%', bg: '#FFE0C2', isNew: true },
+  { id: 'Jeux vidéo', name: 'Jeux vidéo', illu: 'assets/illu-jeu.svg', pos: '50% 50%', bg: '#DCD6FF', isNew: true },
+  { id: 'BD', name: 'BD & animés', illu: 'assets/illu-bd.svg', pos: '50% 50%', bg: '#CDEFFF', isNew: true },
+].map(c => Object.assign(c, { test: c.test || (s => s.genre === c.id) })).filter(c => !c.isNew || SONGS.filter(c.test).length >= 12);
+const CATS_SHOWN = [CATS[0], ...CATS.filter(c => c.isNew), ...CATS.slice(1).filter(c => !c.isNew)];
 const catById = id => CATS.find(c => c.id === id) || CATS[0];
 const poolFor = id => SONGS.filter(catById(id).test);
 
@@ -542,6 +556,7 @@ function judge(input, song) {
   if (a.length < 2) return null;
   const t = cleanTitle(song.title), ar = normalize(song.artist).replace(/^the /, '');
   if (a === t) return 'title';
+  if (song.q && ((window.ALIAS || {})[song.id] || '').split('|').some(n => n && similarity(a, cleanTitle(n)) >= .86)) return 'title';
   if (a.length >= Math.max(4, t.length * 0.6) && t.includes(a)) return 'title';
   if (t.length >= 3 && a.includes(t) && a.length <= t.length + ar.length + 4) return 'title';
   if (similarity(a, t) >= 0.8) return 'title';
@@ -1026,14 +1041,14 @@ function renderModeBanner() {
 function renderModes() {
   const list = $('#cat-list');
   if (!list.children.length) {
-    list.innerHTML = CATS.map(c => `
-      <button class="cat" type="button" role="radio" data-cat="${c.id}">
+    list.innerHTML = CATS_SHOWN.map(c => `
+      <button class="cat${c.isNew ? ' is-new' : ''}" type="button" role="radio" data-cat="${c.id}">
         <span class="cat-illu" aria-hidden="true" style="background:${c.bg}"><img src="${c.illu}" alt="" loading="lazy" style="object-position:${c.pos}"></span>
         <span class="cat-name">${esc(c.name)}</span>
         <span class="cat-count">${poolFor(c.id).length} titres</span>
       </button>`).join('');
   }
-  $$('.cat', list).forEach(b => b.setAttribute('aria-checked', String(b.dataset.cat === store.prefs.cat)));
+  $$('.cat', list).forEach(b => { b.setAttribute('aria-checked', String(b.dataset.cat === store.prefs.cat)); b.classList.toggle('is-off', modeOf() === 'lyrics' && !!THEMES[b.dataset.cat]); });   // pas de paroles à retrouver dans une musique de film
   $$('#rounds-seg button').forEach(b => b.setAttribute('aria-checked', String(+b.dataset.rounds === store.prefs.rounds)));
   $('.rounds-row').classList.toggle('is-off', modeOf() === 'survie');   // la Survie n'a pas de fin
   const card = (k, m, sel, extra = '') => `<button class="mode-card${sel ? ' is-on' : ''}" type="button" role="radio" aria-checked="${sel}" data-mode="${k}" style="--mc:${m.color};--ml:${m.lip}">
@@ -1150,17 +1165,22 @@ function renderDaily() {
 }
 function dailySongCandidates() {
   const h = hashStr(`pompelup-${dayKey()}`), out = [];
-  for (let k = 0; k < 6; k++) out.push(SONGS[(h + k * 7919) % SONGS.length]);
+  const l = SONGS.filter(s => !s.q); for (let k = 0; k < 6; k++) out.push(l[(h + k * 7919) % l.length]);
   return out;
 }
 
 /* ---------------- Partie ---------------- */
+// Chansons jouables : pas de paroles pour les musiques de films, et l'année seulement si elle est sûre
+function gamePool(cat, mode) {
+  if (mode === 'lyrics') { const l = poolFor(cat).filter(s => !s.q); return l.length ? l : poolFor('all').filter(s => !s.q); }
+  return mode === 'year' ? poolFor(cat).filter(s => yearOk(s) && (!s.q || THEMES[cat])) : poolFor(cat);
+}
 const G = { phase: 'idle', token: 0 };
 const NO_AUTO = /[?&]noauto\b/.test(location.search);   // tests automatisés uniquement
 
 function startGame(cfg) {
   unlockAudio();
-  const pool = cfg.daily ? cfg.candidates.slice() : cfg.fixed ? cfg.fixed.map(id => SONG.get(id)).filter(Boolean) : shuffle((cfg.mode === 'year' ? poolFor(cfg.cat).filter(yearOk) : poolFor(cfg.cat)).slice());
+  const pool = cfg.daily ? cfg.candidates.slice() : cfg.fixed ? cfg.fixed.map(id => SONG.get(id)).filter(Boolean) : shuffle(gamePool(cfg.cat, cfg.mode));
   if (cfg.endless) pool.splice(0, pool.length, ...runOrder(pool));
   const rounds = cfg.endless ? Math.ceil(pool.length * .85) : Math.min(cfg.rounds, pool.length), solo = !cfg.multi && !cfg.daily;
   Object.assign(G, {
@@ -1431,9 +1451,9 @@ function runOrder(list) {
 // Mauvaises réponses : très différentes au début, puis de plus en plus proches (même époque, même genre, même artiste)
 function runChoices(song, lv, n = 3) {
   const w = Math.max(-.25, Math.min(1, (lv - 1) / 4)), near = q => (q.artist === song.artist ? 5 : 0) + (q.genre === song.genre ? 2 : 0) + Math.max(0, 3 - Math.abs(q.year - song.year) / 3);
-  const l = poolFor(G.cfg.cat).filter(q => q.id !== song.id).map(q => [near(q) * w + Math.random() * 2.4, q]).sort((a, b) => b[0] - a[0]), seen = new Set([cleanTitle(song.title)]), out = []; let same = 0;
+  const l = (song.q ? SONGS : poolFor(G.cfg.cat)).filter(sameKind(song)).filter(q => q.id !== song.id).map(q => [near(q) * w + Math.random() * 2.4, q]).sort((a, b) => b[0] - a[0]), seen = new Set([cleanTitle(song.title)]), out = []; let same = 0;
   for (const [, q] of l) { const k = cleanTitle(q.title); if (seen.has(k) || (q.artist === song.artist && ++same > (lv >= 4 ? 2 : 1))) continue; seen.add(k); out.push(q); if (out.length === n) return out; }
-  return [...out, ...shuffle(SONGS.filter(q => !seen.has(cleanTitle(q.title)))).slice(0, n - out.length)];
+  return [...out, ...shuffle(SONGS.filter(sameKind(song)).filter(q => !seen.has(cleanTitle(q.title)))).slice(0, n - out.length)];
 }
 const runWeather = w => { const st = $('#stage'); if (w) st.dataset.w = w; else delete st.dataset.w; $('#screen-game').classList.toggle('is-fog', w === 'fog'); };
 function runLevelShow() {
@@ -1602,12 +1622,12 @@ function renderLyric(q, reveal) {
 
 function distractors(song, n = 3, srcIn) {
   if (!srcIn && G.cfg?.endless) return runChoices(song, runLv(), n);
-  const src = srcIn || (G.cfg.daily ? SONGS : poolFor(G.cfg.cat));
+  const ok = sameKind(song), src = (srcIn || (song.q || G.cfg.daily ? SONGS : poolFor(G.cfg.cat))).filter(ok);
   const seen = new Set([cleanTitle(song.title)]);
   const same = shuffle(src.filter(s => s.genre === song.genre && s.id !== song.id));
   const other = shuffle(src.filter(s => s.genre !== song.genre && s.id !== song.id));
   const out = [];
-  for (const s of [...same, ...other, ...shuffle(SONGS.slice())]) {
+  for (const s of [...same, ...other, ...shuffle(SONGS.filter(ok))]) {
     const k = cleanTitle(s.title);
     if (seen.has(k)) continue;
     seen.add(k);
@@ -1677,6 +1697,9 @@ async function startRound() {
   $('#disc-label').style.background = song.color || 'var(--orange)';
   $('#btn-replay-audio').hidden = G.cfg.mode === 'stems' || tw === 'eclair';
 
+  const th = themeOf(song), titled = /type|year|lyrics/.test(G.cfg.mode);   // là, la question est déjà écrite en haut
+  $('#host-bubble').classList.toggle('is-ask', !!th && !titled);
+  if (th) { const ask = G.cfg.mode === 'year' ? th.when : th.ask; if (!titled) host.say(ask, th.ic); $('#game-title').textContent = ask; }
   G.typePart = null;
   if (G.cfg.mode === 'type') {
     $('#type-box').hidden = false;
@@ -1685,7 +1708,7 @@ async function startRound() {
     $('#type-artist').value = '';
     $('#type-artist').classList.remove('is-wrong');
     $('#type-artist').hidden = $('#type-scale').hidden = !!G.cfg.daily;
-    $('#type-input').placeholder = G.cfg.daily ? 'Écris le titre…' : 'Titre…';
+    $('#type-input').placeholder = G.cfg.daily ? 'Écris le titre…' : th ? th.ph : 'Titre…'; $('#type-artist').placeholder = th ? 'Musicien…' : 'Artiste…';
     $('#suggest').innerHTML = '';
     $('#attempts').hidden = !G.cfg.daily;
     renderAttempts();
@@ -1704,7 +1727,7 @@ async function startRound() {
     $('#choices').innerHTML = opts.map((s, k) => `
       <button class="choice" type="button" data-id="${s.id}" disabled>
         <span class="choice-key" aria-hidden="true">${k + 1}</span>
-        <span class="choice-txt"><span class="choice-title">${esc(s.title)}</span><span class="choice-artist">${esc(s.artist)}</span></span>
+        <span class="choice-txt"><span class="choice-title">${esc(s.title)}</span>${s.q ? '' : `<span class="choice-artist">${esc(s.artist)}</span>`}</span>
       </button>`).join('');
   }
 
@@ -1761,7 +1784,7 @@ function loop(token) {
   const sec = Math.ceil(left);
   if (sec !== G.lastSec) {
     G.lastSec = sec;
-    if (sec === 5) { say(HOST_LINES.hurry(), 'wow', 1500); $('#stage').classList.add('is-hurry'); }
+    if (sec === 5) { if (!themeOf(G.song)) say(HOST_LINES.hurry(), 'wow', 1500); $('#stage').classList.add('is-hurry'); }
     if (sec <= 5 && sec > 0) {
       sfx.tick(sec === 1);
       const n = $('#timer-num');
@@ -1885,11 +1908,11 @@ function finishRound(ok, reason, sourceEl) {
   v.textContent = ok ? (G.combo > FEVER_AT ? `${G.combo} d’affilée !` : pickOne(['Excellent !', 'Bien joué !', 'Trop fort !', 'Parfait !']))
     : reason === 'timeout' ? 'Temps écoulé !' : 'Presque !';
   $('#reveal-title').textContent = ok ? song.title : `Réponse : ${song.title}`;
-  $('#reveal-artist').textContent = `${song.artist} · ${song.year}${ok && pts ? ` · +${G.cfg.endless ? plural(G.gain, 'jeton', 'jetons') : `${fmt(pts)} pts`}` : ''}`;
+  $('#reveal-artist').textContent = `${byOf(song)} · ${song.year}${ok && pts ? ` · +${G.cfg.endless ? plural(G.gain, 'jeton', 'jetons') : `${fmt(pts)} pts`}` : ''}`;
   if (G.cfg.mode === 'year') {   // ici, c'est l'année qu'on cherchait
     v.textContent = G.gap == null ? 'Temps écoulé !' : G.gap === 0 ? 'Pile poil !' : ok ? `À ${plural(G.gap, 'an', 'ans')} près !` : `Raté de ${plural(G.gap, 'an', 'ans')}…`;
     $('#reveal-title').textContent = `C’était en ${song.year}${G.gap ? ` · tu as dit ${G.guess}` : ''}`;
-    $('#reveal-artist').textContent = `${song.title} · ${song.artist}${ok && pts ? ` · +${fmt(pts)} pts` : ''}`;
+    $('#reveal-artist').textContent = `${song.title} · ${byOf(song)}${ok && pts ? ` · +${fmt(pts)} pts` : ''}`;
   }
   $('#reveal').className = `feedback ${ok ? 'is-ok' : 'is-ko'}`;
   $('#reveal').hidden = false;
@@ -1945,8 +1968,10 @@ const isLast = () => G.cfg.endless ? G.lives <= 0 : G.i >= G.songs.length - 1;
 // Bandeau de messages de la partie (plus de présentateur à l'écran)
 const host = {
   timer: null,
-  say(text) {
+  say(text, ic) {
     const bubble = $('#host-bubble');
+    if (!/^(g-film|g-pad|g-pow)$/.test(ic || '')) { ic = ''; bubble.classList.remove('is-ask'); }
+    $('#host-ico').innerHTML = ic ? ico(ic) : '';
     $('#host-text').textContent = String(text).replace(/ ([!?:;»])/g, '\u00A0$1');   // la ponctuation ne part jamais seule à la ligne
     bubble.classList.remove('is-pop'); void bubble.offsetWidth; bubble.classList.add('is-pop');
   },
@@ -2212,7 +2237,7 @@ function renderTitleSuggestions(q) {
   const box = $('#suggest'), n = normalize(q);
   if (n.length < 2 || G.phase !== 'playing') { box.innerHTML = ''; return; }
   const seen = new Set(), out = [];
-  for (const s of SONGS) {
+  for (const s of SONGS.filter(sameKind(G.song))) {
     const t = normalize(s.title), k = cleanTitle(s.title);
     const sc = t.startsWith(n) ? 3 : t.includes(` ${n}`) ? 2 : t.includes(n) ? 1 : 0;
     if (sc && !seen.has(k)) { seen.add(k); out.push([sc - t.length / 1000, s.title]); }
@@ -2496,7 +2521,7 @@ function endGame() {
   $('#recap').innerHTML = G.results.map((r, i) => `
     <li class="${r.ok ? 'ok' : 'ko'}" style="animation-delay:${.15 + i * .05}s">
       <span class="recap-art">${coverHTML(r.song, r.art)}</span>
-      <span class="recap-txt"><b>${esc(r.song.title)}</b><span>${esc(r.song.artist)} · ${r.song.year}${r.guess ? ` (toi : ${r.guess})` : ''}</span></span>
+      <span class="recap-txt"><b>${esc(r.song.title)}</b><span>${esc(byOf(r.song))} · ${r.song.year}${r.guess ? ` (toi : ${r.guess})` : ''}</span></span>
       <span class="recap-pts">${r.ok ? (G.cfg.daily ? 'Trouvé' : r.gain ? `+${fmt(r.gain)} <i class="coin"></i>` : `+${fmt(r.pts)}`) : '—'}</span>
     </li>`).join('');
   $('#btn-replay').textContent = G.cfg.daily ? 'Accueil' : G.cfg.multi ? 'Salon' : 'Rejouer';
@@ -4536,7 +4561,7 @@ function mpOnMsg(m) {
 // L'hôte prépare la partie : extraits disponibles en priorité, mêmes 4 réponses pour tous
 function mpStart() {
   if (!iAmHost()) return;
-  const all = shuffle((MP.cfg.mode === 'year' ? poolFor(MP.cfg.cat).filter(yearOk) : poolFor(MP.cfg.cat)).slice());
+  const all = shuffle(gamePool(MP.cfg.cat, MP.cfg.mode));
   const pool = [...all.filter(s => hasCatalogPreview(s.id)), ...all.filter(s => !hasCatalogPreview(s.id))];
   const songs = pool.slice(0, Math.min(MP.cfg.rounds, pool.length));
   const src = poolFor(MP.cfg.cat);
@@ -4640,7 +4665,7 @@ function renderMulti() {
   const heirs = host ? list.filter(p => p.id !== MP.me.id) : []; $('#mp-heir').hidden = !heirs.length;
   $('#mp-heirs').innerHTML = heirs.map(p => `<button class="rf mp-heir" type="button" data-give="${p.id}"><span class="mpl-av">${headHTML(p)}</span>${esc(p.name)}</button>`).join('');
   if (host) {
-    if (!$('#mp-cats').children.length) $('#mp-cats').innerHTML = CATS.map(c => `<button class="rf" type="button" role="radio" data-cat="${c.id}">${esc(c.name)}</button>`).join('');
+    if (!$('#mp-cats').children.length) $('#mp-cats').innerHTML = CATS_SHOWN.map(c => `<button class="rf" type="button" role="radio" data-cat="${c.id}">${esc(c.name)}</button>`).join('');
     $$('#mp-cats .rf').forEach(b => b.setAttribute('aria-checked', String(b.dataset.cat === MP.cfg.cat)));
     $$('#mp-rounds button').forEach(b => b.setAttribute('aria-checked', String(+b.dataset.r === MP.cfg.rounds)));
     $$('#mp-mode button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.v === (MP.cfg.mode || 'choice'))));
@@ -5013,17 +5038,17 @@ function tvRender() {
     const found = ps.filter(p => (p.found || 0) > (TVM.base[p.id] || 0));
     if (g.mode === 'year') {   // chacun est placé selon l'écart avec la bonne année
       const near = ps.slice().sort((a, b) => Math.abs((a.y || 0) - s.year) - Math.abs((b.y || 0) - s.year));
-      body.innerHTML = `<div class="tv-reveal is-year"><div class="tv-cover">${coverHTML(s)}</div><div class="tv-rv-txt"><small>C’était en…</small><h1>${s.year}</h1><h2>${esc(s.title)} · ${esc(s.artist)}</h2>
+      body.innerHTML = `<div class="tv-reveal is-year"><div class="tv-cover">${coverHTML(s)}</div><div class="tv-rv-txt"><small>C’était en…</small><h1>${s.year}</h1><h2>${esc(s.title)} · ${esc(byOf(s))}</h2>
       <div class="tv-years">${near.map(p => { const d = p.y ? Math.abs(p.y - s.year) : null; return `<span class="${d === 0 ? 'is-top' : d != null && d <= YEAR_NEAR ? 'is-ok' : 'is-ko'}">${av(p)}<b>${esc(p.name)}</b><em>${p.y || '—'}</em><i>${d == null ? 'pas répondu' : d === 0 ? 'pile poil !' : `${plural(d, 'an', 'ans')} d’écart`}</i></span>`; }).join('')}</div>
 </div></div>`;
       return;
     }
-    body.innerHTML = `<div class="tv-reveal"><div class="tv-cover">${coverHTML(s)}</div><div class="tv-rv-txt"><small>C’était…</small><h1>${esc(s.title)}</h1><h2>${esc(s.artist)} · ${s.year}</h2>
+    body.innerHTML = `<div class="tv-reveal"><div class="tv-cover">${coverHTML(s)}</div><div class="tv-rv-txt"><small>C’était…</small><h1>${esc(s.title)}</h1><h2>${esc(byOf(s))} · ${s.year}</h2>
       <div class="tv-found">${found.length ? found.map(p => `<span>${av(p)}${esc(p.name)}</span>`).join('') : '<span class="tv-none">Personne n’a trouvé !</span>'}</div>
 </div></div>`;
     return;
   }
-  body.innerHTML = `<div class="tv-play">${TVM.tw ? `<div class="tv-twist" style="--c:${TWISTS[TVM.tw].c}">${ico(TWISTS[TVM.tw].icon)}${TWISTS[TVM.tw].name} · points ×2</div>` : TVM.round && TVM.round === g.songs.length - 1 && g.folie !== false ? '<div class="tv-twist" style="--c:#E5484D">Dernière chanson · points ×2</div>' : ''}<h1>${g.mode === 'year' ? 'C’est sorti en quelle année' : 'Quelle est cette chanson'}&nbsp;?</h1><p class="tv-status">${answered}/${ps.length} ont répondu</p></div>`;
+  body.innerHTML = `<div class="tv-play">${TVM.tw ? `<div class="tv-twist" style="--c:${TWISTS[TVM.tw].c}">${ico(TWISTS[TVM.tw].icon)}${TWISTS[TVM.tw].name} · points ×2</div>` : TVM.round && TVM.round === g.songs.length - 1 && g.folie !== false ? '<div class="tv-twist" style="--c:#E5484D">Dernière chanson · points ×2</div>' : ''}<h1>${s && themeOf(s) ? themeOf(s)[g.mode === 'year' ? 'when' : 'ask'] : `${g.mode === 'year' ? 'C’est sorti en quelle année' : 'Quelle est cette chanson'}&nbsp;?`}</h1><p class="tv-status">${answered}/${ps.length} ont répondu</p></div>`;
 }
 
 /* Chat & réactions du salon */
