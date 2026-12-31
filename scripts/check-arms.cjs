@@ -7,7 +7,7 @@ const { chromium } = require('playwright'), path = require('path'), ROOT = path.
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage();
   p.on('pageerror', e => { console.log('ERREUR', e.message); process.exitCode = 1; });
-  await p.setContent('<body></body>'); for (const f of ['vendor/three.min.js', 'sculpt.js', 'people3d.js', 'stage3d.js', 'character.js']) if (require('fs').existsSync(path.join(ROOT, f))) await p.addScriptTag({ path: path.join(ROOT, f) });
+  await p.setContent('<body></body>'); for (const f of ['vendor/three.min.js', 'sculpt.js', 'people3d.js', 'costumes3d.js', 'stage3d.js', 'character.js']) if (require('fs').existsSync(path.join(ROOT, f))) await p.addScriptTag({ path: path.join(ROOT, f) });
   const r = await p.evaluate(() => {
     const P = window.PompePeople, T = THREE, g = new T.Group(), R = P.rigOf(g, {}), bad = [], v = n => new T.Vector3(...n); let n = 0, worst = 0;
     const look = (name, pose) => {

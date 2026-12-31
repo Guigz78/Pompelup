@@ -4,7 +4,7 @@
 // Besoin de Playwright (npm i playwright). Les joueurs n'ont ainsi aucun calcul 3D à faire pour afficher la boutique.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
-const ROOT = path.resolve(__dirname, '..'), OUT = path.join(ROOT, 'assets/skins'), FILES = ['vendor/three.min.js', 'sculpt.js', 'people3d.js', 'creatures3d.js', 'stage3d.js', 'character.js'];
+const ROOT = path.resolve(__dirname, '..'), OUT = path.join(ROOT, 'assets/skins'), FILES = ['vendor/three.min.js', 'sculpt.js', 'people3d.js', 'costumes3d.js', 'creatures3d.js', 'stage3d.js', 'character.js'];
 (async () => {
   const only = process.argv[2] ? process.argv[2].split(',') : null, W = 4;
   const ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'], b = await chromium.launch({ args: ARGS });

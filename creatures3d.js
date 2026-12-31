@@ -79,7 +79,7 @@ CAST.croco = (sk, o) => {
   // crête d'écailles et queue
   out.push({ at: 'head', f: join(.03, ...[0, 1, 2].map(i => twin(rod(.14, .1 - i * .22, -.72 + i * .02, .15, .16 - i * .22, -.86, .1, .03)))), box: [-.4, -.6, -1.0, .4, .4, -.5], h: .03, mat: skin });
   if (!o.head) out.push({ at: 'body', f: join(.04, cord([[0, .6, -.42, .27], [.18, .36, -.8, .22], [.55, .2, -1.05, .16], [1.0, .24, -1.08, .09], [1.28, .42, -1.0, .03]], .08), ...[0, 1, 2, 3, 4].map(i => rod(.1 + i * .22, .56 - i * .06 + (i > 3 ? .1 : 0), -.68 - i * .1, .1 + i * .23, .7 - i * .07 + (i > 3 ? .1 : 0), -.72 - i * .1, .07, .02))), box: [-.4, -.02, -1.35, 1.45, .95, -.1], h: .036, mat: skin });
-  moodsOf(o).forEach(m => faceParts({ skin: G, hairColor: '#2C5F33', eyes: { gap: 1.55, up: .3, r: 1.15, lids: .3, tilt: .5 }, brow: 'none', noMouth: true }, S, F, m, out, { skin }));
+  moodsOf(o).forEach(m => faceParts({ skin: G, hairColor: '#2C5F33', eyes: { gap: 1.55, up: .3, r: 1.15, lids: .3, tilt: .5, color: '#E8A81E' }, brow: 'none', noMouth: true }, S, F, m, out, { skin }));
   HATS.cap(headOf(block(0, .05, -.2, .88, .52, .6, 3.4, 3), .88, .52, .4), '#6B2FB8').forEach(p => out.push(Object.assign({ at: 'head' }, p)));
   return out;
 };
@@ -176,7 +176,7 @@ AFTER.rocknos = (g, R) => aura(g, R, { n: 7, geo: noteGeo(), mat: [glowMat('#4FF
 CAST.pharaon = (sk, o) => {
   const or_ = (r = .36) => M.metal('#E2A92E', r), skin = clay('#D9A032', { metal: .72, rough: .42, grain: [8, .05, .01] }), BL = '#1F4FA8', out = base(sk, o, { skin: '#D9A032', skinMat: skin, top: '#D9A032', topMat: skin, pants: '#F1EADA', shoes: '#E2A92E', wear: { type: 'bare', skirt: '#F1EADA', belt: BL, beltFinish: 'satin', buckle: '#E2A92E', gem: '#C8262E', shoeFinish: 'metal', bracelets: BL } });
   const S = H.skullOf({ head: { w: .93, jaw: .0 } }), F = H.headParts({ skin: '#D9A032', head: { w: .93, jaw: .0 }, blush: 0 }, S, out, { skin }), P = (f, box, h, mat, x) => out.push(Object.assign({ at: 'head', f, box, h, mat }, x));
-  moodsOf(o).forEach(m => faceParts({ skin: '#D9A032', hairColor: '#12224A', brow: 'thick', lips: '#B57A1E', eyes: { r: 1.1, lids: .12 }, kohl: true }, S, F, m, out, { skin }));
+  moodsOf(o).forEach(m => faceParts({ skin: '#D9A032', hairColor: '#12224A', brow: 'thick', lips: '#B57A1E', eyes: { r: 1.1, lids: .12, color: '#12A08C' }, kohl: true }, S, F, m, out, { skin }));
   // némès rayé : coiffe et deux pans qui tombent sur les épaules
   const cloth = clay('#E2A92E', { kind: 'stripe', alt: BL, mot: [8.4, .46, 0, .2], rough: .5, metal: .25, sheen: .4 }), hood = meet(.06, puff(S, .13), (x, y, z) => { const a = abs(atan2(x, z)); return ((a < .95 ? .36 : mix(.36, -.9, step(.95, 1.25, a))) - y) * .8; });
   P(join(.06, hood, twin(cord([[1.0, .35, .1, .13], [1.16, -.1, .12, .16], [1.08, -.45, .24, .16]], .12)), block(0, -.1, -.42, 1.08, .72, .42, 3, 2.6), twin((x, y, z) => smax(max(abs(x - .9 - (y + .7) * .06) - .235, abs(y + .72) - .5), abs(z - .4 - (y + .5) * -.3) - .075, .06))), [-1.55, -1.45, -1.05, 1.55, .95, .95], .036, cloth);
@@ -196,7 +196,7 @@ CAST.licorne = (sk, o) => {
   const skull = block(0, .06, -.1, .84, .6, .6, 3.4, 3), muz = block(0, -.22, .44, .64, .36, .5, 3.2, 3), F = join(.07, join(.2, skull, muz), twin(egg(.52, -.1, .3, .3, .28, .3))), S = headOf(skull, .84, .6, .5), P = (f, box, h, mat, x) => out.push(Object.assign({ at: 'head', f, box, h, mat }, x));
   P(join(.05, F, twin(carve(.03, spin(egg(.6, .74, -.12, .14, .27, .1), 0, 0, -.35, [.6, .6, -.12]), spin(egg(.6, .74, -.03, .075, .19, .07), 0, 0, -.35, [.6, .6, -.12])))), [-1.1, -.7, -.85, 1.1, 1.15, 1.1], .033, skin, { paint: (x, y, z) => { const k = step(.5, .82, z + (y < .05 ? .1 : 0)) * step(.12, -.1, y); return [mix(1, 1.0, k), mix(1, .74, k), mix(1, .78, k)]; } });
   P(twin(egg(.24, -.1, .945, .05, .036, .04)), [-.35, -.18, .85, .35, -.02, 1.02], .013, clay('#A8566A', { rough: .7 }));
-  moodsOf(o).forEach(m => faceParts({ skin: '#F0B9BE', lashes: true, brow: 'none', eyes: { gap: 1.85, up: -.02, r: 1.2, lids: .08 }, mouthY: -.36, mouthW: .9 }, headOf(F, .84, .6, .92), F, m, out, { skin, sings: true }));
+  moodsOf(o).forEach(m => faceParts({ skin: '#F0B9BE', lashes: true, brow: 'none', eyes: { gap: 1.85, up: -.02, r: 1.2, lids: .08, color: '#9A4FF0' }, mouthY: -.36, mouthW: .9 }, headOf(F, .84, .6, .92), F, m, out, { skin, sings: true }));
   // corne torsadée et crinière arc-en-ciel
   P(bump(rod(0, .52, .42, 0, 1.36, .66, .15, .02), (x, y, z) => .022 * abs(sin(atan2(x, z - .42 - (y - .5) * .28) + y * 17))), [-.25, .4, .2, .25, 1.45, .85], .022, M.metal('#E8B93A', .24));
   [['#E8486E', -.5], ['#F29A3A', -.25], ['#F2CF3A', 0], ['#4FBF6E', .25], ['#3E9FE0', .5], ['#8E5BD8', .72]].forEach(([c, t], i) => { const s = i % 2 ? 1 : -1, x = t * .72; P(bump(join(.07, cord([[x * .8, .56, .3 - abs(t) * .2, .15], [x * 1.15, .84, .02, .19], [x * 1.45 + .1, .74, -.4, .2], [x * 1.6 + .2, .2, -.72, .19], [x * 1.7 + .26, -.4, -.78, .15], [x * 1.8 + .34, -.85, -.7, .05]], .1)), (a, b, d) => .014 * sin(a * 22 + d * 14)), [-1.5, -1.05, -1.1, 1.75, 1.15, .6], .036, M.hair(c, .55)); });
@@ -215,7 +215,7 @@ CAST.octo = (sk, o) => {
   const C = '#7A3FD0', skin = clay(C, { sss: .7, rough: .42, spec: 1.2, sheen: .4, grain: [8, .05, .01] }), P = (at, f, box, h, mat, x) => out.push(Object.assign({ at, f, box, h, mat }, x)), out = [];
   const F0 = join(.2, block(0, .16, -.02, 1.06, .82, .78, 2.8, 2.6), block(0, -.42, .02, .86, .3, .62, 3, 2.6)), F = join(.09, F0, egg(0, .06, .8, .1, .075, .08)), S = headOf(F0, 1.06, .82, .76), spots = [[-.72, .55, .13], [-.5, .74, .09], [-.86, .3, .08], [.62, .66, .12], [.84, .42, .08], [.4, .84, .07]];
   P('head', F, [-1.25, -.85, -.95, 1.25, 1.1, 1.0], .036, skin, { paint: (x, y, z) => { let k = 0; if (z > 0) for (const [a, b, r] of spots) k = max(k, 1 - step(r * .7, r, sq((x - a) ** 2 + (y - b) ** 2))); const c = Math.exp(-(((abs(x) - .56) / .2) ** 2 + ((y + .08) / .13) ** 2)) * step(.3, .6, z) * .6; return [mix(1, 1.55, k) + c * .9, mix(1, 1.6, k) * mix(1, .9, c), mix(1, 1.2, k) * mix(1, .8, c)]; } });
-  moodsOf(o).forEach(m => faceParts({ skin: C, brow: 'none', eyes: { r: 1.35, up: .06, gap: 1.15, lids: .12 }, mouthY: -.2, blush: 0 }, S, F, m, out, { skin }));
+  moodsOf(o).forEach(m => faceParts({ skin: C, brow: 'none', eyes: { r: 1.35, up: .06, gap: 1.15, lids: .12, color: '#1FB8D8' }, mouthY: -.2, blush: 0 }, S, F, m, out, { skin }));
   // casquette de capitaine, posée de travers
   const tip = f => spin(f, 0, 0, -.14, [0, .9, 0]);
   P('head', tip(join(.03, egg(.12, 1.12, 0, .62, .16, .52), brick(.12, .98, 0, .5, .07, .42, .06))), [-.8, .75, -.75, 1.0, 1.4, .75], .03, M.cloth('#F6F2EA')); P('head', tip(meet(.01, puff(brick(.12, .96, 0, .5, .05, .42, .05), .014), (x, y) => abs(y - .955) - .045)), [-.8, .75, -.75, 1.0, 1.2, .75], .02, M.satin('#1B2340')); P('head', tip((x, y, z) => { const r = sq(((x - .12) / .46) ** 2 + (max(0, z - .3) / .34) ** 2); return smax(abs(y - (.92 - (z - .3) * .25)) - .02, max((r - 1) * .4, .25 - z), .02); }), [-.6, .6, .1, .85, 1.1, .85], .022, M.plastic('#1B2340', .25)); P('head', tip(egg(.12, 1.06, .44, .09, .07, .04)), [-.2, .85, .3, .4, 1.25, .6], .014, M.metal('#E8B93A', .22));
@@ -267,7 +267,7 @@ CAST.carat = (sk, o) => {
   const cut = (x, y, z) => { x /= 1.18; z /= .95; let d = -9; for (const [a, b, c, e] of N) { const q = (x * a + y * b + z * c) / sq(a * a + b * b + c * c) - e; if (q > d) d = q; } return d * .95 - .012; }, F = move(cut, 0, .05, 0), S = headOf(F, 1.0, .62, .78), P = (f, box, h, mat, x) => out.push(Object.assign({ at: 'head', f, box, h, mat }, x));
   const out = base(sk, o, { skin: '#DCEBFA', top: '#F1F3F8', shirt: '#2B3350', pants: '#F1F3F8', shoes: '#C9D4E4', wear: { type: 'tux', finish: 'sequin', lapels: '#AFC6E4', lapelFinish: 'metal', buttons: '#DCEBFA', gloves: '#F6F2EA', prop: 'mic', propColor: '#E8B93A', belt: '#E8B93A', beltFinish: 'metal', gem: '#8FD4FF', shoeFinish: 'metal' }, acc: { neck: { type: 'bowtie', color: '#E8B93A' } } });
   P(F, [-1.2, -.75, -1.0, 1.2, .8, 1.0], .03, clay('#CFE4FA', { kind: 'gem', alt: '#F2F8FF', mot: [1.7, 0, 0, 0], rough: .05, spec: 1.6 }));
-  const ink = { skin: '#A9C6E8', brow: 'thin', hairColor: '#2B3350', eyes: { r: 1.15, lids: 0, up: -.02 }, mouthY: -.2 }; moodsOf(o).forEach(m => faceParts(ink, S, F, m, out, { skin: clay('#BFD8F2', { rough: .2 }), sings: true }));
+  const ink = { skin: '#A9C6E8', brow: 'thin', hairColor: '#2B3350', eyes: { r: 1.15, lids: 0, up: -.02, color: '#2F7FF0' }, mouthY: -.2 }; moodsOf(o).forEach(m => faceParts(ink, S, F, m, out, { skin: clay('#BFD8F2', { rough: .2 }), sings: true }));
   HATS.crown(S, '#E8B93A').forEach(p => out.push(Object.assign({ at: 'head' }, p, { f: move(p.f, 0, -.02, 0) })));
   phoneParts({ color: '#E8B93A' }, headOf(S, 1.04, S.b, S.c), out, F, .1);
   return out;

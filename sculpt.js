@@ -159,7 +159,7 @@ const FRAG = `
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
 uniform vec3 uBase, uSunCol, uSky, uHor, uSol, uRim, uFill, uSheenCol, uGrain;
-uniform float uSss, uRough, uMetal, uSheen, uExpo, uSoft, uTime, uGlow, uSpec;
+uniform float uSss, uRough, uMetal, uSheen, uExpo, uSoft, uTime, uGlow, uSpec, uAlpha;
 varying vec3 vN, vP, vO, vUp; varying vec4 vTint; varying float vAo;
 uniform mat3 normalMatrix;
 vec3 toView(vec3 n) { return normalize(normalMatrix * n); }
@@ -217,20 +217,22 @@ void main() {
   vec3 H = normalize(Ls + V), R = reflect(-V, N); float nh = clamp(dot(N, H), 0., 1.), a = rough * rough, a2 = a * a, dn = nh * nh * (a2 - 1.) + 1., D = a2 / (3.1416 * dn * dn), k = (rough + 1.) * (rough + 1.) / 8., G = 1. / ((nv * (1. - k) + k) * (max(nl, 0.) * (1. - k) + k) * 4.);
   vec3 F0 = mix(vec3(.035 * uSpec), alb, uMetal), F = F0 + (1. - F0) * pow(1. - clamp(dot(H, V), 0., 1.), 5.) * (1. - rough * .6);
   col += uSunCol * F * D * G * max(nl, 0.) * sh * .9;
+  // contre-jour : un liseré de lumière détache le personnage du décor
+  float back = clamp(dot(N, normalize(vec3(.72, .34, -.62))), 0., 1.) + .8 * clamp(dot(N, normalize(vec3(-.8, .3, -.5))), 0., 1.); col += uRim * (alb * .8 + .12) * pow(1. - nv, 2.2) * smoothstep(.0, .75, back) * mix(ao, 1., .3) * 1.5;
   float f5 = pow(1. - nv, 5.); vec3 Fe = F0 + (max(vec3(1. - rough), F0) - F0) * f5;
   float ru = dot(R, up); col += mix(mix(shine(R, ru, rough) * .8, heaven(R, ru, rough), smoothstep(.1, .45, rough)) * mix(1., .26, smoothstep(.25, .8, rough)), shine(R, ru, rough) * 1.15, uMetal) * Fe * mix(ao, 1., .25);
   col += alb * uGlow;
   EXTRA
-  gl_FragColor = vec4(pow(film(col), vec3(1. / 2.2)), 1.);
+  gl_FragColor = vec4(pow(film(col), vec3(1. / 2.2)), uAlpha < 1. ? mix(uAlpha, 1., pow(1. - nv, 2.5)) : 1.);   // une matière translucide devient opaque sur les bords
 }`;
 const KINDS = {};   // motifs supplémentaires : { nom: { detail, extra, pars } }
 function clay(color, o = {}) {
   const k = KINDS[o.kind] || {}, m = new T.ShaderMaterial({
     uniforms: Object.assign(T.UniformsUtils.clone(T.UniformsLib.lights), {
       uBase: { value: lin(color) }, uSss: { value: o.sss || 0 }, uRough: { value: o.rough ?? .8 }, uMetal: { value: o.metal || 0 }, uSheen: { value: o.sheen || 0 }, uSheenCol: { value: lin(o.sheenColor || color).multiplyScalar(1.6).lerp(new T.Color(1, 1, 1), .16) },
-      uGrain: { value: new T.Vector3(...(o.grain || [1, 0, 0])) }, uGlow: { value: o.glow || 0 }, uSpec: { value: o.spec ?? 1 },
+      uGrain: { value: new T.Vector3(...(o.grain || [1, 0, 0])) }, uGlow: { value: o.glow || 0 }, uSpec: { value: o.spec ?? 1 }, uAlpha: { value: o.alpha ?? 1 },
     }, ENV, k.uniforms ? k.uniforms(o) : {}),
-    vertexShader: VERT, fragmentShader: (k.pars || '') + FRAG.replace('DETAIL', k.detail || '').replace('EXTRA', k.extra || ''), lights: true, side: o.side || T.FrontSide,
+    vertexShader: VERT, fragmentShader: (k.pars || '') + FRAG.replace('DETAIL', k.detail || '').replace('EXTRA', k.extra || ''), lights: true, side: o.side || T.FrontSide, transparent: o.alpha < 1,
   });
   m.defaultAttributeValues = { tint: [1, 1, 1, 1], ao: [1], color: [1, 1, 1], uv: [0, 0], uv2: [0, 0] };
   m.userData.clay = true;

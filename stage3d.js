@@ -90,7 +90,7 @@ function shoot(sk, list, o = {}) { const ch = P.build(sk, Object.assign({ mood: 
 /* ---------- sculpture en arrière-plan ----------
    Un « worker » recharge les mêmes scripts et renvoie les formes calculées. S'il n'est pas disponible, on sculpte ici, pièce par pièce. */
 let crew = null, job = 0; const waits = new Map();
-const NEEDS = ['vendor/three.min.js', 'sculpt.js', 'people3d.js', 'creatures3d.js'];
+const NEEDS = ['vendor/three.min.js', 'sculpt.js', 'people3d.js', 'costumes3d.js', 'creatures3d.js'];
 function shop() {
   self.onmessage = e => { const { id, sk, opts } = e.data; try { const out = self.PompePeople.partsOf(sk, opts).map(p => self.PompeSculpt.carveOut(p.f, p.box, p.h, p.paint)); self.postMessage({ id, out }, out.flatMap(a => [a.P.buffer, a.N.buffer, a.tint.buffer, a.I.buffer])); } catch (err) { self.postMessage({ id, err: String(err) }); } };
 }
@@ -226,8 +226,8 @@ function begin(L, ch, r) {
 
 /* ---------- cache + file de rendu (tenues personnalisées) ---------- */
 // BUDGET (en caractères) : laisse toujours de la place à la sauvegarde de la partie
-const STORE = 'pompelup_blob3d_v8', KEEP = 16, BUDGET = 1.4e6, cache = new Map();
-try { for (let v = 1; v < 8; v++) localStorage.removeItem(`pompelup_blob3d_v${v}`); JSON.parse(localStorage.getItem(STORE) || '[]').forEach(([k, v]) => cache.set(k, v)); } catch (e) {}
+const STORE = 'pompelup_blob3d_v9', KEEP = 16, BUDGET = 1.4e6, cache = new Map();
+try { for (let v = 1; v < 9; v++) localStorage.removeItem(`pompelup_blob3d_v${v}`); JSON.parse(localStorage.getItem(STORE) || '[]').forEach(([k, v]) => cache.set(k, v)); } catch (e) {}
 let saveT = null;
 function persist() {
   clearTimeout(saveT);

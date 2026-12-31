@@ -8,7 +8,7 @@
 const K = window.PompeSculpt; if (!K) return;
 const { T, smin, smax, ball, egg, brick, block, rod, ring, cord, join, carve, meet, twin, puff, shell, bump, move, spin, noise, sculpt, clamp, mix, step, clay, KINDS, lin } = K;
 const abs = Math.abs, sin = Math.sin, cos = Math.cos, sq = Math.sqrt, max = Math.max, min = Math.min, PI = Math.PI, atan2 = Math.atan2;
-const HY = 2.13, HW = 1, HH = .62, HD = .68;
+const HY = 2.13, HW = .92, HH = .64, HD = .66, LEG = .22;   // LEG : longueur de jambes ajoutée sous le bassin (y = .58)
 const tone = (a, b, t) => '#' + new T.Color(a).lerp(new T.Color(b), t).getHexString();
 const dark = (c, t) => tone(c, '#000000', t), pale = (c, t) => tone(c, '#FFFFFF', t);
 
@@ -29,6 +29,9 @@ Object.assign(KINDS, {
     extra: 'float tw = pow(max(0., sin(uTime * (1.1 + r1 * 1.8) + r2 * 40. + dot(V, vec3(9., 7., 3.)) * 3.)), 12.); col += (alb * 1.6 + .5) * tw * sd * .55;' },
   // taches de rousseur : petits points nets, en miroir
   freckle: { pars: 'float fk(vec2 p, float x, float y, float r) { return smoothstep(r, r * .45, length(p - vec2(x, y))); }\n', detail: 'if (vO.z > .2) { vec2 p = vec2(abs(vO.x) + vO.x * .02, vO.y); float k = fk(p, .4, .03, .017) + fk(p, .49, -.035, .02) + fk(p, .58, .02, .016) + fk(p, .45, -.1, .015) + fk(p, .56, -.095, .019) + fk(p, .67, -.045, .017) + fk(p, .35, -.045, .014) + fk(p, .52, .06, .012); alb *= mix(vec3(1.), vec3(.74, .52, .42), clamp(k, 0., 1.) * .8); }' },
+  // œil : mot = [écart, hauteur, demi-largeur, demi-hauteur] ; iris plus clair en bas, pupille, deux reflets du même côté
+  eye: { uniforms: U2, pars: PARS, detail: `float es = sign(vO.x + .0001); vec2 eq = vec2((vO.x - es * uMot.x) / uMot.z, (vO.y - uMot.y) / uMot.w); float er = length(eq), ei = length(eq * vec2(1.04, 1.) + vec2(0., .1)); alb = mix(vec3(.012, .008, .012), uAlt, smoothstep(.86, .6, ei) * smoothstep(.55, -.75, eq.y)); alb = mix(alb, vec3(.006, .004, .008), smoothstep(.52, .42, length(eq * vec2(1.1, 1.) + vec2(0., .02)))); rough = .16;`,
+    extra: 'float h1 = smoothstep(.31, .24, length((eq - vec2(-.3, .4)) * vec2(1., .86))), h2 = smoothstep(.16, .1, length(eq - vec2(.32, -.4))); col = mix(col, vec3(1.25), h1); col = mix(col, vec3(1.), h2 * .75);' },
   // tableau lumineux, néon
   neon: { extra: 'col = alb * (1.25 + .75 * pow(nv, 1.5)) + (alb + .25) * pow(nv, 6.) * .5;' },
   // verres teintés : mot.x = opacité du haut, plus clair en bas
@@ -75,75 +78,76 @@ const finish = (c, f) => f === 'leather' ? M.leather(c) : f === 'sequin' ? M.seq
 
 /* ---------- la tête ---------- */
 function skullOf(sk) {
-  const p = sk.head || {}, a = HW * (p.w || 1), b = HH * (p.h || 1), c = HD * (p.d || 1), jaw = p.jaw ?? .045, top = p.top ?? .03, base = block(0, 0, 0, a, b, c, p.n || 5, p.m || 4);
+  const p = sk.head || {}, a = HW * (p.w || 1), b = HH * (p.h || 1), c = HD * (p.d || 1), jaw = p.jaw ?? -.02, top = p.top ?? .04, base = block(0, 0, 0, a, b, c, p.n || 5, p.m || 4);
   const f = (x, y, z) => { const t = y / b, k = 1 + jaw * step(.55, -.5, t) - top * step(.2, 1, t); return base(x / k, y, z / (1 + .04 * step(.4, -.6, t))); };
   return Object.assign(f, { a, b, c });
 }
 function headParts(sk, S, out, o) {
-  const { a, c } = S, n = sk.nose || {}, nr = n.r || 1, ny = .075, nz = frontZ(S, 0, ny), er = sk.ear || 1, E = a + .03, noEar = o.noEar;
-  const nose = n.long ? join(.05, egg(0, ny - .03, nz + .03, .1 * nr, .1 * nr, .12 * nr), rod(0, ny + .13, nz - .03, 0, ny, nz + .04, .035, .06 * nr)) : egg(0, ny, nz + .015, .118 * nr * (n.w || 1), .092 * nr, .1 * nr);
-  const ck = sk.cheeks ?? 1, cheek = twin(egg(.62, -.24, c - .225, .34, .22, .235 * ck)), chin = egg(0, -.44, c - .17, .3, .13, .16);
-  const ears = twin(carve(.04, egg(E, -.035, -.05, .105 * er, .165 * er, .12 * er), egg(E + .085 * er, -.035, .015, .065 * er, .1 * er, .065 * er)));
-  const my = sk.mouthY ?? -.2, lip = egg(0, my - .058, c - .004, .1, .034, .034), f0 = join(.09, join(.035, join(.16, S, cheek, chin), lip), nose), f = noEar ? f0 : join(.05, f0, ears);
-  const blushK = sk.blush ?? .5, red = (x, y, z) => { const N = Math.exp(-((x / .15) ** 2 + ((y - ny) / .12) ** 2)) * step(nz - .06, nz + .07, z), C = Math.exp(-(((abs(x) - .55) / .22) ** 2 + ((y + .1) / .14) ** 2)) * step(.25, .55, z), e = step(E - .05, E + .08, abs(x)) * .75, l = Math.exp(-((x / .1) ** 2 + ((y - my + .055) / .036) ** 2)) * step(.4, .6, z) * .5; return clamp(N * .62 + C * blushK + e + l); };
+  const { a, c } = S, n = sk.nose || {}, nr = n.r || 1, ny = -.035, nz = frontZ(S, 0, ny), er = sk.ear || 1, E = a + .02, noEar = o.noEar;
+  const nose = n.long ? join(.05, egg(0, ny - .03, nz + .03, .1 * nr, .1 * nr, .12 * nr), rod(0, ny + .13, nz - .03, 0, ny, nz + .04, .035, .06 * nr)) : egg(0, ny, nz + .02, .102 * nr * (n.w || 1), .082 * nr, .098 * nr);
+  const ck = sk.cheeks ?? 1, cheek = twin(egg(.5, -.17, c - .2, .25, .17, .215 * ck)), chin = egg(0, -.47, c - .19, .27, .12, .17);
+  const ears = twin(carve(.04, egg(E, -.05, -.05, .11 * er, .17 * er, .125 * er), egg(E + .085 * er, -.05, .015, .068 * er, .105 * er, .068 * er)));
+  const my = sk.mouthY ?? MY, lip = egg(0, my - .058, c - .004, .1, .034, .034), f0 = join(.09, join(.035, join(.16, S, cheek, chin), lip), nose), f = noEar ? f0 : join(.05, f0, ears);
+  const blushK = sk.blush ?? .5, red = (x, y, z) => { const N = Math.exp(-((x / .15) ** 2 + ((y - ny) / .12) ** 2)) * step(nz - .06, nz + .07, z), C = Math.exp(-(((abs(x) - .5) / .19) ** 2 + ((y + .13) / .12) ** 2)) * step(.25, .55, z), e = step(E - .05, E + .08, abs(x)) * .75, l = Math.exp(-((x / .1) ** 2 + ((y - my + .055) / .036) ** 2)) * step(.4, .6, z) * .5; return clamp(N * .62 + C * blushK + e + l); };
   // barbe naissante
   const stub = sk.stubble ? lin(sk.hairColor || '#3B2A20') : null;
   const paint = (x, y, z) => {
     const r = red(x, y, z); let q = [mix(1, 1.05, r), mix(1, .72, r), mix(1, .69, r)];
+    if (sk.paint) { const p = sk.paint(x, y, z); q = [q[0] * p[0], q[1] * p[1], q[2] * p[2]]; }
     if (stub) { const k = step(-.1, -.3, y) * step(-.35, .15, z) * .3; q = [mix(q[0], .55, k), mix(q[1], .55, k), mix(q[2], .6, k)]; }
     return q;
   };
-  out.push({ at: 'head', f, box: [-a - .3, -.82, -c - .15, a + .3, .8, c + .32], h: .033, paint, mat: sk.freckles ? M.skin(sk.skin, 'freckle') : o.skin, key: 'peau' });
+  out.push({ at: 'head', f, box: [-a - .3, -.82, -c - .15, a + .3, .8, c + .32], h: .033, paint, mat: sk.freckles ? M.skin(sk.skin, 'freckle') : sk.skinKind ? M.skin(sk.skin, sk.skinKind) : o.skin, key: 'peau' });
   return Object.assign(f0, { nz, ny });
 }
 
 /* ---------- le visage selon l'humeur ---------- */
-const EX = .27, EY = .185;
+const EX = .285, EY = .14, MY = -.27;
 function faceParts(sk, S, F, mood, out, o) {
   const ink = sk.eyeMat || M.plastic('#120C10', .22), at = 'head', group = mood, P = (f, box, h, mat, extra) => out.push(Object.assign({ at, f, box, h, mat, mood: group }, extra));
   const hidden = o.masked, ex = EX * (sk.eyes?.gap || 1), ey = EY + (sk.eyes?.up || 0), size = sk.eyes?.r || 1, ez = frontZ(F, ex, ey), n = slope(F, ex, ey, ez);
   const place = (ox, oy, off = 0) => [ox, oy, frontZ(F, ox, oy) + off];
   if (!hidden && !o.shaded) {
-    if (mood === 'grin') P(twin(cord([-1, -.5, 0, .5, 1].map(t => [...place(ex + t * .082 * size, ey - .014 + (1 - t * t) * .052 * size, .006), .0185 * size]), .01)), [-.6, ey - .15, S.c - .25, .6, ey + .2, S.c + .15], .013, ink);
+    if (mood === 'grin') P(twin(cord([-1, -.6, -.2, .2, .6, 1].map(t => [...place(ex + t * .115 * size, ey - .03 + (1 - t * t) * .085 * size, .006), (.026 - .008 * t * t) * size]), .01)), [-.65, ey - .2, S.c - .25, .65, ey + .22, S.c + .15], .014, ink);
     else {
-      const k = mood === 'wow' ? 1.18 : 1, rx = .049 * size * k, ry = .064 * size * k, lids = mood === 'sad' ? .5 : sk.eyes?.lids ?? .14;
-      P(twin((x, y, z) => egg(0, 0, 0, rx, ry, .034)(x - ex, y - ey, z - ez)), [-ex - .12, ey - .12, ez - .1, ex + .12, ey + .12, ez + .1], .012, ink, { key: 'yeux' });
-      P(twin(egg(ex + .016 * size, ey + .026 * size, ez + .031, .0125 * size, .0145 * size, .008)), [-ex - .1, ey - .05, ez, ex + .1, ey + .1, ez + .06], .005, clay('#FFFFFF', { glow: 1.6, rough: .3 }), { noAo: true });
-      // paupière : petit pli de peau posé sur le haut de l'œil
-      if (lids) { const drop = ry * (1 - 2 * lids) , tilt = mood === 'sad' ? -.35 : sk.eyes?.tilt ?? .06; P(twin(meet(.01, egg(ex, ey + .002, ez - .008, rx * 1.36, ry * 1.24, .055), (x, y) => (ey + drop) - y + (x - ex) * tilt)), [-ex - .16, ey - .12, ez - .12, ex + .16, ey + .14, ez + .1], .012, o.skin, { tint: [.99, .9, .875] }); }
-      if (sk.lashes) P(twin(cord([[...place(ex - rx * 1.05, ey + ry * .42, .016), .008], [...place(ex - rx * .5, ey + ry * .95, .03), .0125], [...place(ex + rx * .4, ey + ry * 1.02, .032), .0145], [...place(ex + rx * 1.15, ey + ry * .66, .026), .0135], [...place(ex + rx * 1.95, ey + ry * .98, .024), .0055]], .01)), [-.6, ey - .1, S.c - .3, .6, ey + .25, S.c + .15], .0105, ink);
+      const k = mood === 'wow' ? 1.16 : 1, rx = .083 * size * k, ry = .112 * size * k, lids = mood === 'sad' ? .4 : sk.eyes?.lids ?? .1, eyeM = sk.eyeMat || clay('#0E0A0E', { kind: 'eye', alt: sk.eyes?.color || '#6B3F1E', mot: [ex, ey, rx, ry], rough: .16, spec: 1.6 });
+      P(twin((x, y, z) => egg(0, 0, 0, rx, ry, .05)(x - ex, y - ey, z - ez)), [-ex - .18, ey - .2, ez - .12, ex + .18, ey + .2, ez + .12], .015, eyeM, { key: 'yeux' });
+      if (sk.eyeMat) P(twin(egg(ex + .024 * size, ey + .045 * size, ez + .046, .02 * size, .024 * size, .01)), [-ex - .1, ey - .05, ez, ex + .1, ey + .14, ez + .08], .007, clay('#FFFFFF', { glow: 1.6, rough: .3 }), { noAo: true });
+      // paupière : pli de peau posé sur le haut de l'œil
+      if (lids) { const drop = ry * (1 - 2 * lids), tilt = mood === 'sad' ? -.4 : sk.eyes?.tilt ?? .05; P(twin(meet(.012, egg(ex, ey + .004, ez - .008, rx * 1.2, ry * 1.13, .074), (x, y) => (ey + drop) - y + (x - ex) * tilt)), [-ex - .2, ey - .15, ez - .14, ex + .2, ey + .2, ez + .12], .014, o.skin, { tint: [.97, .87, .84] }); }
+      if (sk.lashes) P(twin(join(.012, cord([[...place(ex - rx * 1.02, ey + ry * .3, .018), .009], [...place(ex - rx * .6, ey + ry * .86, .04), .016], [...place(ex + rx * .25, ey + ry * 1.04, .046), .02], [...place(ex + rx * .92, ey + ry * .66, .034), .019], [...place(ex + rx * 1.5, ey + ry * .86, .03), .006]], .01), cord([[...place(ex + rx * .82, ey + ry * .8, .036), .015], [...place(ex + rx * 1.26, ey + ry * 1.2, .036), .0055]], .01))), [-.7, ey - .16, S.c - .3, .7, ey + .32, S.c + .16], .0125, ink);
     }
   }
   if (sk.kohl) P(twin(join(.01, cord([[...place(ex - .1, ey + .0, .006), .014], [...place(ex - .05, ey + .075, .014), .019], [...place(ex + .05, ey + .078, .014), .02], [...place(ex + .13, ey + .02, .01), .02], [...place(ex + .26, ey + .035, .006), .008]], .01), cord([[...place(ex - .1, ey + .0, .006), .012], [...place(ex, ey - .082, .012), .016], [...place(ex + .13, ey + .015, .01), .014]], .01), cord([[...place(ex + .02, ey - .09, .01), .014], [...place(ex + .03, ey - .19, .008), .009]], .01))), [-.7, ey - .26, S.c - .35, .7, ey + .16, S.c + .18], .012, M.plastic('#101A38', .35));
   // sourcils : deux boudins épais, tout près des yeux
   if (!hidden && !o.noBrow && sk.brow !== 'none') {
-    const bw = sk.brow === 'thin' ? .017 : sk.brow === 'thick' ? .038 : .028, up = { wow: .075, sad: .03, grin: .035, talk: .02 }[mood] || 0, by = ey + (o.shaded ? .2 : .135) + up, tilt = mood === 'sad' ? -.06 : sk.browTilt ?? .012;
-    P(twin(cord([[...place(ex - .1, by - tilt * .4, .012), bw * .92], [...place(ex, by + .016, .016), bw], [...place(ex + .115, by - .012 + tilt * .5, .008), bw * .62]], .02)), [-.62, by - .16, S.c - .35, .62, by + .16, S.c + .2], .017, M.hair(dark(sk.hairColor || '#3B2A20', .1)));
+    const bw = sk.brow === 'thin' ? .02 : sk.brow === 'thick' ? .046 : .034, up = { wow: .09, sad: .02, grin: .05, talk: .025 }[mood] || 0, by = ey + (o.shaded ? .235 : .205) + up, tilt = mood === 'sad' ? -.09 : sk.browTilt ?? .02;
+    P(twin(cord([[...place(ex - .12, by - tilt * .4 - .012, .012), bw * .85], [...place(ex, by + .022, .018), bw], [...place(ex + .14, by - .012 + tilt * .5, .008), bw * .55]], .02)), [-.66, by - .18, S.c - .35, .66, by + .18, S.c + .2], .017, M.hair(dark(sk.hairColor || '#3B2A20', .1)));
   }
   if (sk.beard === 'full' && mood !== 'wow' && mood !== 'talk' && mood !== 'grin') return;
   if (sk.noMouth) return;
   /* bouche : petite, basse, avec une lèvre qui dépasse un peu */
-  const my = sk.mouthY ?? -.2, lipC = sk.lips || tone(sk.skin, '#A03A3A', .42), lineM = sk.mouthMat || clay(sk.lips ? dark(sk.lips, .45) : tone(sk.skin, '#4A1A18', .72), { rough: .8 }), B = [-.42, my - .24, S.c - .3, .42, my + .2, S.c + .18];
+  const my = sk.mouthY ?? MY, lipC = sk.lips || tone(sk.skin, '#A03A3A', .42), lineM = sk.mouthMat || clay(sk.lips ? dark(sk.lips, .45) : tone(sk.skin, '#4A1A18', .72), { rough: .8 }), B = [-.46, my - .26, S.c - .3, .46, my + .24, S.c + .2];
   const line = (pts, r) => P(cord(pts.map(([x, y, k = 1]) => [...place(x, my + y, -.002), r * k]), .01), B, .011, lineM);
-  if (mood === 'sad') { line(Array.from({ length: 9 }, (_, i) => { const t = -1 + i / 4; return [t * .115, .012 - t * t * .048]; }), .0095); return; }
+  if (mood === 'sad') { line(Array.from({ length: 9 }, (_, i) => { const t = -1 + i / 4; return [t * .15, .02 - t * t * .062]; }), .0135); return; }
   // un chanteur a la bouche ouverte
   if (o.sings && mood === 'happy') mood = 'talk';
   if (mood === 'wow' || mood === 'talk' || mood === 'grin') {
-    const w = mood === 'grin' ? .155 : mood === 'wow' ? .062 : .1, hh = mood === 'grin' ? .075 : mood === 'wow' ? .075 : .058, zc = frontZ(F, 0, my), hole = (x, y, z) => mood === 'grin' ? smax(egg(0, my + .035, zc, w, hh * 1.65, .06)(x, y, z), y - (my + .035 + x * x * .9), .02) : egg(0, my, zc, w, hh, .05)(x, y, z);
+    const w = mood === 'grin' ? .235 : mood === 'wow' ? .085 : .135, hh = mood === 'grin' ? .112 : mood === 'wow' ? .1 : .08, zc = frontZ(F, 0, my), hole = (x, y, z) => mood === 'grin' ? smax(egg(0, my + .05, zc, w, hh * 1.65, .07)(x, y, z), y - (my + .05 + x * x * .7), .025) : egg(0, my, zc, w, hh, .05)(x, y, z);
     P(meet(.004, puff(hole, .016), (x, y, z) => F(x, y, z) - .02), B, .013, clay(lipC, { rough: .55, sss: .6 }));
     P(meet(.004, hole, (x, y, z) => F(x, y, z) - .026), B, .013, clay('#4A1016', { rough: .7 }));
     if (mood !== 'wow') P(meet(.006, (x, y, z) => smax(hole(x, y, z) + .012, (my + (mood === 'grin' ? .004 : .012)) - y, .006), (x, y, z) => F(x, y, z) - .034), B, .011, clay('#FBF6EC', { rough: .4 }));
-    if (mood === 'grin') P(meet(.01, (x, y, z) => smax(hole(x, y, z) + .014, egg(0, my - .078, zc, .09, .045, .08)(x, y, z), .01), (x, y, z) => F(x, y, z) - .031), B, .013, clay('#E0626C', { rough: .5, sss: .5 }));
+    if (mood === 'grin') P(meet(.01, (x, y, z) => smax(hole(x, y, z) + .014, egg(0, my - .118, zc, .13, .065, .09)(x, y, z), .01), (x, y, z) => F(x, y, z) - .031), B, .013, clay('#E0626C', { rough: .5, sss: .5 }));
     return;
   }
   const sm = sk.smile ?? 1;
-  line(Array.from({ length: 11 }, (_, i) => { const t = -1 + i / 5; return [t * .135, (t * t * .046 - .012) * sm, abs(t) > .9 ? 1.35 : 1]; }), .0092);
-  if (sk.lips) { const zc = frontZ(F, 0, my); P(join(.02, twin(egg(.04, my + .026, zc - .002, .062, .024, .028)), egg(0, my - .034, zc, .078, .032, .034)), B, .012, clay(sk.lips, { rough: .38, spec: 1.3, sss: .5 })); }
+  const sl = sk.smirk ?? .012; line(Array.from({ length: 13 }, (_, i) => { const t = -1 + i / 6; return [t * .19, (t * t * .075 - .02) * sm + t * sl, abs(t) > .9 ? 1.45 : 1 + .25 * (1 - t * t)]; }), .0135);
+  if (sk.lips) { const zc = frontZ(F, 0, my); P(join(.022, twin(egg(.05, my + .026, zc - .002, .078, .03, .034)), egg(0, my - .044, zc, .1, .042, .042)), B, .013, clay(sk.lips, { rough: .38, spec: 1.3, sss: .5 })); }
 }
 
 /* ---------- barbes et moustaches ---------- */
 function beardParts(sk, S, F, out) {
-  const m = M.hair(sk.beardColor || sk.hairColor || '#3B2A20', .7), at = 'head', my = sk.mouthY ?? -.2, add = (f, box, h = .02) => out.push({ at, f, box, h, mat: m });
+  const m = M.hair(sk.beardColor || sk.hairColor || '#3B2A20', .7), at = 'head', my = sk.mouthY ?? MY, add = (f, box, h = .02) => out.push({ at, f, box, h, mat: m });
   const comb = (x, y, z) => .007 * sin(atan2(x, y + .75) * 46 + noise(x * 5, y * 5, z * 5) * 2.2);
   const t = sk.beard;
   if (t === 'mustache' || t === 'handlebar' || t === 'full' || t === 'goatee') {
@@ -156,14 +160,19 @@ function beardParts(sk, S, F, out) {
     const hole = egg(0, my - .015, S.c + .05, .13, .055, .3);
     add(bump(meet(.05, puff(S, deep), (x, y, z) => y - line(x) - (z < 0 ? 0 : 0), (x, y, z) => -.12 - z, (x, y, z) => -hole(x, y, z)), comb), [-1.25, -.95, -.35, 1.25, .35, S.c + .25], .03);
   }
-  if (t === 'goatee') add(bump(join(.05, egg(0, my - .2, S.c - .01, .13, .1, .09), egg(0, my - .32, S.c - .03, .1, .1, .1)), comb), [-.35, my - .6, S.c - .3, .35, my, S.c + .25], .02);
+  if (t === 'goatee') { const gy = my - .235, sp = egg(0, my - .1, frontZ(F, 0, my - .1), .034, .05, .03); add(bump(join(.03, (x, y, z) => smax(F(x, y, z) - .052, (sq((x / (.155 - .12 * (gy - y))) ** 2 + ((y - gy) / .135) ** 2) - 1) * .125, .05), sp), (x, y, z) => .004 * noise(x * 26, y * 9, z * 26)), [-.32, my - .5, .2, .32, my, S.c + .25], .017); }
 }
 
 /* ---------- cheveux : gros volumes d'argile, mèches larges ---------- */
 // Coque posée sur le crâne au-dessus d'une ligne d'implantation (phi = 0 devant, ±π derrière)
-const capHair = (S, t, line, k = .055) => meet(k, puff(S, t), (x, y, z) => (line(atan2(x, z), x, z) - y) * .85);
+const capHair = (S, t, line, k = .055, g = .85) => meet(k, puff(S, t), (x, y, z) => (line(atan2(x, z), x, z) - y) * g);   // g : à baisser quand la ligne est très pentue (sinon des trous)
 const edge = (front, side, back) => phi => { const a = abs(phi); return a < 1.05 ? mix(front, front - .03, a / 1.05) : a < 1.75 ? mix(front - .03, side, step(1.05, 1.5, a)) : mix(side, back, step(1.75, 2.5, a)); };
 const locks = (n, amp, cx = 0, cz = -.25, tw = 0) => (x, y, z) => { const a = atan2(x - cx, z - cz), w = noise(x * 2.2 + 5, y * 2.2, z * 2.2) * 1.6; return amp * (abs(sin(a * n + w + y * tw)) ** .7 - .55); };
+// Longue chevelure : rideau épais autour de la nuque et des joues, qui ondule et finit en pointes. w : largeur, y0 : bas, tip : longueur des pointes
+const tress = (S, { w = 1.12, y0 = -1.2, wave = .06, n = 5, tip = .16 }) => {
+  const out = block(0, -.42, -.2, w, 1.3, .62, 3, 2.4), hole = block(0, -.4, .44, S.a - .1, 1.6, .86, 5, 3);
+  return (x, y, z) => { const X = abs(x), s = step(-.1, -1, y), xx = X - wave * sin(y * 4.6 + .9) * step(.3, -.4, y), a = atan2(X, z + .2), low = y0 + tip * (abs(sin(a * n + .5)) ** .8) + .12 * step(.9, 0, X), d = smax(smax(out(xx * mix(1.07, 1 + .06 * s, step(.42, -.35, y)), y, z), -hole(X, y, z), .1), (low - y) * .8, .09); return max(d, y - .5); };
+};
 const BRAID = [1, .15, -.2, 70, 5, 1.2];
 const HAIR = {
   short: (S, q) => { const f = capHair(S, .075, phi => edge(.36, .02, -.3)(phi) - (abs(phi) > 1.18 && abs(phi) < 1.42 ? .1 : 0)); return [bump(q ? f : join(.13, f, spin(egg(-.2, .6, .4, .66, .16, .3), 0, 0, .1, [-.2, .6, .4]), egg(.5, .57, .34, .42, .15, .3)), (x, y, z) => .024 * (abs(sin(atan2(x - .75, z + .9) * 10 + y * 1.5)) ** .65 - .55))]; },
@@ -175,9 +184,10 @@ const HAIR = {
   afro: (S, q) => [bump(q ? capHair(S, .1, edge(.36, 0, -.32), .09) : meet(.12, join(.1, puff(S, .1), egg(0, .42, -.12, 1.3, .86, 1.02)), (x, y, z) => (edge(.33, -.12, -.42)(atan2(x, z)) - y) * .8), (x, y, z) => .075 * (.62 - cells(x * 6, y * 6, z * 6)))],
   spiky: (S, q) => [q ? bump(capHair(S, .055, edge(.38, .06, -.28)), locks(14, .014)) : join(.06, capHair(S, .06, edge(.38, .06, -.28)), ...[-.7, -.42, -.13, .16, .45, .72].flatMap((x, i) => [rod(x, .52, .34, x * 1.1 + .05, .86 - abs(x) * .12 + (i % 2) * .06, .56, .16, .03), rod(x + .1, .55, -.02, x * 1.05 + .16, .9 - abs(x) * .12 - (i % 2) * .05, .1, .15, .03)]))],
   mohawk: (S, q) => q ? [capHair(S, .02, edge(.44, .2, -.2))] : [bump(join(.07, ...[0, 1, 2, 3, 4, 5, 6].map(i => { const a = -.62 + i * .36, y0 = .1 + cos(a) * .42, z0 = -.08 - sin(a) * .56; return rod(0, y0, z0, (i % 2 ? .04 : -.04), y0 + cos(a) * .62 + .1, z0 - sin(a) * .5, .235, .075); })), (x, y, z) => .02 * (abs(sin(atan2(z + .08, y) * 13)) ** .7 - .5))],
-  long: (S, q) => { const fall = twin(cord([[.86, .42, .18, .17], [1.1, .05, .1, .19], [1.12, -.42, .06, .2], [1.0, -.86, .1, .13]], .12)), back = block(0, -.2, -.5, 1.06, .74, .34, 3, 2.6), wave = (x, y, z) => .024 * (abs(sin(x * 8 + z * 6 + sin(y * 5) * .9)) ** .7 - .5);
-    return [bump(join(.1, capHair(S, .1, phi => abs(phi) < 1.25 ? .46 - .16 * step(0, .5, abs(phi)) - .72 * step(.5, 1.2, abs(phi)) : -.5, .07), fall, back), wave)]; },
-  fringe: S => { const fall = twin(cord([[.84, .4, .22, .17], [1.08, .0, .12, .18], [1.08, -.5, .1, .19], [.96, -.95, .14, .11]], .12)), back = block(0, -.25, -.5, 1.04, .78, .32, 3, 2.6); return [bump(join(.08, capHair(S, .11, phi => abs(phi) < .72 ? .285 : abs(phi) < 1.15 ? mix(.285, -.4, step(.72, 1.1, abs(phi))) : -.5), fall, back), (x, y, z) => .016 * (abs(sin(x * 15 + z * 9)) ** .7 - .5))]; },
+  long: S => { const mane = tress(S, { w: 1.13, y0: -1.2, wave: .07, n: 5, tip: .2 }), top = capHair(S, .11, phi => { const a = abs(phi + .1); return a < 1.2 ? .47 - .1 * step(0, .4, a) - .75 * step(.55, 1.15, a) : -.5; }, .07, .4);
+    return [bump(join(.2, top, mane), (x, y, z) => .03 * (abs(sin(atan2(x, z + .2) * 7 + sin(y * 3.4) * 1.3)) ** .6 - .5))]; },
+  fringe: S => { const mane = tress(S, { w: 1.1, y0: -.86, wave: .0, n: 7, tip: .07 }), top = capHair(S, .11, phi => abs(phi) < .78 ? .36 + .02 * cos(phi * 5) : abs(phi) < 1.12 ? mix(.36, -.4, step(.78, 1.08, abs(phi))) : -.5, .055, .28);
+    return [bump(join(.16, top, mane), (x, y, z) => .019 * (abs(sin(atan2(x, z + .15) * 13)) ** .6 - .5))]; },
   ponytail: (S, q) => [bump(join(.1, capHair(S, .07, edge(.4, .06, -.22)), ...(q ? [] : [egg(-.34, .5, .46, .5, .16, .2)])), (x, y, z) => .018 * (abs(sin(atan2(x - .3, y - .3) * 9 + z)) ** .7 - .5)), { sway: [.24, q ? -.2 : .66, q ? -.72 : -.3, 55, 5, 1.1], box: [-.1, -1.2, -1.15, 1.85, 1.5, .2], f: bump(cord(q ? [[.3, -.2, -.72, .13], [.7, -.3, -.8, .18], [1.05, -.6, -.7, .17], [1.12, -1.0, -.6, .05]] : [[.24, .66, -.3, .13], [.46, 1.0, -.42, .2], [.95, 1.08, -.5, .23], [1.36, .74, -.5, .21], [1.46, .24, -.44, .15], [1.36, -.08, -.38, .045]], .1), (x, y, z) => .024 * (abs(sin(atan2(y - .5, x - .8) * 3 + sq((x - .8) ** 2 + (y - .5) ** 2) * 30)) ** .7 - .5)) }],
   bun: (S, q) => [bump(capHair(S, .065, edge(.38, .02, -.26)), (x, y, z) => .017 * (abs(sin(atan2(x, y + .1) * 13)) ** .7 - .5)), ...(q ? [] : [bump(egg(0, .86, -.12, .33, .27, .32), (x, y, z) => .03 * (abs(sin(atan2(x, z + .12) * 4 + y * 12)) ** .7 - .5))])],
   braids: S => [bump(capHair(S, .06, edge(.4, .06, -.24)), (x, y, z) => .022 * (abs(sin(x * 17)) ** .6 - .5)), { sway: BRAID, mirror: true, box: [.7, -1.1, -.65, 1.3, .35, .2], f: join(.02, ...Array.from({ length: 8 }, (_, i) => egg(1.03 + (i % 2) * .03, .12 - i * .135, -.1 + i * .012, .095, .1, .1)), ...Array.from({ length: 7 }, (_, i) => egg(.92, -.02 - i * .135, -.42 + i * .01, .09, .1, .09))) }],
@@ -203,7 +213,7 @@ const HAT_KEEPS_HAIR = { halo: 1, crown: 1, bandeau: 1 };
 
 /* ---------- lunettes ---------- */
 function glassParts(a, S, F, out) {
-  const c = a.color || '#111111', t = a.type, lx = .3, ly = EY + .012, at = 'head', gz = max(frontZ(F, lx, ly), frontZ(F, lx - .1, ly)) + .05, wire = a.metal ? M.metal(c, .24) : M.plastic(t === 'shades' ? '#15121A' : c, .3);
+  const c = a.color || '#111111', t = a.type, lx = .3, ly = EY + .012, at = 'head', gz = max(frontZ(F, lx, ly), frontZ(F, lx - .1, ly)) + (a.see ? .085 : .05), wire = a.metal ? M.metal(c, .24) : M.plastic(t === 'shades' ? '#15121A' : c, .3);
   const P = (f, box, h, mat, x) => out.push(Object.assign({ at, f, box, h, mat }, x)), temples = (x0, r = .014) => twin(cord([[x0, ly + .03, gz - .005, r], ...[.8, 1.02, 1.2, 1.4, 1.6].map(p => [...around(S, ly + .03, p, .022), r])], .01)), tb = [-1.2, ly - .1, -.2, 1.2, ly + .2, gz + .1];
   const flatShape = (sh, th, dx = lx) => twin((x, y, z) => { const d = sh(x - dx, y - ly), w = abs(z - gz + (x - dx) * (x > dx ? .22 : .02)) - th; return smax(d, w, th * 1.2); });
   const box = [-.62, ly - .32, gz - .16, .62, ly + .32, gz + .1];
@@ -216,7 +226,7 @@ function glassParts(a, S, F, out) {
   // monture épaisse + verres
   const fat = t === 'round' ? .017 : .03;
   P(join(.012, flatShape((x, y) => abs(sh(x, y)) - fat, t === 'round' ? .016 : .024), cord([[-.17, ly + .03, gz + .008, .015], [0, ly + .055, gz + .03, .016], [.17, ly + .03, gz + .008, .015]], .02), temples(lx + (t === 'round' ? .14 : .2), .015)), [-1.2, ly - .32, -.2, 1.2, ly + .32, gz + .12], .0145, wire);
-  if (t !== 'round') P(flatShape((x, y) => sh(x, y) + fat * .6, .009), box, .014, clay(a.lens || (t === 'big' ? '#1A1420' : dark(c, .45)), { rough: .1, spec: 1.5 }));
+  if (t !== 'round') P(flatShape((x, y) => sh(x, y) + fat * .6, .009), box, .014, clay(a.lens || (t === 'big' ? '#1A1420' : dark(c, .45)), { rough: .1, spec: 1.5, alpha: a.see || 1 }), a.see ? { noAo: true } : {});
 }
 
 /* ---------- casque audio ---------- */
@@ -231,18 +241,28 @@ function phoneParts(a, S, out, wrap, sink = 0) {
 }
 
 /* ---------- le corps ---------- */
-const TRUNK = join(.18, block(0, 1.0, 0, .7, .57, .52, 2.9, 2.5), egg(0, .86, .13, .62, .4, .46));
-const trunkOf = sk => { const w = sk.body?.w ?? 1, d = sk.body?.d ?? w; return w === 1 && d === 1 ? TRUNK : (x, y, z) => TRUNK(x / w, y, z / d) * min(w, d); };
+// Silhouettes : base (un peu de ventre), femme (épaules fines, taille marquée), costaud (en V), rond (gros ventre), fin
+const TRUNKS = {
+  base: join(.18, block(0, 1.02, 0, .63, .54, .46, 2.9, 2.5), egg(0, .84, .1, .55, .37, .41)),
+  femme: join(.15, block(0, 1.3, -.01, .47, .27, .35, 2.7, 2.4), egg(0, 1.2, .1, .4, .2, .3), egg(0, .98, 0, .385, .3, .32), block(0, .7, 0, .5, .26, .4, 2.6, 2.4)),
+  costaud: join(.16, block(0, 1.24, 0, .72, .34, .46, 2.8, 2.5), block(0, .82, 0, .5, .38, .4, 2.8, 2.5)),
+  rond: join(.2, block(0, 1.04, 0, .68, .55, .52, 2.8, 2.4), egg(0, .84, .15, .7, .44, .53)),
+  fin: join(.16, block(0, 1.04, 0, .52, .53, .4, 2.8, 2.5), egg(0, .8, .04, .46, .34, .36)),
+};
+const SHOULDER = { base: .56, femme: .45, costaud: .64, rond: .6, fin: .47 }, HIPS = { base: 1, femme: .82, costaud: .82, rond: 1.06, fin: .8 };
+const shapeOf = sk => sk.body?.shape || (sk.femme ? 'femme' : 'base');
+const trunkOf = sk => { const w = sk.body?.w ?? 1, d = sk.body?.d ?? w, F = TRUNKS[shapeOf(sk)]; return w === 1 && d === 1 ? F : (x, y, z) => F(x / w, y, z / d) * min(w, d); };
 const TB = [-1, .28, -.85, 1, 1.8, .95];
 const wrinkle = (k, s = 1) => (x, y, z) => k * (noise(x * 3.4 * s + 3, y * 8 * s, z * 3.4 * s) * .7 + noise(x * 7 * s, y * 13 * s + 5, z * 6 * s) * .3);
 const hem = (y0, y1) => (x, y, z) => max(y0 - y, y - y1);
 const LAPEL = [[.05, 1.02], [.3, 1.36], [.38, 1.3], [.42, 1.42], [.3, 1.62], [.1, 1.62]], SLIM = [[.04, .98], [.2, 1.4], [.24, 1.6], [.1, 1.62]];
+const pantsMat = (w, c) => w.pantsPattern ? clay(c, w.pantsPattern) : w.pantsFinish ? finish(c, w.pantsFinish) : M.cloth(c, { grain: [30, .05, .03] });
 function bodyParts(sk, out, trunk, skin) {
-  const w = sk.wear || {}, at = 'body', topC = sk.top, shirtC = sk.shirt || '#F1EEE8', P = (f, box, h, mat, x) => out.push(Object.assign({ at, f, box, h, mat }, x)), main = sk.topMat || finish(topC, w.finish), kind = w.type || 'sweat', bareB = kind === 'bare', open = { vest: .11, jacket: .085, coat: .16, tux: .1 }[kind];
+  const w = sk.wear || {}, at = 'body', topC = sk.top, shirtC = sk.shirt || '#F1EEE8', P = (f, box, h, mat, x) => out.push(Object.assign({ at, f, box, h, mat }, x)), main = sk.topMat || (w.pattern ? clay(topC, w.pattern) : finish(topC, w.finish)), kind = w.type || 'sweat', bareB = kind === 'bare', open = { vest: .11, jacket: .085, coat: .16, tux: .1 }[kind], hp = HIPS[shapeOf(sk)];
   let under = null;
-  const pants = sk.pants, pm = w.pantsFinish ? finish(pants, w.pantsFinish) : M.cloth(pants, { grain: [30, .05, .03] });
+  const pants = sk.pants, pm = pantsMat(w, pants);
   if (bareB) P(join(.12, trunk, egg(0, .6, .02, .64, .27, .49), twin(rod(.27, .52, .01, .28, .4, .02, .22, .2))), [-1, .1, -.85, 1, 1.8, .95], .036, sk.topMat || skin, { key: 'peau' });
-  else P(bump(join(.1, egg(0, .6, .02, .66, .27, .5), twin(rod(.27, .52, .01, .28, .4, .02, .225, .22))), wrinkle(.012)), [-.85, .1, -.65, .85, .95, .7], .034, pm);
+  else P(bump(join(.1, egg(0, .6, .02, .6 * hp, .27, .46 * hp), twin(rod(.27 * hp, .52, .01, .28 * hp, .4, .02, .215 * hp, .21 * hp))), wrinkle(.012)), [-.85, .1, -.65, .85, .95, .7], .034, pm);
   if (w.skirt) P(bump((x, y, z) => { const r = sq(x * x + (z * 1.15) ** 2), a = atan2(x, z), R = .69 + max(0, .74 - y) * .5; return smax(abs(r - R - .022 * abs(sin(a * 13)) * step(.72, .45, y)) - .03, max(.24 - y, y - .78), .03); }, wrinkle(.006)), [-1.1, .15, -1, 1.1, .9, 1.05], .032, w.skirtMat || M.cloth(w.skirt));
   if (w.furTrim) { const wool = clay(w.furTrim, { rough: .92, sheen: 1, grain: [18, .02, .04] }), fl = (x, y, z) => .05 * (.62 - cells(x * 7, y * 7, z * 7)); P(bump(meet(.05, puff(trunk, .085), hem(.48, .64)), fl), [-1.05, .35, -.9, 1.05, .8, 1], .032, wool); P(bump(patch(trunk, .055, .035, (x, y) => max(abs(x) - .085, abs(y - 1.05) - .5), .04), fl), [-.25, .5, .1, .25, 1.65, .9], .026, wool); }
   if (open) {
@@ -251,7 +271,7 @@ function bodyParts(sk, out, trunk, skin) {
     P(bump(trunk, wrinkle(.012)), TB, .034, sm);
     const gap = (x, y, z) => z < 0 ? -1 : open + max(0, y - (w.deep ?? 1.02)) * .55 + max(0, .8 - y) * (kind === 'tux' ? .5 : .12) - abs(x), low = w.long ? .34 : .54;
     const shellV = meet(.03, shell(w.long ? join(.1, trunk, egg(0, .5, 0, .72, .3, .56)) : trunk, .045, .03), gap, hem(low, 1.56), ...(kind === 'vest' ? [twin((x, y, z) => -egg(.78, 1.32, 0, .27, .34, .36)(x, y, z))] : []));
-    P(bump(shellV, wrinkle(.007)), [-1, .25, -.85, 1, 1.8, .95], .025, main);
+    P(bump(shellV, wrinkle(.007)), [-1, .25, -.85, 1, 1.8, .95], .025, main, { key: 'haut' });
     if (kind === 'vest') P(patch(trunk, .078, .02, poly([[.25, .72], [.53, .72], [.53, .98], [.25, .98]]), .022), [.1, .6, .1, .75, 1.1, .85], .015, main, { mirror: true });
     if (w.lapels || kind === 'tux' || kind === 'jacket') P(patch(trunk, .086, .022, poly(w.slim ? SLIM : LAPEL), .024), [-.05, .9, .05, .65, 1.75, .9], .0165,  w.lapelFinish ? finish(w.lapels || topC, w.lapelFinish) : w.lapels ? M.satin(w.lapels) : main, { mirror: true });
     // col de chemise
@@ -259,10 +279,10 @@ function bodyParts(sk, out, trunk, skin) {
     if (w.buttons) P(join(.01, ...[.74, .92, 1.1].map(y => egg(0, y, frontZ(trunk, 0, y) + .012, .032, .032, .018))), [-.1, .6, .2, .1, 1.25, .8], .011, M.plastic(w.buttons, .25));
   } else if (!bareB) {
     // vêtement fermé : sweat, survêtement, combinaison, robe
-    const base = puff(trunk, .03), dress = kind === 'dress', skirt = (x, y, z) => { const r = sq(x * x + (z * 1.15) ** 2), R = .66 + max(0, .72 - y) * .85; return max(r - R - .02 * sin(atan2(x, z) * 9) * step(.7, .4, y), .3 - y, y - .84); };
-    if (dress) under = join(.1, meet(.05, base, hem(.55, 1.56)), skirt);
-    P(bump(under || meet(.05, base, hem(.56, 1.56)), wrinkle(w.finish === 'metal' ? .004 : .011)), [-1.15, .2, -1.05, 1.15, 1.8, 1.1], .033, w.pattern ? clay(topC, w.pattern) : main);
-    if (kind === 'sweat' && !dress) P(meet(.03, puff(trunk, .045), hem(.52, .66)), [-1, .4, -.85, 1, .8, .95], .03, M.knit(dark(topC, .14)));
+    const base = puff(trunk, .03), dress = kind === 'dress', sk0 = w.skirtLen ?? .3, skirt = (x, y, z) => { const r = sq(x * x + (z * 1.12) ** 2), t = max(0, .98 - y), R = .36 * hp / .82 + t * (w.flareK ?? .62) + .12 * step(0, .3, t); return smax(r - R - .035 * abs(sin(atan2(x, z) * 7)) * step(.9, .4, y), max(sk0 - y, y - 1.0), .05); };
+    if (dress) under = join(.09, meet(.05, base, hem(.62, 1.56)), skirt);
+    P(bump(under || meet(.05, base, hem(.56, 1.56)), wrinkle(w.smooth ? 0 : w.finish === 'metal' ? .004 : .011)), [-1.15, .1, -1.1, 1.15, 1.8, 1.15], .032, w.pattern ? clay(topC, w.pattern) : main, { key: 'haut' });
+    if (kind === 'sweat' && !dress) P(meet(.03, puff(trunk, .045), hem(.52, .66)), [-1, .4, -.85, 1, .8, .95], .03, M.knit(dark(topC, .14)), { key: 'ourlet' });
     if (w.zip) { P(patch(trunk, .048, .012, (x, y) => max(abs(x) - .018, abs(y - 1.05) - .5), .006), [-.08, .5, .1, .08, 1.62, .8], .012, M.metal(w.zip, .35)); }
     if (w.print) P(patch(trunk, .036, .007, w.print === 'disc' ? (x, y) => sq(x * x + (y - 1.02) ** 2) - .19 : poly([[-.03, .8], [.14, 1.06], [.03, 1.06], [.1, 1.28], [-.14, .99], [-.02, .99]]), .006), [-.3, .7, .2, .3, 1.35, .85], .012, w.print === 'disc' ? clay('#1A1622', { rough: .4, kind: 'groove' }) : M.plastic(w.printColor || '#FFD23F', .6));
     if (w.print === 'disc') P(patch(trunk, .043, .007, (x, y) => sq(x * x + (y - 1.02) ** 2) - .07, .006), [-.12, .9, .3, .12, 1.15, .85], .01, M.plastic(w.printColor || '#FFD23F', .5));
@@ -272,7 +292,7 @@ function bodyParts(sk, out, trunk, skin) {
     if (w.strings) P(twin(cord([[.12, 1.5, frontZ(trunk, .12, 1.45) + .06, .018], [.13, 1.3, frontZ(trunk, .13, 1.3) + .05, .018], [.14, 1.12, frontZ(trunk, .14, 1.12) + .05, .02]], .01)), [-.25, 1.0, .1, .25, 1.6, .8], .013, M.cloth('#F7F3EC'));
   }
   if (w.belt) {
-    const on = under || trunk, bo = kind === 'dress' ? .02 : open ? .098 : .062, by = kind === 'dress' || w.skirt ? .74 : .62;
+    const on = under || trunk, bo = kind === 'dress' ? .02 : open ? .098 : .062, by = kind === 'dress' ? .95 : w.skirt ? .74 : .62;
     P(meet(.02, puff(on, bo), hem(by - .055, by + .05)), [-1.1, by - .15, -1, 1.1, by + .15, 1.05], .026, w.beltFinish ? finish(w.belt, w.beltFinish) : M.leather(w.belt));
     P(patch(on, bo + .02, .022, (x, y) => (Math.pow(Math.pow(abs(x / .15), 3) + Math.pow(abs((y - by) / .095), 3), 1 / 3) - 1) * .095, .014), [-.25, by - .15, .2, .25, by + .15, 1.1], .015, M.metal(w.buckle || '#E8B93A', .25));
     if (w.gem) P(egg(0, by, frontZ(on, 0, by) + bo + .045, .06, .045, .03), [-.1, by - .08, .3, .1, by + .08, 1.15], .012, M.plastic(w.gem, .12));
@@ -284,12 +304,15 @@ function bodyParts(sk, out, trunk, skin) {
 }
 function legParts(sk, out, trunk, skin, sit) {
   if (sit) {   // assis : cuisses vers l'avant, mollets qui pendent, pieds devant
-    const l = []; legParts(sk, l, trunk, skin); const thigh = join(.08, rod(.27, .52, .05, .3, .5, .56, .235, .215), rod(.3, .5, .56, .3, .2, .62, .215, .2)), s = l.find(p => p.at === 'shin');
-    out.push(Object.assign({}, s, { f: bump(thigh, wrinkle(.012, 1.3)), box: [-.05, -.02, -.3, .65, .85, .95], h: .03 })); l.filter(p => p.at === 'foot').forEach(p => out.push(Object.assign({}, p, { f: move(p.f, 0, 0, .58), box: p.box.map((v, i) => i % 3 === 2 ? v + .58 : v) }))); return;
+    const l = []; legParts(sk, l, trunk, skin); const thigh = join(.08, rod(.27, .52 + LEG, .05, .3, .5 + LEG, .56, .235, .215), rod(.3, .5 + LEG, .56, .3, .2, .62, .215, .19)), s = l.find(p => p.at === 'shin');
+    out.push(Object.assign({}, s, { f: bump(thigh, wrinkle(.012, 1.3)), box: [-.05, -.02, -.3, .65, .85 + LEG, .95], h: .03 })); l.filter(p => p.at === 'foot').forEach(p => out.push(Object.assign({}, p, { f: move(p.f, 0, 0, .58), box: p.box.map((v, i) => i % 3 === 2 ? v + .58 : v) }))); return;
   }
-  const w = sk.wear || {}, pants = sk.pants, pm = w.pantsFinish ? finish(pants, w.pantsFinish) : M.cloth(pants, { grain: [30, .05, .03] }), shoe = sk.shoes || '#3A2A22', flare = w.flare ? .07 : 0, bare = (w.type === 'dress' && !w.leggings) || w.type === 'bare';
-  if (bare) out.push({ at: 'shin', f: rod(.27, .5, 0, .285, .16, .02, .19, .165), box: [0, 0, -.3, .55, .75, .3], h: .026, mat: skin, key: 'peau' });
-  else out.push({ at: 'shin', f: bump(carve(.03, join(.04, rod(.27, .52, 0, .285, .2, .03, .225, .215 + flare), ring(.285, .165, .03, .2 + flare, .035)), (x, y, z) => y - .11), wrinkle(.013, 1.3)), box: [-.05, .05, -.35, .65, .8, .42], h: .028, mat: pm });
+  const w = sk.wear || {}, pants = sk.pants, pm = pantsMat(w, pants), shoe = sk.shoes || '#3A2A22', flare = w.flare ? .07 : 0, bare = (w.type === 'dress' && !w.leggings) || w.type === 'bare';
+  if (w.shorts) {
+    out.push({ at: 'shin', f: bump(rod(.27, .52 + LEG, 0, .29, .47, .02, .23, .245), wrinkle(.012, 1.3)), box: [-.05, .1, -.35, .65, .8 + LEG, .42], h: .028, mat: pm }, { at: 'shin', f: rod(.28, .5, .01, .285, .3, .02, .17, .165), box: [0, .1, -.3, .55, .72, .3], h: .026, mat: skin, key: 'peau' });
+    out.push({ at: 'shin', f: join(.03, rod(.285, .33, .02, .285, .12, .03, .182, .165), ring(.285, .37, .02, .165, .034)), box: [0, 0, -.3, .6, .52, .35], h: .026, mat: M.knit(w.shorts) });
+  } else if (bare) out.push({ at: 'shin', f: rod(.27, .5 + LEG, 0, .285, .16, .02, .19, .15), box: [0, 0, -.3, .55, .75 + LEG, .3], h: .026, mat: skin, key: 'peau' });
+  else out.push({ at: 'shin', f: bump(carve(.03, join(.04, rod(.27, .52 + LEG, 0, .285, .2, .03, .225, .195 + flare), ring(.285, .165, .03, .18 + flare, .035)), (x, y, z) => y - .11), wrinkle(.013, 1.3)), box: [-.05, .05, -.35, .65, .8 + LEG, .42], h: .028, mat: pm });
   const sneak = w.sneakers, boot = w.boots, X = .3, sole = sneak ? '#F7F3EC' : dark(shoe, .35);
   const last = join(.06, block(X, .135, .17, .195, .125, .25, 2.6, 2.4), egg(X, .17, -.02, .175, .16, .2), ...(boot ? [rod(X, .15, -.02, X, .4, -.01, .17, .18)] : []));
   out.push({ at: 'foot', f: bump(carve(.02, last, (x, y, z) => y - .05), (x, y, z) => .004 * noise(x * 14, y * 14, z * 14)), box: [0, 0, -.35, .62, boot ? .7 : .45, .55], h: .024, mat: w.shoeFinish ? finish(shoe, w.shoeFinish) : sneak ? M.cloth(shoe) : M.leather(shoe) });
@@ -309,7 +332,7 @@ function handField(type) {
 }
 const redTips = (x, y, z) => { const t = step(-.2, -.42, y) * .55; return [mix(1, 1.05, t), mix(1, .76, t), mix(1, .72, t)]; };
 function armParts(sk, out, side, o) {
-  const w = sk.wear || {}, kind = w.type || 'sweat', rolled = kind === 'vest' || w.sleeves === 'short', bare = w.sleeves === 'none' || kind === 'bare', S = side ? 'R' : 'L', shirtC = kind === 'vest' ? sk.shirt : sk.top, sm = kind === 'vest' ? M.cloth(shirtC) : sk.topMat || (w.sleevePattern || w.pattern) ? sk.topMat || clay(shirtC, w.sleevePattern || w.pattern) : finish(shirtC, w.finish);
+  const w = sk.wear || {}, kind = w.type || 'sweat', rolled = kind === 'vest' || w.sleeves === 'short', bare = w.sleeves === 'none' || kind === 'bare', S = side ? 'R' : 'L', shirtC = w.sleeveColor || (kind === 'vest' ? sk.shirt : sk.top), sm = kind === 'vest' ? M.cloth(shirtC) : sk.topMat || (w.sleevePattern || w.pattern) ? sk.topMat || clay(shirtC, w.sleevePattern || w.pattern) : finish(shirtC, w.finish);
   const wr = wrinkle(w.finish === 'metal' ? .004 : .016, 1.4), up = 'up' + S, fo = 'fore' + S, sm2 = kind === 'vest' ? sm : w.finish === 'metal' ? sm : M.cloth(dark(shirtC, .14));
   if (bare) out.push({ at: up, f: rod(0, 0, 0, 0, -LU, 0, .2, .18), box: [-.3, -.72, -.3, .3, .32, .3], h: .03, mat: o.skin, key: 'peau' });
   else out.push({ at: up, f: bump(rolled ? join(.05, rod(0, 0, 0, 0, -LU + .02, 0, .222, .2), ring(0, -LU + .02, 0, .165, .052)) : rod(0, 0, 0, 0, -LU, 0, .222, .196), wr), box: [-.35, -.72, -.35, .35, .35, .35], h: .028, mat: sm, cap: true });
@@ -350,27 +373,42 @@ PROPS.guitar = (c, w) => {
 };
 PROPS.baton = () => [{ f: join(.01, rod(-.075, -.2, -.02, -.075, -.2, .62, .011, .008), egg(-.075, -.2, -.03, .035, .035, .06)), box: [-.15, -.3, -.15, 0, -.1, .68], h: .011, mat: M.cloth('#F6F2EA') }];
 function capeParts(w, out) {
-  const c = w.cape, fold = (x, y, z) => .05 * sin(atan2(x, -z) * 11) * step(1.5, .4, y), f = (x, y, z) => { const k = step(1.6, .2, y), rx = .62 + k * .5, rz = .5 + k * .42, a = atan2(x / rx, -(z + .02) / rz), r = sq((x / rx) ** 2 + ((z + .02) / rz) ** 2); return smax(abs((r - 1) * .6 - fold(x, y, z)) - .022, max(.2 - y, y - 1.6, (abs(a) - 1.5) * .7), .02); };
-  out.push({ at: 'cape', f, box: [-1.35, .1, -1.2, 1.35, 1.75, .35], h: .034, mat: w.capeFinish ? finish(c, w.capeFinish) : clay(c, { rough: .8, sheen: .9 }) });
-  if (w.capeTrim) out.push({ at: 'cape', f: bump(meet(.015, puff(f, .022), (x, y, z) => { const k = step(1.6, .2, y), a = atan2(x / (.62 + k * .5), -(z + .02) / (.5 + k * .42)); return min(y - (w.fur ? .34 : .27), ((w.fur ? 1.36 : 1.42) - abs(a)) * .7); }), (x, y, z) => w.fur ? .06 * (.62 - cells(x * 8, y * 8, z * 8)) : 0), box: [-1.4, .05, -1.25, 1.4, 1.8, .4], h: .03, mat: w.fur ? M.wool(w.capeTrim) : M.metal(w.capeTrim, .3) });
+  const c = w.cape, polar = (x, y, z) => { const k = step(1.6, .2, y), rx = .6 + k * .46, rz = .5 + k * .4, X = x / rx, Z = -(z + .02) / rz, a = atan2(X, Z), r = sq(X * X + Z * Z); return [a, (r - 1) * (rx * rz) / sq((rz * sin(a)) ** 2 + (rx * cos(a)) ** 2) - .045 * cos(a * 9) * step(1.5, .5, y)]; };
+  const f = (x, y, z) => { const [a, d] = polar(x, y, z); return smax(abs(d) * .86 - .026, max(.24 - y, y - 1.6, (abs(a) - 1.42) * .72), .03); };
+  out.push({ at: 'cape', f, box: [-1.3, .1, -1.15, 1.3, 1.75, .35], h: .032, mat: w.capeFinish ? finish(c, w.capeFinish) : clay(c, { rough: .8, sheen: .9 }) });
+  if (w.capeTrim) out.push({ at: 'cape', f: w.fur ? bump((x, y, z) => { const [a, d] = polar(x, y, z), low = sq(d * d + (y - .28) ** 2), side = sq(d * d + ((abs(a) - 1.4) * .8) ** 2); return smin(max(low, abs(a) - 1.44, .2 - y), smax(side, y - 1.55, .03), .05) - .075; }, (x, y, z) => .05 * (.62 - cells(x * 8, y * 8, z * 8))) : (x, y, z) => { const [a, d] = polar(x, y, z); return max(smax(abs(d) * .86 - .042, min(y - .31, (1.34 - abs(a)) * .72), .012), .23 - y, y - 1.6, (abs(a) - 1.43) * .72); }, box: [-1.35, .1, -1.2, 1.35, 1.75, .4], h: .03, mat: w.fur ? M.wool(w.capeTrim) : M.metal(w.capeTrim, .3) });
   out.push({ at: 'body', f: bump(join(.03, meet(.03, shell(ring(0, 1.55, -.02, .56, .1, 1.05, .85), 0, .06), (x, y, z) => z - .32)), (x, y, z) => w.fur ? .06 * (.62 - cells(x * 8, y * 8, z * 8)) : 0), box: [-1, 1.25, -.9, 1, 1.9, .55], h: .03, mat: w.fur ? M.wool(w.capeTrim) : clay(c, { rough: .8, sheen: .9 }) });
 }
 
 /* ---------- liste complète des pièces d'un personnage ---------- */
 // Ce que tiennent les mains, et leur forme selon la pose : [gauche, droite]
 const HOLDS = { mic: 'mic', candy: 'mic', guitar: 'guitar', flyingv: 'guitar', baton: 'baton', pipes: 'pipes' };
-const HANDS = { hey: ['open', 'relax'], point: ['point', 'relax'], rock: ['horns', 'relax'], mic: ['relax', 'hold'], sing: ['fist', 'hold'], heart: ['relax', 'hold'], cool: ['thumb', 'relax'], peace: ['peace', 'fist'], stand: ['relax', 'relax'], maestro: ['relax', 'hold'], shred: ['hold', 'hold'], air: ['peace', 'relax'] };
+const HANDS = { hey: ['open', 'relax'], salut: ['open', 'hold'], point: ['point', 'relax'], rock: ['horns', 'relax'], mic: ['relax', 'hold'], sing: ['fist', 'hold'], heart: ['relax', 'hold'], cool: ['thumb', 'relax'], peace: ['peace', 'fist'], stand: ['relax', 'relax'], maestro: ['relax', 'hold'], shred: ['hold', 'hold'], air: ['peace', 'relax'] };
 const CAST = {}, AFTER = {};   // créatures (creatures3d.js) : pièces, puis effets ajoutés une fois montées
 function partsOf(sk, opts = {}) {
   if (CAST[sk.kind]) return CAST[sk.kind](sk, opts);
   return peopleParts(sk, opts);
 }
+const COSTUMES = {};   // costumes3d.js : une fonction par skin, qui ajoute, remplace ou retire des pièces
+function dressing(sk, S, trunk, out, opts, o, accs, face) {
+  // assis : ce que le costume ajoute aux mollets et aux pieds avance avec eux
+  const add = (at, f, box, h, mat, x) => { const d = opts.sit && (at === 'foot' || at === 'shin') ? .59 : 0, p = Object.assign({ at, f, box, h, mat }, x); if (d) { const q = p.f, c = p.paint; p.f = (a, b, z) => q(a, b, z - d); if (c) p.paint = (a, b, z, ...n) => c(a, b, z - d, ...n); p.box = p.box.map((v, i) => i % 3 === 2 ? v + d : v); } out.push(p); };
+  return { sk, S, trunk, out, opts, o, face, accs, moods: opts.moods || [opts.mood || 'happy'], w: sk.wear || {}, add, head: (f, box, h, mat, x) => add('head', f, box, h, mat, x), body: (f, box, h, mat, x) => add('body', f, box, h, mat, x),
+    drop: test => { for (let i = out.length; i--;) if (test(out[i])) out.splice(i, 1); },
+    // emplacement libre : l'accessoire choisi par le joueur passe avant celui du costume
+    free: slot => !accs[slot] || accs[slot] === (sk.acc || {})[slot],
+    // cheveux coupés sous un couvre-chef
+    cut: lid => out.forEach(p => { if (p.key !== 'cheveux') return; const f = p.f; p.f = meet(.03, f, (x, y) => y - lid); p.box = p.box.slice(); p.box[4] = min(p.box[4], lid + .12); }),
+    repaint: (test, fn) => out.forEach(p => { if (!test(p)) return; const was = p.paint; p.paint = (x, y, z, a, b, c) => { const q = was ? was(x, y, z, a, b, c) : [1, 1, 1], k = fn(x, y, z, a, b, c); return [q[0] * k[0], q[1] * k[1], q[2] * k[2]]; }; }),
+    sleeve: k => out.filter(p => /^(up|fore)/.test(p.at) && p.key !== 'peau' && p.key !== k) };
+}
 function peopleParts(sk, opts = {}) {
-  const out = [], accs = opts.accs || sk.acc || {}, S = skullOf(sk), hat = accs.head, hk = hat && (sk.hatLike?.[hat.type] || hat.type), eyes = accs.eyes, w = sk.wear || {}, skin = sk.skinMat || M.skin(sk.skin), robot = hk === 'robot';
+  const out = [], accs = opts.accs || sk.acc || {}, S = skullOf(sk), hat = accs.head, hk = hat && (sk.hatLike?.[hat.type] || hat.type), eyes = accs.eyes, w = sk.wear || {}, skin = sk.skinMat || M.skin(sk.skin, sk.armKind), robot = hk === 'robot';
   const pose = opts.pose || sk.pose || 'stand', prop = w.prop, hands = (sk.hands || HANDS[pose] || HANDS.stand).slice(); if (HOLDS[prop] === 'mic') hands[1] = 'hold'; if (HOLDS[prop] === 'guitar') hands[0] = hands[1] = 'hold';
-  const covered = hk && !HAT_KEEPS_HAIR[hk], longHair = ['long', 'fringe', 'bowl', 'braids'].includes(sk.hair), o = { skin, hands, noEar: sk.hair === 'long' || sk.hair === 'fringe' || sk.hair === 'bowl', shaded: eyes && eyes.type !== 'round', noBrow: eyes && eyes.type === 'visor', masked: robot, sings: HOLDS[prop] === 'mic' };
+  const covered = hk && !HAT_KEEPS_HAIR[hk], longHair = ['long', 'fringe', 'bowl', 'braids'].includes(sk.hair), o = { skin, hands, noEar: sk.hair === 'long' || sk.hair === 'fringe' || sk.hair === 'bowl', shaded: (eyes && eyes.type !== 'round' && !eyes.see) || (sk.shaded && !eyes), noBrow: eyes && eyes.type === 'visor', masked: robot, sings: HOLDS[prop] === 'mic' };
+  let face = null;
   if (!robot && !sk.headless) {
-    const F = headParts(sk, S, out, o), moods = opts.moods || [opts.mood || 'happy'];
+    const F = face = headParts(sk, S, out, o), moods = opts.moods || [opts.mood || 'happy'];
     moods.forEach(m => faceParts(sk, S, F, m, out, o));
     if (sk.beard) beardParts(sk, S, F, out);
     if (sk.hair && sk.hair !== 'bald') { const hm = M.hair(sk.hairColor || '#3B2A20', sk.hairRough), list = HAIR[sk.hair](S, covered, sk), lid = { beret: .5, bob: .42, cap: .42, capfront: .42, beanie: .42, flat: .5, fedora: .48 }[hk] ?? .45;
@@ -379,12 +417,13 @@ function peopleParts(sk, opts = {}) {
     if (eyes) glassParts(eyes, S, F, out);
   }
   if (hat && HATS[hk]) HATS[hk](S, hat.color).forEach(p => out.push(Object.assign({ at: 'head', key: 'chapeau' }, p)));
-  if (accs.ears) { const over = out.filter(p => p.key === 'cheveux' || p.key === 'chapeau').map(p => p.f); phoneParts(accs.ears, S, out, over.length ? (x, y, z) => min(S(x, y, z), ...over.map(f => f(x, y, z))) : S, { afro: .1, curly: .05, mohawk: .3, spiky: .1 }[covered ? '' : sk.hair] || 0); }
   if (w.earrings) out.push({ at: 'head', mirror: true, sway: [S.a + .06, -.17, -.03, 90, 5, 1.6], f: (x, y, z) => { x -= S.a + .06; y += .27; z += .03; const q = sq(y * y + z * z) - .1; return sq(q * q + x * x) - .019; }, box: [.7, -.45, -.2, 1.25, -.1, .15], h: .014, mat: M.metal(w.earrings, .22) });
   const trunk = trunkOf(sk); bodyParts(sk, out, trunk, skin); if (!opts.head) legParts(sk, out, trunk, skin, opts.sit);   // avatar : tête et épaules seulement
   [0, 1].forEach(i => armParts(sk, out, i, o));
   if (accs.neck && NECK[accs.neck.type]) NECK[accs.neck.type](accs.neck.color, trunk).forEach(p => out.push(Object.assign({ at: 'body' }, p)));
   if (w.cape) capeParts(w, out);
+  const fit = COSTUMES[sk.costume || sk.id]; if (fit) fit(dressing(sk, S, trunk, out, opts, o, accs, face));   // le jeu de mots en costume (costumes3d.js)
+  if (accs.ears) { const over = out.filter(p => p.key === 'cheveux' || p.key === 'chapeau').map(p => p.f); phoneParts(accs.ears, S, out, over.length ? (x, y, z) => min(S(x, y, z), ...over.map(f => f(x, y, z))) : S, { afro: .1, curly: .05, mohawk: .3, spiky: .1 }[covered ? '' : sk.hair] || 0); }
   if (prop && PROPS[prop]) PROPS[prop](w.propColor, w).forEach(p => out.push(Object.assign({ at: 'handR', key: 'objet' }, p)));
   return opts.head ? out.filter(p => !/^(fore|hand)/.test(p.at)) : out;
 }
@@ -393,14 +432,14 @@ function peopleParts(sk, opts = {}) {
    root > body > head / bras > avant-bras ; jambes à part. Chaque articulation tourne autour de son pivot,
    les pièces gardent leurs coordonnées au repos. */
 function joint(parent, x, y, z) { const j = new T.Group(), i = new T.Group(); j.position.set(x, y, z); i.position.set(-x, -y, -z); j.add(i); parent.add(j); j.in = i; j.rest = [x, y, z]; return j; }
-const SHY = 1.36, SHX = .6, ARM0 = .34;   // épaules ; écart naturel des bras
+const SHY = 1.4, SHX = .6, ARM0 = .3;   // épaules ; écart naturel des bras
 function rigOf(g, sk) {
-  const root = joint(g, 0, 0, 0), body = joint(root.in, 0, .58, 0), head = joint(body.in, 0, 1.5, 0), bw = sk.body?.w ?? 1, R = { root, body, head, legs: [], shins: [], arms: [], eyes: [], sway: [], tick: [], moods: {}, hipY: .58, bw };
+  const root = joint(g, 0, 0, 0), body = joint(root.in, 0, .58, 0), head = joint(body.in, 0, 1.5, 0), bw = (sk.body?.w ?? 1) * SHOULDER[shapeOf(sk)] / SHX, lx = .28 * HIPS[shapeOf(sk)], R = { root, body, head, legs: [], shins: [], arms: [], eyes: [], sway: [], tick: [], moods: {}, hipY: .58 + LEG, bw };
   R.spots = {}; const spot = (n, p, x = 0, y = 0, z = 0) => { const q = new T.Group(); q.position.set(x, y, z); p.add(q); return R.spots[n] = q; };
   spot('body', body.in); spot('head', head.in, 0, HY, 0); spot('root', root.in);
   const cape = joint(body.in, 0, 1.5, -.3); R.sway.push({ j: cape, k: 42, d: 6, gain: 1.1, min: -.12, ax: 0, az: 0, vx: 0, vz: 0 }); spot('cape', cape.in);
   [-1, 1].forEach((s, i) => {
-    const l = joint(root.in, .28 * s, 0, 0), k = joint(l.in, .28 * s, .12, 0), a = spot('foot' + i, l.in), b = spot('shin' + i, k.in); a.scale.x = b.scale.x = s; R.legs.push(l); R.shins.push(k);
+    const l = joint(root.in, lx * s, 0, 0), k = joint(l.in, lx * s, .12, 0), a = spot('foot' + i, l.in, (lx - .28) * s), b = spot('shin' + i, k.in, (lx - .28) * s); a.scale.x = b.scale.x = s; b.scale.z = .5 + .5 * HIPS[shapeOf(sk)]; R.legs.push(l); R.shins.push(k);
     const S = i ? 'R' : 'L', A = new T.Group(); A.position.set(SHX * bw * s, SHY, 0); body.in.add(A); A.up = spot('up' + S, A); A.up.scale.x = s; A.el = new T.Group(); A.add(A.el); spot('fore' + S, A.el).scale.x = s; const h = spot('hand' + S, R.spots['fore' + S], 0, -LF, 0); h.scale.setScalar(HANDK); A.s = s; R.arms.push(A);
   });
   g.userData.rig = R; R.apply = p => applyPose(R, p); return R;
@@ -411,7 +450,7 @@ const Q = Array.from({ length: 6 }, () => new T.Quaternion()), E3 = new T.Euler(
 function applyPose(R, p) {
   const o = k => p[k] || (k === 'L' || k === 'R' || k === 'body' || k === 'head' ? [0, 0, 0] : 0);
   R.root.position.set(o('x'), o('y'), 0); R.root.rotation.y = o('turn'); R.body.position.set(o('hip'), R.hipY - o('dip'), 0); R.body.rotation.set(...o('body')); R.head.rotation.set(...o('head'));
-  [o('fl'), o('fr')].forEach((f, i) => { R.legs[i].position.y = f; R.shins[i].scale.y = max(.4, 1 - (o('dip') + f * .6) / .46); R.shins[i].rotation.z = -Math.asin(clamp(o('hip') / .46, -.6, .6)); });
+  [o('fl'), o('fr')].forEach((f, i) => { R.legs[i].position.y = f; R.shins[i].scale.y = max(.4, 1 - (o('dip') + f * .6) / (.46 + LEG)); R.shins[i].rotation.z = -Math.asin(clamp(o('hip') / (.46 + LEG), -.6, .6)); });
   R.arms.forEach((A, i) => {
     /* RÈGLE ABSOLUE : jamais de bras tendu levé. Dès que le bras s'écarte ou avance, le coude se plie et l'avant-bras remonte
        vers le ciel ; l'épaule s'arrête à l'horizontale. Vérifié pour toutes les poses et danses par scripts/check-arms.cjs. */
@@ -440,6 +479,7 @@ const POSES = {
   // la main levée est à gauche de l'image : sur l'accueil, la droite est occupée par la carte promo
   hey: { hip: .03, body: [0, 0, -.03], head: [0, .03, .05], L: [1.9, .12, 0], R: [.08, 0, 0] },
   mic: { hip: .03, body: [-.03, .06, -.03], head: [-.02, .06, .05], L: [.1, .1, 0], hR: MIC },
+  salut: { hip: .03, body: [0, .03, -.03], head: [-.03, .04, .05], L: [1.9, .12, 0], hR: MIC },
   rock: { hip: .05, body: [-.05, 0, -.04], head: [-.05, 0, .07], L: [1.9, .1, 0], hR: HIPR },
   cool: { hip: .04, body: [-.03, .1, -.04], head: [.02, -.08, .05], hL: THUMB, R: [.1, -.12, 0] },
   point: { hip: .05, body: [0, .08, -.05], head: [-.03, -.04, .05], L: [1.95, .1, 0], hR: HIPR },
@@ -472,7 +512,7 @@ function assemble(sk, parts, geos, opts = {}) {
     if (p.at === 'shin' || p.at === 'foot') { put(R.spots[p.at + 0]); put(R.spots[p.at + 1]); } else { const to = R.spots[p.at] || R.spots.body; put(to); if (p.mirror) put(to, true); }
   });
   const first = opts.mood || 'happy'; Object.entries(R.moods).forEach(([k, v]) => { v.visible = k === first; });
-  R.hold = sk.hold || HOLDS[sk.wear?.prop] || null; g.userData.human = true; AFTER[sk.kind]?.(g, R, sk, opts); return g;
+  R.hold = sk.hold || HOLDS[sk.wear?.prop] || null; g.userData.human = true; [sk.kind, sk.kind === 'human' ? sk.costume || sk.id : ''].forEach(k => AFTER[k]?.(g, R, sk, opts)); return g;
 }
 const build = (sk, opts = {}) => { const parts = partsOf(sk, opts); return assemble(sk, parts, parts.map(p => K.sculpt(p.f, p.box, p.h, p.paint)), opts); };
 
@@ -502,7 +542,7 @@ const DANCES = {
 // Au repos, chacun garde sa pose à lui et respire (le « coucou » agite la main, le chanteur se balance)
 const idleOf = sk => { const q = POSES[sk.pose] || POSES.stand; return b => {
   const s = si(b / 2), k = hit(b), o = Object.assign({}, q, { y: (q.y || 0) + (q.y ? .06 * si(b / 3) : 0), dip: (q.dip || 0) + .008 + .016 * k, hip: (q.hip || 0) + .018 * s, body: plus(q.body, [0, .03 * s, -.018 * s]), head: plus(q.head, [.024 * k - .012, .05 * si(b / 4), .025 * s]) });
-  if (q.L && q.L[0] > 1.2) o.eL = sk.pose === 'hey' ? [.12, 1.42 + .17 * step(-.2, .4, si(b / 8)) * si(b)] : [.12 + .05 * k, 1.42 + .03 * s];
+  if (q.L && q.L[0] > 1.2) o.eL = sk.pose === 'hey' || sk.pose === 'salut' ? [.12, 1.42 + .17 * step(-.2, .4, si(b / 8)) * si(b)] : [.12 + .05 * k, 1.42 + .03 * s];
   if (q.R && q.R[0] > 1.2) o.eR = [.12 + .05 * k, 1.42 + .03 * s];
   return o; }; };
 // Les mains qui tiennent quelque chose ne le lâchent jamais
@@ -522,5 +562,5 @@ function lerpPose(a, b, t) {
   return o;
 }
 
-window.PompePeople = { partsOf, peopleParts, CAST, AFTER, assemble, build, rigOf, applyPose, joint, POSES, DANCES, idleOf, keepHold, lerpPose, si, hit, flip, MIC, NECKH, STRUM, HIPL, HIPR, HEART, bodyParts, legParts, armParts, headParts, faceParts, glassParts, phoneParts, beardParts, capeParts, NECK, PROPS, HANDS, HOLDS, trunkOf, EY, EX, cells, wrinkle, hem, HY, LU, LF, HAIR, HATS, skullOf, frontZ, around, slope, poly, patch, M, finish, tone, dark, pale, handField };
+window.PompePeople = { COSTUMES, TRUNKS, SHOULDER, HIPS, shapeOf, capHair, edge, locks, patch, wrinkle, LEG, MY, SHY, SHX, HANDK, TB, LAPEL, partsOf, peopleParts, CAST, AFTER, assemble, build, rigOf, applyPose, joint, POSES, DANCES, idleOf, keepHold, lerpPose, si, hit, flip, MIC, NECKH, STRUM, HIPL, HIPR, HEART, bodyParts, legParts, armParts, headParts, faceParts, glassParts, phoneParts, beardParts, capeParts, NECK, PROPS, HANDS, HOLDS, trunkOf, EY, EX, cells, hem, HY, LU, LF, HAIR, HATS, skullOf, frontZ, around, slope, poly, M, finish, tone, dark, pale, handField };
 })();
