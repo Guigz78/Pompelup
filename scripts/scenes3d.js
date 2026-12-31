@@ -244,6 +244,7 @@ function shoot(S, cam, o) {
   S.traverse(m => { if (m.isMesh || m.isInstancedMesh) { const e = m.material.emissiveIntensity > .3 && m.material.color.getHex() === 0 || m.material.userData?.cut; m.castShadow = !e; m.receiveShadow = true; } });
   const mk = (res, bias) => { const l = new T.DirectionalLight(0xFFFFFF, 1); l.castShadow = true; l.shadow.mapSize.set(res, res); l.shadow.bias = bias; l.shadow.normalBias = .035; Object.assign(l.shadow.camera, { left: -area, right: area, top: area, bottom: -area, near: 1, far: 90 }); l.target.position.copy(c); S.add(l, l.target); return l; };
   const sl = mk(3072, -.0006), kl = mk(1536, -.0012), hl = new T.HemisphereLight(lin(bounce[0]), lin(bounce[1]), bounce[2]); S.add(hl);
+  const lit = []; if (o.salon) S.traverse(m => { const q = m.material; if (q?.emissiveIntensity > 0 && q.emissive?.getHex() && !lit.some(l => l[0] === q)) lit.push([q, q.emissiveIntensity]); });
   const sd = V3(...sun.dir).normalize(), base = cam.position.clone(), fwd = V3(), right = V3(), up = V3(); cam.updateMatrixWorld(); cam.getWorldDirection(fwd); right.crossVectors(fwd, cam.up).normalize(); up.crossVectors(right, fwd).normalize(); const aim = base.clone().addScaledVector(fwd, focus);
   for (let i = 0; i < N; i++) {
     const u = (i + rnd()) / N, a = rnd() * PI * 2, d = V3(sd.x + (rnd() - .5) * sun.size, sd.y + (rnd() - .5) * sun.size, sd.z + (rnd() - .5) * sun.size).normalize();
@@ -251,12 +252,17 @@ function shoot(S, cam, o) {
     const y = u, rad = Math.sqrt(1 - y * y), kd = V3(Math.cos(a) * rad, y + .03, Math.sin(a) * rad).normalize(); kl.position.copy(c).addScaledVector(kd, 42); const [sc, si] = sky(kd); kl.color.copy(lin(sc)); kl.intensity = 2 * si;
     cam.position.copy(base); if (dof) { const q = Math.sqrt(rnd()) * dof, b = rnd() * PI * 2; cam.position.addScaledVector(right, Math.cos(b) * q).addScaledVector(up, Math.sin(b) * q); cam.lookAt(aim); }
     const full = o.view || [W, H, 0, 0]; cam.setViewOffset(full[0], full[1], full[2] + rnd() - .5, full[3] + rnd() - .5, W, H); cam.updateMatrixWorld();
-    r.setRenderTarget(rt); r.clear(); r.render(S, cam); r.readRenderTargetPixels(rt, 0, 0, W, H, buf); for (let k = 0; k < acc.length; k++) acc[k] += buf[k];
+    // intérieur (o.salon : murs et plafond) : une passe pour le soleil, qu'ils arrêtent, une autre pour la lumière douce, qui les traverse
+    for (const q of o.salon ? [1, 2] : [0]) {
+      if (q) { if (q === 1) sl.intensity = sun.int; else sl.intensity = 0; kl.intensity = q === 2 ? 2 * si : 0; hl.intensity = q === 2 ? bounce[2] : 0; o.salon.forEach(m => { m.castShadow = q === 1; }); lit.forEach(([m, e]) => { m.emissiveIntensity = q === 2 ? e : 0; }); }
+      r.setRenderTarget(rt); r.clear(); r.render(S, cam); r.readRenderTargetPixels(rt, 0, 0, W, H, buf); for (let k = 0; k < acc.length; k++) acc[k] += buf[k];
+    }
   }
+  const N1 = o.salon ? N * 2 : N;
   r.setRenderTarget(null); rt.dispose(); S.remove(sl, sl.target, kl, kl.target, hl); cam.position.copy(base); cam.clearViewOffset();
   // développement : courbe filmique, couleurs un peu soutenues, sRGB
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'), im = x.createImageData(W, H), D = im.data, sat = o.sat ?? 1.12, tm = v => { v *= exposure; return clamp((v * (2.51 * v + .03)) / (v * (2.43 * v + .59) + .14), 0, 1); }, enc = v => v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055;
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const s = ((H - 1 - j) * W + i) * 4, q = (j * W + i) * 4, al = acc[s + 3] / N; if (al < .002) continue; const n = 1 / (N * al); let R = tm(acc[s] * n), Gg = tm(acc[s + 1] * n), B = tm(acc[s + 2] * n); const l = R * .3 + Gg * .59 + B * .11; R = clamp(l + (R - l) * sat, 0, 1); Gg = clamp(l + (Gg - l) * sat, 0, 1); B = clamp(l + (B - l) * sat, 0, 1); D[q] = enc(R) * 255; D[q + 1] = enc(Gg) * 255; D[q + 2] = enc(B) * 255; D[q + 3] = Math.min(255, al * 255); }
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const s = ((H - 1 - j) * W + i) * 4, q = (j * W + i) * 4, al = acc[s + 3] / N1; if (al < .002) continue; const n = 1 / (N * al); let R = tm(acc[s] * n), Gg = tm(acc[s + 1] * n), B = tm(acc[s + 2] * n); const l = R * .3 + Gg * .59 + B * .11; R = clamp(l + (R - l) * sat, 0, 1); Gg = clamp(l + (Gg - l) * sat, 0, 1); B = clamp(l + (B - l) * sat, 0, 1); D[q] = enc(R) * 255; D[q + 1] = enc(Gg) * 255; D[q + 2] = enc(B) * 255; D[q + 3] = Math.min(255, al * 255); }
   x.putImageData(im, 0, 0); return cv;
 }
 // Halo lumineux : on floute ce qui brille et on l'ajoute par-dessus
@@ -355,5 +361,5 @@ Object.assign(SHOTS, {
 Object.assign(SHOTS, { tous({ N = 10, scale = .45, only }) { const o = {}; (only || Object.keys(PAINT)).forEach(k => { o[k] = SHOTS.bus({ paint: k, N, scale }); }); return o; } });
 // Halo sur fond transparent (enseignes lumineuses)
 function bloomA(cv) { const o = document.createElement('canvas'); o.width = cv.width; o.height = cv.height; const x = o.getContext('2d'); x.drawImage(cv, 0, 0); return o; }
-window.Scenes = { SHOTS, van, camp, shoot, bloom, skyPaint, url, LIGHT, PAINT, wheel, pine, bush, rock, cloud, range, clay, paintM, glow, G, at, tuft, flower, chromeM, ext, rr, lin, T, V3, rng, mesh, sph, cyl, tor, rbox, lathe, star, taper, capsule3, mix, shade, smooth, record };
+window.Scenes = { SHOTS, van, camp, shoot, bloom, soft, grow, bulbs, skyPaint, url, LIGHT, PAINT, wheel, pine, bush, rock, cloud, range, clay, paintM, glow, G, at, tuft, flower, chromeM, ext, rr, lin, T, V3, rng, mesh, sph, cyl, tor, rbox, lathe, star, taper, capsule3, mix, shade, smooth, record };
 })();

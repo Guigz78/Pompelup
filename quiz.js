@@ -810,6 +810,11 @@ const sfx = {
   booster: () => { [84, 88, 91, 96].forEach((m, i) => bell(m, i * .05, .06, .9)); pad([72, 76, 79], 0, .02, 1.2); },
   needle: () => { noise(.08, 2500, 1800, .05, 'highpass'); tone(90, .18, 'sine', .08, .02, 55); },
   whoosh: () => noise(.5, 500, 2200, .07, 'bandpass'),
+  // À bord : la clochette de la porte, les petits pas dans l'allée, le bond, le coussin qui s'affaisse
+  door: () => { bell(91, 0, .05, .7); bell(95, .1, .045, .9); noise(.16, 700, 240, .08, 'lowpass', .02); },
+  step: k => { tone(150 + (k % 2) * 26, .07, 'sine', .07, 0, 84); noise(.035, 1500, 700, .035, 'bandpass'); },
+  hop: () => tone(300, .13, 'sine', .05, 0, 560),
+  sit: () => { tone(132, .2, 'sine', .17, 0, 62); noise(.17, 850, 240, .15, 'lowpass'); mallet(72, .05, .045); mallet(79, .11, .04); },
   radio: () => { noise(.035, 3800, 2600, .22, 'bandpass'); tone(170, .05, 'square', .07, 0, 90); noise(.3, 1100, 4600, .075, 'bandpass', .05); tone(2100, .22, 'sine', .018, .07, 700); noise(.03, 3000, 2200, .12, 'bandpass', .36); },
   cash: () => { [84, 88, 91, 96, 100, 103, 108].forEach((m, i) => bell(m, i * .055, .065, .6)); noise(.3, 6000, 9000, .04, 'highpass'); },
   thunder: () => { noise(1.3, 220, 60, .5, 'lowpass'); noise(.12, 2600, 700, .16, 'bandpass'); },
@@ -4513,7 +4518,7 @@ function playDaily() {
 // Chaque salle est un canal temps réel « pompelup:CODE ». Pas de base de données :
 // présence par battements, l'hôte (le plus ancien arrivé) choisit les extraits et les réponses.
 const MP_LOCAL = /[?&]localmp\b/.test(location.search);   // tests : BroadcastChannel entre onglets
-const MP_MAX = 8;
+const MP_MAX = window.PompeLobby.PLACES;   // autant que de sièges dans le camping-car
 const MP = { code: null, me: null, players: new Map(), tx: null, hb: null, cfg: { cat: 'all', rounds: 10, mode: 'choice', dur: 20, board: true, tone: 'trash', jokers: true, folie: true }, inGame: false, game: null };
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
@@ -4521,12 +4526,36 @@ const newCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math
 const mpPeople = () => [...MP.players.values()].filter(p => !p.tv);
 const mpHasTv = () => [...MP.players.values()].some(p => p.tv);
 // L'hôte peut passer la main (MP.cfg.hostId) ; sinon c'est le premier arrivé
-// Les invités du campement : redessinés seulement si quelque chose change, et chacun n'arrive qu'une fois
-let mpSeen = new Set();
-function mpGuests(html, list) {
-  const box = $('#mp-players'); if (box._html === html) return; box._html = html; box.innerHTML = html;
-  $$('.mpp', box).forEach((e, k) => { const p = list[k]; if (p && !mpSeen.has(p.id)) e.classList.add('is-new'); }); mpSeen = new Set(list.map(p => p.id));
+// À bord du camping-car (lobby.js) : chacun entre par la porte du fond et s'assoit. Le même salon sert au téléphone et à la télé
+const mpIsMe = p => p.id === MP.me?.id, BORD = {
+  ico, photo: p => safePhoto(p.photo), debout: p => (mpIsMe(p) && !MP.isTv ? meHTML : o => charHTML(window.PompeChar.byId(p.skin), o))({ mood: 'grin' }),
+  perso: (p, pret) => window.PompeChar.seatHTML(window.PompeChar.byId(p.skin), Object.assign({ mood: pret ? 'grin' : 'happy' }, mpIsMe(p) && !MP.isTv ? { accs: myAccs() } : null)),
+  son: { porte: () => sfx.door(), pas: k => sfx.step(k), assis: () => { sfx.sit(); if (!MP.isTv) buzz(12); }, saut: () => sfx.hop() },
+};
+let mpBord = null;
+function mpBoard(list, o) {
+  const B = mpBord || (mpBord = window.PompeLobby.ouvre($('#mp-scene'), 'tel', Object.assign({ invite: () => openInvite(), bouge: mpSeat }, BORD))), h = mpHost(), now = Date.now(), la = now - MP.me.joined, dedans = la > 850;
+  B.bus(!h || mpIsMe(h) ? busOf() : busSafe(h.bus)); B.dehors(window.PompeCamp.now());
+  // le temps de voir qui est déjà là, puis c'est à moi d'entrer
+  if (!dedans) setTimeout(() => { if (MP.code && currentScreen() === 'multi') renderMulti(); }, 900 - la);
+  B.maj(list.filter(p => dedans || !mpIsMe(p)).map(p => Object.assign({}, p, { arrive: mpIsMe(p) ? la < 5000 : mpFresh(p) }, o.extra?.(p))), { moi: MP.me.id, hote: MP.pub ? null : h?.id, vivant: currentScreen() === 'multi' && !document.hidden, seul: list.length < 2, plein: list.length >= MP_MAX });
+  B.route(o.route); $('#mp-bord').classList.toggle('is-plein', [...B.plan.values()].some(n => n > 7));
+  const ma = B.plan.get(MP.me.id); if (ma != null && ma !== MP.me.place) { MP.me.place = ma; mpTellMe(); }   // j'annonce ma place : elle est la même chez tout le monde
 }
+// Vient-il vraiment d'arriver, ou était-il là avant moi ?
+const mpFresh = p => p.depuis - MP.me.joined > 1300 && Date.now() - p.depuis < 4000;
+function mpTellMe() { const me = MP.players.get(MP.me.id); if (me) Object.assign(me, mpSelf()); MP.tx?.send({ t: 'here', p: mpSelf() }); }
+// L'entrée du multijoueur : ton camping-car, toi au premier rang et deux copains
+let mpHeroB = null, mpHeroSig = '';
+function mpHero() {
+  const me = mySkin(), pals = ['queenb', 'disco', 'mc', 'rookie'].filter(id => id !== me.id), sig = [me.id, JSON.stringify(myAccs()), busOf(), store.photoSmall ? 1 : 0].join('|');
+  if (!mpHeroB) mpHeroB = window.PompeLobby.ouvre($('#mp-hero-scene'), 'tel', Object.assign({}, BORD, { boutons: false, perso: (p, pret) => window.PompeChar.seatHTML(window.PompeChar.byId(p.skin), Object.assign({ mood: 'grin' }, p.id === 'moi' ? { accs: myAccs() } : null)) }));
+  mpHeroB.bus(busOf()); mpHeroB.dehors(window.PompeCamp.now()); if (mpHeroSig === sig) return; mpHeroSig = sig; mpHeroB.vide();
+  mpHeroB.maj([{ id: 'moi', skin: me.id, name: '', ready: true, photo: store.photoSmall || null }, { id: 'a', skin: pals[0], name: '', ready: true }, { id: 'b', skin: pals[1], name: '', ready: true }], {});
+}
+// Je change de siège
+let seatLast = 0;
+function mpSeat(n) { const now = Date.now(); if (!MP.code || MP.inGame || !mpBord || now - seatLast < 450 || [...mpBord.plan.values()].includes(n)) return; seatLast = now; MP.me.place = n; mpTellMe(); buzz(12); renderMulti(); }
 const mpHost = () => (MP.cfg.hostId && mpPeople().find(p => p.id === MP.cfg.hostId)) || mpPeople().sort((a, b) => a.joined - b.joined || (a.id < b.id ? -1 : 1))[0];
 const iAmHost = () => mpHost()?.id === MP.me?.id;
 // Joueurs de la partie en cours (en salon public, ceux arrivés pendant la partie la regardent seulement)
@@ -4546,7 +4575,7 @@ function mpTransport(code, onMsg) {
   });
   return { ready, send: m => ch.send({ type: 'broadcast', event: 'm', payload: m }), close: () => { try { window.PompeAuth.client.removeChannel(ch); } catch (e) {} } };
 }
-function mpSelf() { return { id: MP.me.id, name: displayName(), skin: store.equip.skin, joined: MP.me.joined, score: MP.me.score || 0, found: MP.me.found || 0, i: MP.me.i || 0, done: !!MP.me.done, ready: !!MP.me.ready, bus: MP.isTv ? null : busOf(), disc: store.equip.disc, photo: MP.isTv ? null : store.photoSmall || null, tv: !!MP.isTv, gid: MP.me.gid || null }; }
+function mpSelf() { return { id: MP.me.id, name: displayName(), skin: store.equip.skin, joined: MP.me.joined, score: MP.me.score || 0, found: MP.me.found || 0, i: MP.me.i || 0, done: !!MP.me.done, ready: !!MP.me.ready, place: MP.me.place ?? null, bus: MP.isTv ? null : busOf(), disc: store.equip.disc, photo: MP.isTv ? null : store.photoSmall || null, tv: !!MP.isTv, gid: MP.me.gid || null }; }
 function mpErr(msg) { $('#mp-err').textContent = msg || ''; if (MP.isTv && msg) { $('#tv-join').hidden = false; $('#tv-main').hidden = true; $('#tv-join p').textContent = msg; } }
 async function mpOpen(code) {
   mpLeave(true);
@@ -4584,7 +4613,7 @@ function mpLeave(silent) {
   clearInterval(PUB.tick);
   if (MP.pub) { MP.cfg = Object.assign({}, MP_DEFAULT_CFG); $('#res-pub').hidden = true; }
   MP.pub = null; MP.pubSt = null; MP.game = null;
-  MP.tx = null; MP.code = null; MP.players.clear(); MP.inGame = false; MP.chat = [];
+  MP.tx = null; MP.code = null; MP.players.clear(); MP.inGame = false; MP.chat = []; mpBord?.vide(); TVM.bord?.vide();
   renderChat();
   if (!silent) renderMulti();
 }
@@ -4592,7 +4621,7 @@ function mpUpsert(p) {
   if (!p || p.id === MP.me?.id) return;
   const was = MP.players.get(p.id);
   if (!was && !p.tv && mpPeople().length >= (MP.pub ? PUB_MAX : MP_MAX)) return;
-  MP.players.set(p.id, Object.assign(was || {}, p, { seen: Date.now() }));
+  MP.players.set(p.id, Object.assign(was || {}, p, { seen: Date.now(), depuis: was?.depuis || Date.now() }));
 }
 function mpOnMsg(m) {
   if (!m || !MP.code) return;
@@ -4679,9 +4708,7 @@ function renderMulti() {
   $('#mp-room').hidden = !inRoom;
   $('#screen-multi .page-title').textContent = pubView || (inRoom && MP.pub) ? 'Salons publics' : 'Multijoueur';
   if (!inRoom) {
-    campFill($('#mp-hero-camp'));
-    const me = mySkin(), pals = ['disco', 'mc', 'rookie'].filter(id => id !== me.id).slice(0, 2), sig = me.id + JSON.stringify(myAccs()), hc = $('#mp-hero-chars');
-    if (hc.dataset.sig !== sig) { hc.dataset.sig = sig; hc.innerHTML = [charHTML(window.PompeChar.byId(pals[0]), { mood: 'grin' }), meHTML({ mood: 'grin' }), charHTML(window.PompeChar.byId(pals[1]), { mood: 'grin' })].map(h => `<span>${h}</span>`).join(''); }
+    mpHero();
     // Annuaire en direct : la liste des salons publics, ou juste le nombre de joueurs en ligne sur l'entrée
     dirOpen();
     const live = () => PUB.view === 'pub' ? renderPubList() : renderPubEntry();
@@ -4701,16 +4728,12 @@ function renderMulti() {
   $('#mp-leave').textContent = pub ? 'Quitter le salon' : 'Quitter la salle';
   $('.mp-chat .sec-title').textContent = pub ? 'Réactions' : 'Chat';
   $('#mp-count').textContent = `${list.length}/${pub ? PUB_MAX : MP_MAX}`;
-  { const h = mpHost(); campFill($('#mp-camp-bg'), h?.id === MP.me.id || !h ? busOf() : busSafe(h.bus), COSMETICS.disc.some(d => d.id === h?.disc) ? h.disc : 'classic'); $('#mp-camp').classList.toggle('is-crowd', list.length > 4); }   // le camping-car de l'hôte
   const rb = $('#mp-ready');
   rb.textContent = MP.me.ready ? 'Je ne suis plus prêt' : 'Je suis prêt !';
   rb.classList.toggle('is-on', !!MP.me.ready);
   if (pub) {
     const st = MP.pubSt, rd = list.filter(p => p.ready).length;
-    mpGuests(list.map(p => {
-      const playing = st?.phase === 'play' && p.gid === st.gid && !p.done;
-      return `<div class="mpp${p.id === MP.me.id ? ' is-me' : ''}${playing || p.ready ? ' is-ready' : ''}"><span class="mpp-av">${safePhoto(p.photo) ? `<img class="avatar-photo mpp-photo" src="${safePhoto(p.photo)}" alt="">` : charHTML(window.PompeChar.byId(p.skin), { mood: p.ready ? 'grin' : 'happy' })}</span><b>${esc(p.name)}</b><span class="mpp-ready">${playing ? '🎵 En jeu' : p.ready ? `${ico('g-check')}Prêt` : 'Pas prêt'}</span></div>`;
-    }).join(''), list);
+    mpBoard(list, { route: !!st?.at && st.phase !== 'play', extra: p => ({ enJeu: st?.phase === 'play' && p.gid === st.gid && !p.done }) });
     $('#mp-wait').textContent = st?.phase === 'play' ? 'Une partie est en cours : appuie sur « Je suis prêt » pour jouer la suivante.'
       : st?.at ? 'Tout le monde est prêt : la partie commence !'
       : `${rd}/${list.length} prêt${rd > 1 ? 's' : ''} · la partie commence quand tout le monde est prêt`;
@@ -4720,8 +4743,7 @@ function renderMulti() {
     renderPubBanner();
     return;
   }
-  mpGuests(list.map((p, k) => `<div class="mpp${p.id === MP.me.id ? ' is-me' : ''}${p.ready ? ' is-ready' : ''}"><span class="mpp-av">${safePhoto(p.photo) ? `<img class="avatar-photo mpp-photo" src="${safePhoto(p.photo)}" alt="">` : charHTML(window.PompeChar.byId(p.skin), { mood: p.ready ? 'grin' : 'happy' })}</span><b>${esc(p.name)}</b>${p.id === mpHost()?.id ? `<span class="mpp-host">${ico('crown')}Hôte</span>` : ''}<span class="mpp-ready">${p.ready ? `${ico('g-check')}Prêt` : 'Pas prêt'}</span></div>`).join('') +
-    (list.length < 2 ? '<button class="mpp mpp-empty" type="button"><span class="mpp-q">+</span><b>Invite un ami</b></button>' : ''), list);
+  mpBoard(list, { route: list.length >= 2 && list.every(p => p.ready) });
   $('#mp-settings').hidden = !host;
   const heirs = host ? list.filter(p => p.id !== MP.me.id) : []; $('#mp-heir').hidden = !heirs.length;
   $('#mp-heirs').innerHTML = heirs.map(p => `<button class="rf mp-heir" type="button" data-give="${p.id}"><span class="mpl-av">${headHTML(p)}</span>${esc(p.name)}</button>`).join('');
@@ -4771,7 +4793,7 @@ const PUB_MODES = [
   { id: 'stems', l: 'S', name: 'Crescendo', icon: 'g-cresc' },
 ];
 const PUB_FAST = NO_AUTO && /[?&]fastpub\b/.test(location.search);   // tests automatisés
-const PUB_ROUNDS = PUB_FAST ? 2 : 8, PUB_GO = 3000, PUB_MAX = 12;
+const PUB_ROUNDS = PUB_FAST ? 2 : 8, PUB_GO = 3000, PUB_MAX = MP_MAX;
 const MP_QUICK = ['Salut 👋', 'Bien joué !', 'GG 🏆', 'Trop fort 🔥', 'Revanche !', 'Oups 😅', 'À plus 👋'];
 const MP_DEFAULT_CFG = Object.assign({}, MP.cfg);
 const TV_ICO = $('#mp-cast svg')?.outerHTML || '';
@@ -4886,21 +4908,13 @@ function pubRender() {
 }
 function renderPubBanner() {
   const pub = MP.pub, st = MP.pubSt, now = Date.now(), mode = PUB_MODES.find(m => m.id === pub.mode), cat = catById(pub.cat);
-  let body;
-  if (!st) body = '<div class="pb-state"><b>Arrivée dans le salon…</b><small>On regarde qui est là.</small></div>';
-  else if (st.phase === 'wait') {
-    const ps = mpPeople(), rd = ps.filter(p => p.ready).length;
-    if (st.at) {
-      const go = Math.max(0, Math.ceil((st.at - now) / 1000));
-      body = `<div class="pb-count"><span class="pb-n">${go}</span><span class="pb-ct"><b>Tout le monde est prêt !</b><small>La partie commence dans ${go} s.</small></span></div>`;
-    } else body = `<div class="pb-count is-wait"><span class="pb-n">${rd}/${ps.length}</span><span class="pb-ct"><b>${rd ? `${rd} joueur${rd > 1 ? 's' : ''} sur ${ps.length} prêt${rd > 1 ? 's' : ''}` : 'Personne n’est prêt'}</b><small>La partie commence quand tout le monde a appuyé sur « Je suis prêt ».</small></span></div>`;
-  } else {
-    const ps = mpPeople().filter(p => p.gid === st.gid).sort((a, b) => (b.score || 0) - (a.score || 0));
-    const r = Math.min(st.tot || PUB_ROUNDS, Math.max(0, ...ps.map(p => p.i || 0)) + 1);
-    body = `<div class="pb-state"><b>Partie en cours · manche ${r}/${st.tot || PUB_ROUNDS}</b><small>Appuie sur « Je suis prêt » pour jouer la suivante.</small></div>
-      <div class="pb-live">${ps.slice(0, 5).map((p, k) => `<span><i>${k + 1}</i><b>${esc(p.name)}</b><em>${fmt(p.score || 0)}</em></span>`).join('')}</div>`;
+  let ligne = '';   // sous le titre, seulement s'il se passe quelque chose ; le nombre de joueurs prêts est déjà écrit en bas
+  if (st?.phase === 'wait' && st.at) ligne = `<p class="pb-ligne is-go"><b>Départ dans ${Math.max(0, Math.ceil((st.at - now) / 1000))} s !</b></p>`;
+  else if (st?.phase === 'play') {
+    const ps = mpPeople().filter(p => p.gid === st.gid).sort((a, b) => (b.score || 0) - (a.score || 0)), tot = st.tot || PUB_ROUNDS, r = Math.min(tot, Math.max(0, ...ps.map(p => p.i || 0)) + 1);
+    ligne = `<p class="pb-ligne"><b>Partie en cours · manche ${r}/${tot}</b>${ps.length ? `<span>${ps.slice(0, 3).map((p, k) => `${k + 1}. ${esc(p.name)} <em>${fmt(p.score || 0)}</em>`).join(' · ')}</span>` : ''}</p>`;
   }
-  $('#mp-pub').innerHTML = `<div class="pb-top"><span class="pb-ico">${ico(mode.icon)}</span><span class="pb-title"><small>Salon public · ${mode.name}</small><b>${esc(cat.name)}</b></span></div><div class="pb-btns"><button class="pb-invite" type="button" data-pb="invite">${ico('g-share')}Inviter</button><button class="pb-invite" type="button" data-pb="tv">${TV_ICO}Sur la télé</button></div>${body}`;
+  $('#mp-pub').innerHTML = `<div class="pb-top"><span class="pb-title"><small>Salon public · ${mode.name}</small><b>${esc(cat.name)}</b></span><button class="mp-ticket-btn" type="button" data-pb="invite">${ico('g-share')}Inviter</button><button class="mp-ticket-btn" type="button" data-pb="tv">${TV_ICO}Sur la télé</button></div>${ligne}`;
 }
 
 /* ================= MODE TÉLÉ ================= */
@@ -5054,6 +5068,12 @@ function tvCheck() {
     TVM.round++; tvPlayRound();
   }, boardOn ? 9000 : 2600);
 }
+// Le salon d'attente en grand : l'intérieur du camping-car de l'hôte
+function tvBord(ps) {
+  const B = TVM.bord || (TVM.bord = window.PompeLobby.ouvre($('#tv-bord'), 'tele', Object.assign({ boutons: false }, BORD))), h = mpHost(); $('#tv-bord').hidden = false;
+  B.bus(busSafe(h?.bus)); B.dehors(window.PompeCamp.now());
+  B.maj(ps.map(p => Object.assign({}, p, { arrive: mpFresh(p) })), { hote: MP.pub ? null : h?.id, vivant: !document.hidden }); B.route(ps.length >= 2 && ps.every(p => p.ready));
+}
 // Un joueur en pied, son nom et son état
 const tvGuest = (p, mood, sub, cls = '', rank) => `<div class="tv-g${cls}"><span class="tv-gc">${charHTML(window.PompeChar.byId(p.skin), { mood })}</span><b>${esc(p.name)}</b><small>${sub}</small>${rank ? `<i>${rank}</i>` : ''}</div>`;
 function tvRender() {
@@ -5068,12 +5088,11 @@ function tvRender() {
   const body = $('#tv-body');
   $('#tv-screen').dataset.phase = !g ? 'lobby' : TVM.phase;
   tvScene(!!g && TVM.phase !== 'lobby' && TVM.phase !== 'end');
+  $('#tv-bord').hidden = !(!g || TVM.phase === 'lobby');
   if (!g || TVM.phase === 'lobby') {
-    tvCamp();
-    const ready = ps.filter(p => p.ready).length;
+    const ready = ps.filter(p => p.ready).length; tvBord(ps);
     body.innerHTML = `<div class="tv-lobby"><div class="tv-ticket"><small>Code de la salle</small><div class="tv-code">${MP.code || '-----'}</div>
       <p>Sur ton téléphone : <b>Multijoueur</b>, tape ce code, puis <b>Je suis prêt</b></p></div>
-      <div class="tv-line">${ps.map(p => tvGuest(p, p.ready ? 'grin' : 'happy', p.ready ? `${ico('g-check')}Prêt` : 'Pas prêt', p.ready ? ' is-ready' : '')).join('')}</div>
       ${ps.length ? `<p class="tv-status">${ready}/${ps.length} prêts</p>` : '<p class="tv-status">En attente des joueurs…</p>'}</div>`;
     return;
   }
@@ -5121,6 +5140,7 @@ function mpAddChat(m) {
   if (!text) return;
   // Salon public (inconnus) : seulement les messages rapides prédéfinis, jamais de texte libre
   if (MP.pub && !MP_QUICK.includes(text)) return;
+  if (MP.isTv) TVM.bord?.bulle(m.id, text); else if (currentScreen() === 'multi') mpBord?.bulle(m.id, text);   // la bulle au-dessus de sa tête
   MP.chat.push({ id: m.id, name: String(m.name || 'Joueur').slice(0, 16), skin: m.skin, text, me: m.id === MP.me?.id });
   if (MP.chat.length > 50) MP.chat.shift();
   renderChat();
@@ -5402,9 +5422,6 @@ function openInvite() {
   sfx.tap();
 }
 $('#mp-share').addEventListener('click', openInvite);
-$('#mp-players').addEventListener('click', e => {
-  if (e.target.closest('.mpp-empty')) return openInvite();
-});
 $('#mp-heirs').addEventListener('click', e => { const g = e.target.closest('[data-give]'); if (g) giveHost(g.dataset.give); });
 $('#inv-copy').addEventListener('click', () => { const { text } = inviteMsg(); navigator.clipboard?.writeText(text).then(() => toast('Lien copié : colle-le dans un message'), () => toast(`Code : ${MP.code}`)); });
 $('#inv-more').addEventListener('click', () => { const { url, text } = inviteMsg(); navigator.share?.({ title: 'Pompelup', text, url }).catch(() => {}); });
@@ -5555,7 +5572,7 @@ document.addEventListener('visibilitychange', () => {
 });
 document.addEventListener('pointerdown', wakeAudio, { passive: true });
 
-if (/[?&]debug\b/.test(location.search)) Object.assign(window, { __tvStart: tvStart, __tvCheck: tvCheck }), window.__PQ = { audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, FX, MP, TVM, YR, yearShow, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements, show, askStop, answerStop, runOf, runChoices, runOrder, openVinyl, tearPack, revealCard, closeBooster, openAllBoosters, closeAllOpen,
+if (/[?&]debug\b/.test(location.search)) Object.assign(window, { __tvStart: tvStart, __tvCheck: tvCheck }), window.__PQ = { audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, FX, MP, TVM, YR, yearShow, renderMulti, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements, show, askStop, answerStop, runOf, runChoices, runOrder, openVinyl, tearPack, revealCard, closeBooster, openAllBoosters, closeAllOpen,
   boTap: () => (BO?.state === 'cards' ? revealCard() : nextCard()),
   testBooster(r) { store.boosters = Math.max(1, store.boosters); store.opened = Math.max(1, store.opened); openBooster(); const l = BY_RARITY[r]; BO.cards = [0, 1, 2].map(k => ({ song: l[k + 3], rarity: r, art: knownArt(l[k + 3].id) })); BO.best = r; } };
 // Le son se débloque au tout premier toucher, quel que soit l'endroit (iOS / WebView)

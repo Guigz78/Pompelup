@@ -427,7 +427,7 @@ window.PompeCamp = (() => {
       <div class="mp-start" id="mp-start">
         <!-- Multijoueur = d'abord ton salon à toi, avec tes amis -->
         <section class="mp-hero">
-          <div class="mp-hero-scene" aria-hidden="true"><div class="camp" id="mp-hero-camp"></div><div class="mp-hero-chars" id="mp-hero-chars"></div></div>
+          <div class="mp-hero-scene" id="mp-hero-scene" aria-hidden="true"></div>
           <b>Crée ton salon</b>
           <small>Invite tes amis, choisis la musique et lancez la partie ensemble. Même sur la télé&nbsp;!</small>
           <button class="btn btn-white btn-block mp-create" id="mp-create" type="button">Créer mon salon</button>
@@ -452,17 +452,16 @@ window.PompeCamp = (() => {
         </section>
       </div>
       <div class="mp-room" id="mp-room" hidden>
-        <section class="pub-banner" id="mp-pub" hidden></section>
-        <!-- Le salon, c'est le campement : chacun arrive avec son personnage -->
-        <section class="mp-camp" id="mp-camp">
-          <div class="camp" id="mp-camp-bg" aria-hidden="true"></div>
-          <div class="mp-code-card" id="mp-code-card">
-            <small>Code de la salle</small>
-            <b id="mp-room-code">-----</b>
-            <div class="mp-code-btns"><button class="btn btn-sm btn-white" id="mp-share" type="button"><svg class="ico"><use href="#i-g-share"/></svg>Inviter</button><button class="btn btn-sm btn-white" id="mp-cast" type="button"><svg class="ico" viewBox="0 0 32 32"><path d="M4 9a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M4 16a10 10 0 0 1 10 10M4 21a5 5 0 0 1 5 5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="5" cy="26" r="2" fill="currentColor"/></svg>Sur la télé</button></div>
+        <!-- Le salon, c'est l'intérieur du camping-car de l'hôte : chacun entre par la porte du fond et s'assoit (lobby.js) -->
+        <section class="mp-bord" id="mp-bord">
+          <div class="pub-banner" id="mp-pub" hidden></div>
+          <div class="mp-ticket" id="mp-code-card">
+            <p class="mp-ticket-code"><small>Code de la salle</small><b id="mp-room-code">-----</b></p>
+            <button class="mp-ticket-btn" id="mp-share" type="button"><svg class="ico"><use href="#i-g-share"/></svg>Inviter</button>
+            <button class="mp-ticket-btn" id="mp-cast" type="button"><svg class="ico" viewBox="0 0 32 32"><path d="M4 9a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M4 16a10 10 0 0 1 10 10M4 21a5 5 0 0 1 5 5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="5" cy="26" r="2" fill="currentColor"/></svg>Sur la télé</button>
           </div>
-          <span class="mp-count"><svg class="ico" aria-hidden="true"><use href="#i-g-user"/></svg><b id="mp-count">1/8</b></span>
-          <div class="mp-players" id="mp-players"></div>
+          <div class="mp-scene-box"><div class="mp-scene" id="mp-scene"></div>
+          <span class="mp-count"><svg class="ico" aria-hidden="true"><use href="#i-g-user"/></svg><b id="mp-count">1/12</b></span></div>
         </section>
         <p class="mp-tv-on" id="mp-tv-on" hidden>📺 La télé est connectée : la musique et les réponses s’afficheront sur la télé, ton téléphone sert de manette.</p>
         <div class="mp-settings" id="mp-settings">
@@ -966,6 +965,7 @@ window.PompeCamp = (() => {
 <!-- ================= ÉCRAN TÉLÉ (multijoueur) ================= -->
 <div class="tv" id="tv-screen" hidden>
   <div class="camp" id="tv-camp" aria-hidden="true"></div>
+  <div class="tv-bord" id="tv-bord" hidden></div>
   <div class="tv-road" id="tv-road" hidden></div>
   <div class="tv-join" id="tv-join" hidden>
     <div class="tv-logo is-big" data-logo></div>
@@ -996,6 +996,7 @@ window.PompeCamp = (() => {
 <script src="skins.js"></script>
 <script src="character.js"></script>
 <script src="stage3d.js"></script>
+<script src="lobby.js"></script>
 <script src="quiz.js"></script>
 </body>
 </html>

@@ -403,7 +403,8 @@ function dressing(sk, S, trunk, out, opts, o, accs, face) {
 }
 function peopleParts(sk, opts = {}) {
   const out = [], accs = opts.accs || sk.acc || {}, S = skullOf(sk), hat = accs.head, hk = hat && (sk.hatLike?.[hat.type] || hat.type), eyes = accs.eyes, w = sk.wear || {}, skin = sk.skinMat || M.skin(sk.skin, sk.armKind), robot = hk === 'robot';
-  const pose = opts.pose || sk.pose || 'stand', prop = opts.drive || opts.free ? null : w.prop, hands = opts.drive ? ['hold', 'hold'] : (opts.hands || sk.hands || HANDS[pose] || HANDS.stand).slice();   // free : il pose son micro ou sa guitare if (HOLDS[prop] === 'mic') hands[1] = 'hold'; if (HOLDS[prop] === 'guitar') hands[0] = hands[1] = 'hold';
+  const pose = opts.pose || sk.pose || 'stand', prop = opts.drive || opts.free ? null : w.prop, hands = opts.drive ? ['hold', 'hold'] : (opts.hands || sk.hands || HANDS[pose] || HANDS.stand).slice();   // free : il pose son micro ou sa guitare
+  if (HOLDS[prop] === 'mic') hands[1] = 'hold'; if (HOLDS[prop] === 'guitar') hands[0] = hands[1] = 'hold';
   const covered = hk && !HAT_KEEPS_HAIR[hk], longHair = ['long', 'fringe', 'bowl', 'braids'].includes(sk.hair), o = { skin, hands, noEar: sk.hair === 'long' || sk.hair === 'fringe' || sk.hair === 'bowl', shaded: (eyes && eyes.type !== 'round' && !eyes.see) || (sk.shaded && !eyes), noBrow: eyes && eyes.type === 'visor', masked: robot, sings: HOLDS[prop] === 'mic' };
   let face = null;
   if (!robot && !sk.headless) {
@@ -494,6 +495,9 @@ const POSES = {
   down: { dip: .04, body: [.06, 0, .02], head: [.12, .06, .05], L: [.02, .1, 0], R: [.02, .1, 0] },
   maestro: { hip: .03, body: [-.04, .05, -.03], head: [-.04, 0, .05], hL: HIPL, R: [1.6, .4, 0] },
   sit: { body: [-.04, .04, 0], head: [.02, 0, .03], hL: [-.5, .74, .62, .3, .6, .8, 1], hR: [.5, .74, .62, -.3, .6, .8, 1] },
+  // à bord, dans le salon du multijoueur : calé au fond du siège, le visage levé vers nous ; prêt : pouce en l'air
+  bord: { body: [-.1, .02, 0], head: [-.13, 0, .03], hL: [-.5, .78, .62, .3, .6, .8, 1], hR: [.5, .78, .62, -.3, .6, .8, 1] },
+  pret: { body: [-.08, .05, -.03], head: [-.15, .03, .07], hL: [-.7, 1.12, .66, .1, 1, .1, 1], hR: [.5, .78, .62, -.3, .6, .8, 1] },
   neutral: {},
 };
 function assemble(sk, parts, geos, opts = {}) {

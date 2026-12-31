@@ -106,7 +106,7 @@ function hire() {
 }
 const breathe = () => new Promise(r => setTimeout(r, 0));
 async function prepare(sk, opts) {
-  const plain = { mood: opts.mood, moods: opts.moods, accs: opts.accs, pose: opts.pose, head: !!opts.head, sit: !!opts.sit, drive: !!opts.drive }, parts = P.partsOf(sk, plain); let raw = null;
+  const plain = { mood: opts.mood, moods: opts.moods, accs: opts.accs, pose: opts.pose, head: !!opts.head, sit: !!opts.sit, drive: !!opts.drive, hands: opts.hands }, parts = P.partsOf(sk, plain); let raw = null;
   if (hire()) { try { raw = await new Promise((ok, ko) => { const id = ++job; waits.set(id, { ok, ko }); crew.postMessage({ id, sk, opts: plain }); }); } catch (e) { raw = null; } }
   if (!raw) { raw = []; for (const p of parts) { raw.push(K.carveOut(p.f, p.box, p.h, p.paint)); await breathe(); } }
   return P.assemble(sk, parts, raw.map(K.solid), plain);
@@ -385,7 +385,7 @@ async function pump() {
   while (queue.size) {
     const late = holdUntil - performance.now(); if (late > 0) { await new Promise(r => setTimeout(r, late + 5)); continue; }
     const [k, j] = queue.entries().next().value; queue.delete(k); let res = null;
-    if (shots) try { const ch = await prepare(j.sk, Object.assign({ mood: 'happy' }, j.opts)); try { res = j.opts.drive ? cabShot(ch, j.sk, { mood: j.opts.mood, press: j.opts.press ? 1 : 0 }) : snap(ch, j.sk, j.opts); } finally { drop(ch, still); } } catch (e) { console.warn('stage3d', e); }
+    if (shots) try { const ch = await prepare(j.sk, Object.assign({ mood: 'happy' }, j.opts.seat ? seatOpts(j.opts) : null, j.opts)); try { res = j.opts.seat ? seatShot(ch, j.sk, j.opts) : j.opts.drive ? cabShot(ch, j.sk, { mood: j.opts.mood, press: j.opts.press ? 1 : 0 }) : snap(ch, j.sk, j.opts); } finally { drop(ch, still); } } catch (e) { console.warn('stage3d', e); }
     const imgs = document.querySelectorAll(`img[data-ck="${k}"]`), url = res ? res.url : window.PompeChar.planB(j.sk, j.opts); if (res) { cache.set(k, res); persist(); }
     imgs.forEach(i => { i.src = url; i.classList.remove('is-wait'); i.classList.add('is-ready'); }); await breathe();
   }
@@ -396,8 +396,30 @@ function html(sk, opts, rawKey) {
   if (cache.has(k)) { const v = cache.get(k); cache.delete(k); cache.set(k, v); return `<img class="${cls} is-ready" src="${v.url}" alt="${alt}" draggable="false">`; }
   if (!queue.has(k)) queue.set(k, { sk, opts }); if (!pumping) { pumping = true; requestAnimationFrame(pump); }
   // en attendant : le personnage dans sa tenue d'origine, plutôt qu'une place vide (sauf assis, la position n'est pas la même)
-  const wait = opts.sit && !opts.drive ? null : window.PompeChar.planB(sk, opts);
+  const wait = opts.sit && !opts.drive && !opts.seat ? null : window.PompeChar.planB(sk, opts);
   return `<img class="${cls}${wait ? ' is-wait' : ''}" data-ck="${k}" src="${wait || BLANK}" alt="${alt}" draggable="false">`;
 }
-window.Pompe3D = { ok: () => ok && shots && !!getRenderer(), html, render, shoot, shootCab, emptyCab, danceSheet, SHEET, CAB, snap, prepare, drop: ch => drop(ch, still), live, drive, stopLive, get liveNow() { return LV.cur?.api || null; }, hold: ms => { holdUntil = performance.now() + ms; } };
+/* ---------- à bord ----------
+   Assis dans le salon du multijoueur (lobby.js) : vu d'un peu haut, comme le décor. Même échelle pour tous, et le sol sous les
+   hanches toujours au même point de l'image (x, y : fractions). Les ombres sur le siège font partie de l'image. */
+const SEAT = { w: 408, h: 463, unit: 104, x: .5, y: .888, up: 20 };
+function seatCam() {
+  const a = SEAT.up * Math.PI / 180, w = SEAT.w / SEAT.unit, h = SEAT.h / SEAT.unit, c = new T.OrthographicCamera(-SEAT.x * w, (1 - SEAT.x) * w, SEAT.y * h, -(1 - SEAT.y) * h, 1, 80);
+  c.position.set(0, Math.sin(a) * 40, Math.cos(a) * 40); c.lookAt(0, 0, 0); c.updateProjectionMatrix(); return c;
+}
+function seatShade() {
+  const g = new T.Group(), src = groundShadow(1, 1, 1).children[0].material.map, put = (w, h, a, x, y, z, rx) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: src, transparent: true, opacity: a, depthWrite: false })); m.position.set(x, y, z); m.rotation.x = rx; m.userData.noAo = m.userData.fx = true; g.add(m); };
+  put(3.2, 3.0, .6, .08, 1.2, -.66, -.13); put(2.7, 2.0, .62, .04, .61, .05, -Math.PI / 2); put(1.8, 1.3, .5, 0, .02, .8, -Math.PI / 2); g.userData.fx = true; return g;
+}
+const seatOpts = (o = {}) => o.mood === 'grin' ? { sit: true, seat: true, mood: 'grin', hands: ['thumb', 'relax'] } : { sit: true, seat: true, mood: o.mood || 'happy' };
+function seatShot(ch, sk, o = {}) {
+  const r = getRenderer(); if (!r) return null; const ss = o.ss || 1, { w, h } = SEAT, R = ch.userData.rig, sc = new T.Scene(), piv = new T.Group(), hour = ENV.now, L = daylight('jour'), mood = o.mood || 'happy'; ENV.uTime.value = 3.1; ENV.uSoft.value = 5;
+  R.apply(P.POSES.neutral); R.tick.forEach(f => f(3.1, 6.2, 0)); piv.add(ch); sc.add(piv, seatShade()); if (!ch.userData.shaded) { occlusion(r, piv, { n: o.rays || 40 }); ch.userData.shaded = true; }
+  Object.entries(R.moods).forEach(([k, v]) => { v.visible = k === mood; }); R.apply(P.keepHold(R, P.POSES[mood === 'grin' ? 'pret' : 'bord'], 0)); piv.rotation.y = -.1; if (R.aura) R.aura.visible = false; sunFor(sc, L, 2048);
+  r.setSize(w * ss, h * ss, false); r.setClearColor(0, 0); r.render(sc, seatCam()); const out = broken(r) ? null : grab(r, w, h, ss), url = out ? out.toDataURL('image/webp', o.quality || .86) : '';
+  piv.remove(ch); drop(sc, r); if (hour && hour !== 'jour') daylight(hour); if (LV.cur) ENV.uSoft.value = LV.soft; if (url.length < 500) { shots = false; throw new Error('image impossible sur cet appareil'); } return { url };
+}
+function shootSeat(sk, moods, o = {}) { return moods.map(mood => { const q = Object.assign({}, o, seatOpts({ mood })), ch = P.build(sk, q); try { return seatShot(ch, sk, q).url; } finally { drop(ch, still); } }); }
+
+window.Pompe3D = { ok: () => ok && shots && !!getRenderer(), html, render, shoot, shootCab, shootSeat, SEAT, emptyCab, danceSheet, SHEET, CAB, snap, prepare, drop: ch => drop(ch, still), live, drive, stopLive, get liveNow() { return LV.cur?.api || null; }, hold: ms => { holdUntil = performance.now() + ms; } };
 })();
