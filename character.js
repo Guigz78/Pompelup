@@ -154,8 +154,15 @@ const live = (host, sk, opts = {}) => window.Pompe3D?.live ? window.Pompe3D.live
 const cabHTML = (sk, opts = {}) => html(sk, Object.assign({}, opts, { drive: true, sit: true, head: false }));
 const drive = (host, sk, opts = {}) => window.Pompe3D?.drive ? window.Pompe3D.drive(host, sk, Object.assign({}, opts, { accs: mergeAccs(sk, opts.accs) })) : null;
 
+// Danseur : planche d'images défilée par la feuille de style. Sans planche, l'image fixe se dandine
+const sheet = sk => PRE?.ids.includes(sk.id) ? `${PRE.dir}${sk.id}-d.webp?v=${PRE.v}` : '';
+const SLOW = ['robot', 'float', 'egypt', 'sing', 'victory'];   // ces danses-là durent quatre temps, les autres deux (voir LONG, stage3d.js)
+const danceHTML = sk => sheet(sk) ? `<span class="dz" style="--n:${sk.hold !== 'guitar' && sk.wear?.prop !== 'guitar' && SLOW.includes(sk.dance) ? 4 : 2}"><i style="background-image:url('${sheet(sk)}')"></i></span>` : `<span class="dz is-img">${html(sk, { mood: 'grin' })}</span>`;
+// Auto-stoppeur : deux images, pouce en bas puis en haut
+const thumbHTML = sk => sheet(sk) ? `<span class="th">${['t', 'u'].map(k => `<img src="${PRE.dir}${sk.id}-${k}.webp?v=${PRE.v}" alt="" draggable="false">`).join('')}</span>` : html(sk, { mood: 'grin' });
+
 window.PompeChar = {
-  html, cabHTML, drive, ready, accHTML, fix, live, flatURL, planB, keyOf, SKINS, ACCESSORIES, SLOTS, accById,
+  html, cabHTML, drive, ready, sheet, danceHTML, thumbHTML, accHTML, fix, live, flatURL, planB, keyOf, SKINS, ACCESSORIES, SLOTS, accById,
   byId: id => SKINS.find(s => s.id === id) || SKINS[0],
 };
 })();

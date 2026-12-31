@@ -338,34 +338,29 @@ function driving(L, ch, r) {
 }
 
 /* ---------- planches de danse ----------
-   Une grille d'images : la danse du skin en boucle parfaite (24 images), l'auto-stoppeur qui lève le pouce (8), le coup de mou (4).
+   Une grille d'images : la danse du skin en boucle parfaite (20 images), puis le coup de mou (4).
    Même échelle pour tous, les pieds toujours au même endroit : la feuille de style n'a plus qu'à faire défiler la planche. */
-const SHEET = { cols: 6, rows: 6, w: 176, h: 194, unit: 44, foot: .3, dance: 24, stop: 8, sad: 4 }, LONG = { robot: 4, float: 4, egypt: 4, sing: 4, victory: 4, idle: 4, wave: 4 };
+const SHEET = { cols: 6, rows: 4, w: 172, h: 194, unit: 44, foot: .3, dance: 20, sad: 4 }, LONG = { robot: 4, float: 4, egypt: 4, sing: 4, victory: 4, idle: 4, wave: 4 };
 function sheetCam() { const h = SHEET.h / SHEET.unit, d = 95, c = new T.PerspectiveCamera(2 * Math.atan(h / 2 / d) * 180 / Math.PI, SHEET.w / SHEET.h, 20, 200), y = h / 2 - SHEET.foot; c.position.set(0, y + d * .055, d); c.lookAt(0, y, 0); c.updateProjectionMatrix(); return c; }
 const danceOf = sk => { const h = sk.hold || P.HOLDS[sk.wear?.prop]; return h === 'guitar' ? 'strum' : P.DANCES[sk.dance] ? sk.dance : 'groove'; };
-// Boucle sans couture : la fin se fond dans le début
+// Boucle sans couture : la fin se fond dans le début. De loin, il faut de grands gestes : tout est un peu exagéré, et on rebondit sur le temps
 const loopPose = (f, b, L) => { const k = step(L - .55, L, b); return k > 0 ? P.lerpPose(f(b), f(b - L), k) : f(b); };
-const STOP = b => { const k = P.hit(b), s = P.si(b); return { dip: .05 * k, hip: .05 * s, body: [-.02, .22, -.05 - .02 * s], head: [.05 * k - .05, .24, .08 + .03 * s], hL: [-.95 - .05 * k, 1.34 + .07 * k, .5, .1, 1, .05, 1], R: [.12, -.12 * s, 0], fl: s > .2 ? .06 * (1 - k) : 0 }; };   // pouce levé, impatient
+const louder = (p, b) => Object.assign({}, p, { y: p.y || .13 * Math.abs(P.si(b)), hip: (p.hip || 0) * 1.5, turn: (p.turn || 0) * 1.25, body: (p.body || [0, 0, 0]).map(v => v * 1.35), head: (p.head || [0, 0, 0]).map(v => v * 1.3) });
 function danceSheet(sk, o = {}) {
   const r = getRenderer(), ss = o.ss || 2, { cols, rows, w, h } = SHEET, cv = document.createElement('canvas'); cv.width = cols * w; cv.height = rows * h; const x = cv.getContext('2d'), cam = sheetCam(), L = daylight('jour'); ENV.uSoft.value = 5;
-  const film = (over, opts, list) => {   // list : [pose(b), beats, images, première case, humeur]
-    const S = Object.assign({}, sk, over), ch = P.build(S, Object.assign({ mood: 'grin', moods: ['grin', 'sad', 'happy'], accs: o.accs || sk.acc || {} }, opts)), R = ch.userData.rig, sc = new T.Scene(), g = new T.Group(); g.add(ch); sc.add(g, groundShadow(2.3, 1.05, .4)); if (R.aura) R.aura.visible = false;
-    R.apply(P.POSES.neutral); R.tick.forEach(f => f(3.1, 6.2, 0)); occlusion(r, g, { n: o.rays || 48 }); sunFor(sc, L, 2048); g.rotation.y = opts?.turn ?? sk.turn ?? -.2; r.setSize(w * ss, h * ss, false); r.setClearColor(0, 0);
-    for (const [f, beats, n, at, mood] of list) {
-      Object.entries(R.moods).forEach(([k, v]) => { v.visible = k === mood; }); R.sway.forEach(s => { s.ax = s.az = s.vx = s.vz = 0; }); let was = null; const sub = 4, dt = beats * .536 / n / sub, v = (p, k) => p?.[k] || 0, Z = [0, 0, 0];
-      for (let q = -n * sub; q < n * sub; q++) {   // un tour pour rien : les cheveux et les capes prennent leur élan
-        const b = ((q / sub / n * beats) % beats + beats) % beats; let ps = loopPose(f, b, beats); ps = P.keepHold(R, ps, b); if (R.pose3d) ps = R.pose3d(ps, b) || ps; const a3 = (p, k) => p?.[k] || Z, l = was || ps;
-        const vx = (v(ps, 'x') + v(ps, 'hip') - v(l, 'x') - v(l, 'hip')) / dt, vy = (v(ps, 'y') - v(ps, 'dip') - v(l, 'y') + v(l, 'dip')) / dt, vt = Math.min(9, Math.abs((v(ps, 'turn') - v(l, 'turn')) / dt)), vr = (a3(ps, 'body')[2] + a3(ps, 'head')[2] - a3(l, 'body')[2] - a3(l, 'head')[2]) / dt; was = ps;
-        for (const s of R.sway) { const tx = Math.max(-.5, Math.min(1, (vy * .16 + vt * .07) * s.gain)), tz = Math.max(-.7, Math.min(.7, (vx * -.3 - vr * .12) * s.gain)); s.vx += ((tx - s.ax) * s.k - s.vx * s.d) * dt; s.vz += ((tz - s.az) * s.k - s.vz * s.d) * dt; s.ax = Math.max(s.min ?? -.6, s.ax + s.vx * dt); s.az += s.vz * dt; s.j.rotation.x = s.ax; s.j.rotation.z = s.az; }
-        if (q < 0 || q % sub) continue;
-        const k = at + q / sub; R.apply(ps); ENV.uTime.value = 3 + b * .536; R.tick.forEach(t => t(ENV.uTime.value, b, 0)); r.render(sc, cam); x.drawImage(grab(r, w, h, ss), (k % cols) * w, Math.floor(k / cols) * h);
-      }
+  const ch = P.build(sk, { mood: 'grin', moods: ['grin', 'sad'], accs: o.accs || sk.acc || {} }), R = ch.userData.rig, sc = new T.Scene(), g = new T.Group(), n = danceOf(sk), Z = [0, 0, 0], v = (p, k) => p?.[k] || 0, a3 = (p, k) => p?.[k] || Z; g.add(ch); sc.add(g, groundShadow(2.3, 1.05, .4)); if (R.aura) R.aura.visible = false;
+  R.apply(P.POSES.neutral); R.tick.forEach(f => f(3.1, 6.2, 0)); occlusion(r, g, { n: o.rays || 48 }); sunFor(sc, L, 2048); g.rotation.y = sk.turn ?? -.2; r.setSize(w * ss, h * ss, false); r.setClearColor(0, 0);
+  for (const [f, beats, N, at, mood] of [[b => louder(P.DANCES[n](b), b), LONG[n] || 2, SHEET.dance, 0, 'grin'], [P.DANCES.sad, 4, SHEET.sad, SHEET.dance, 'sad']]) {
+    Object.entries(R.moods).forEach(([k, m]) => { m.visible = k === mood; }); R.sway.forEach(s => { s.ax = s.az = s.vx = s.vz = 0; }); let was = null; const sub = 4, dt = beats * .536 / N / sub;
+    for (let q = -N * sub; q < N * sub; q++) {   // un tour pour rien : les cheveux et les capes prennent leur élan
+      const b = ((q / sub / N * beats) % beats + beats) % beats; let ps = loopPose(f, b, beats); ps = P.keepHold(R, ps, b); if (R.pose3d) ps = R.pose3d(ps, b) || ps; const l = was || ps;
+      const vx = (v(ps, 'x') + v(ps, 'hip') - v(l, 'x') - v(l, 'hip')) / dt, vy = (v(ps, 'y') - v(ps, 'dip') - v(l, 'y') + v(l, 'dip')) / dt, vt = Math.min(9, Math.abs((v(ps, 'turn') - v(l, 'turn')) / dt)), vr = (a3(ps, 'body')[2] + a3(ps, 'head')[2] - a3(l, 'body')[2] - a3(l, 'head')[2]) / dt; was = ps;
+      for (const s of R.sway) { const tx = Math.max(-.5, Math.min(1, (vy * .16 + vt * .07) * s.gain)), tz = Math.max(-.7, Math.min(.7, (vx * -.3 - vr * .12) * s.gain)); s.vx += ((tx - s.ax) * s.k - s.vx * s.d) * dt; s.vz += ((tz - s.az) * s.k - s.vz * s.d) * dt; s.ax = Math.max(s.min ?? -.6, s.ax + s.vx * dt); s.az += s.vz * dt; s.j.rotation.x = s.ax; s.j.rotation.z = s.az; }
+      if (q < 0 || q % sub) continue;
+      const k = at + q / sub; R.apply(ps); ENV.uTime.value = 3 + b * .536; R.tick.forEach(t => t(ENV.uTime.value, b, 0)); r.render(sc, cam); x.drawImage(grab(r, w, h, ss), (k % cols) * w, Math.floor(k / cols) * h);
     }
-    sc.remove(g); drop(sc, r); drop(ch, r);
-  };
-  const n = danceOf(sk), beats = LONG[n] || 2; film({}, {}, [[P.DANCES[n], beats, SHEET.dance, 0, 'grin'], [P.DANCES.sad, 4, SHEET.sad, SHEET.dance + SHEET.stop, 'sad']]);
-  film({ pose: 'stand', hold: sk.hold === 'pipes' || sk.hold === 'deck' ? sk.hold : null, wear: sk.wear ? Object.assign({}, sk.wear, { prop: null }) : undefined, hands: ['thumb', 'relax'] }, { stop: true, turn: .12 }, [[STOP, 2, SHEET.stop, SHEET.dance, 'grin']]);
-  return cv.toDataURL('image/webp', o.quality || .8);
+  }
+  sc.remove(g); drop(sc, r); drop(ch, r); return cv.toDataURL('image/webp', o.quality || .8);
 }
 
 /* ---------- cache + file de rendu (tenues personnalisées) ---------- */
@@ -403,5 +398,5 @@ function html(sk, opts, rawKey) {
   const wait = opts.sit && !opts.drive ? null : window.PompeChar.planB(sk, opts);
   return `<img class="${cls}${wait ? ' is-wait' : ''}" data-ck="${k}" src="${wait || BLANK}" alt="${alt}" draggable="false">`;
 }
-window.Pompe3D = { ok: () => ok && shots && !!getRenderer(), html, render, shoot, shootCab, emptyCab, danceSheet, SHEET, LONG, danceOf, CAB, snap, prepare, drop: ch => drop(ch, still), live, drive, stopLive, get liveNow() { return LV.cur?.api || null; }, hold: ms => { holdUntil = performance.now() + ms; } };
+window.Pompe3D = { ok: () => ok && shots && !!getRenderer(), html, render, shoot, shootCab, emptyCab, danceSheet, SHEET, CAB, snap, prepare, drop: ch => drop(ch, still), live, drive, stopLive, get liveNow() { return LV.cur?.api || null; }, hold: ms => { holdUntil = performance.now() + ms; } };
 })();

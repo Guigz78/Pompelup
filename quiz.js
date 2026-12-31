@@ -1184,6 +1184,7 @@ function gamePool(cat, mode) {
   return mode === 'year' ? poolFor(cat).filter(s => yearOk(s) && (!s.q || THEMES[cat])) : poolFor(cat);
 }
 const G = { phase: 'idle', token: 0 };
+const CREW_MAX = 5, HIKES = [1, 6, 12, 18, 22, 27, 32, 37, 42, 47, 52];   // Survie : chansons où quelqu'un attend au bord de la route, tant qu'il reste de la place sur le toit
 const NO_AUTO = /[?&]noauto\b/.test(location.search);   // tests automatisés uniquement
 
 function startGame(cfg) {
@@ -1196,9 +1197,9 @@ function startGame(cfg) {
     songs: pool.slice(0, rounds), spares: cfg.fixed ? [] : pool.slice(rounds, rounds + (cfg.mode === 'lyrics' ? 40 : 12)),
     i: 0, score: 0, combo: 0, bestCombo: 0, results: [], boostersWon: 0, hintUsed: false, jkUsed: {}, x2: false,
     dur: cfg.dur || (cfg.daily ? 30 : cfg.mode === 'type' || cfg.mode === 'year' ? 25 : 20),
-    fever: false, tw: null, lastX2: false, qod: false, qodAsked: false, qodBonus: 0, hiker: null, rider: null, rideCoins: 0, lives: LIVES, pot: 0, gain: 0, out: null, station: -1,
+    fever: false, tw: null, lastX2: false, qod: false, qodAsked: false, qodBonus: 0, hiker: null, rider: null, crew: [], fares: 0, lives: LIVES, pot: 0, gain: 0, out: null, station: -1,
     plan: solo && (store.settings.folie === false || store.games < 1) ? {} : twistPlan(cfg, rounds),   // la toute première partie reste simple
-    hikeAt: solo && store.games >= 2 ? (cfg.endless ? 5 : rounds >= 15 ? 6 : rounds >= 10 ? 4 : rounds >= 5 ? 1 : -1) : -1,
+    hikeAt: !solo ? -1 : cfg.endless ? (store.games ? HIKES[0] : -1) : store.games < 2 ? -1 : rounds >= 15 ? 6 : rounds >= 10 ? 4 : rounds >= 5 ? 1 : -1,
     qodOk: solo && !cfg.endless && rounds >= 5 && store.games >= 1,
   });
   if (cfg.daily) { store.daily = { date: dayKey(), won: false, tries: 0, done: false }; save(); }
@@ -1208,7 +1209,7 @@ function startGame(cfg) {
   $('.game-score').hidden = !!cfg.daily;
   $('#screen-game').classList.toggle('is-survie', !!cfg.endless); $('#sto').hidden = $('#btn-stop').hidden = $('#btn-stop2').hidden = true; potShow(true); runWeather(null);
   $('#lives').hidden = !cfg.endless; if (cfg.endless) { $('#game-gauge').hidden = true; $('#lives').innerHTML = Array.from({ length: LIVES }, () => `<img src="${SCN}roue-${busOf()}.webp" alt="">`).join(''); }
-  $('#rider').hidden = $('#hiker').hidden = $('#tw').hidden = $('#tw-tag').hidden = $('#qod').hidden = true;
+  $('#hiker').hidden = $('#tw').hidden = $('#tw-tag').hidden = $('#qod').hidden = true;
   paintFever();
   tripAt(0);
   updateGameGauge();
@@ -1241,7 +1242,7 @@ const DECORS = {
 const SCN = 'assets/scenes/';
 const busOf = () => itemOf('theme', store.equip.theme)?.bus || 'classic';
 // Petit camping-car réutilisable (boutique, salon…) : carrosserie, roues et platine
-const busHTML = (id, o = {}) => `<span class="bus is-static"><span class="bus-cab">${o.cab || `<img src="assets/skins/cab.webp" alt="" loading="lazy" draggable="false">`}</span><img class="bus-body" src="${SCN}bus-${id}.webp" alt="" loading="lazy" draggable="false" onload="this.parentNode.classList.add('is-ok')"><img class="bus-w w1" src="${SCN}roue-${id}.webp" alt="" loading="lazy"><img class="bus-w w2" src="${SCN}roue-${id}.webp" alt="" loading="lazy"><span class="bus-disc">${discPrevHTML(store.equip.disc)}</span></span>`;
+const busHTML = (id, o = {}) => `<span class="bus is-static">${o.crew?.length ? crewBox(o.crew) : ''}<span class="bus-cab">${o.cab || `<img src="assets/skins/cab.webp" alt="" loading="lazy" draggable="false">`}</span><img class="bus-body" src="${SCN}bus-${id}.webp" alt="" loading="lazy" draggable="false" onload="this.parentNode.classList.add('is-ok')"><img class="bus-w w1" src="${SCN}roue-${id}.webp" alt="" loading="lazy"><img class="bus-w w2" src="${SCN}roue-${id}.webp" alt="" loading="lazy"><span class="bus-disc">${discPrevHTML(store.equip.disc)}</span></span>`;
 const ROAD = { anims: [], v: 0, to: 0, raf: 0, on: 0, decor: null, order: [], key: 0, live: null };
 const BUS_IDS = [...new Set(COSMETICS.theme.map(t => t.bus))], busSafe = id => BUS_IDS.includes(id) ? id : 'classic';
 // Carrosserie et conducteur : les nôtres, ou ceux du leader sur la télé
@@ -1280,7 +1281,7 @@ function roadRadio(zoom = true) {
 function roadBack() { clearTimeout(ROAD.zt); $('#rd-cam').style.transform = ''; ROAD.zt = setTimeout(() => $('#stage').classList.remove('is-cab'), 480); }
 function roadStart(cfg) {
   if (!MP.isTv) roadDriver(busOf(), mySkin(), myAccs());
-  $('#stage').classList.remove('is-cab'); $('#rd-cam').style.transform = '';
+  $('#stage').classList.remove('is-cab'); $('#rd-cam').style.transform = ''; if (!MP.isTv) { $('#crew').innerHTML = ''; $('#stage').classList.remove('has-crew'); }
   // Voyage différent à chaque partie ; la dernière étape se passe toujours sur la Lune
   const seed = cfg.fixed ? hashStr(cfg.fixed.join('')) : Math.floor(Math.random() * 1e6), all = ['foret', 'canyon', 'neige', 'plage', 'ville'];
   ROAD.order = all.map((d, k) => [d, hashStr(d + seed)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
@@ -1439,25 +1440,42 @@ function feverOn() {
 }
 /* --- l'auto-stoppeur --- */
 function hikerPick() {
-  const free = COSMETICS.skin.filter(it => !isOwned('skin', it.id) && onSale(it) && (it.eur || it.price)), myth = free.filter(it => it.rarity === 'mythic'), pool = myth.length ? myth : free.filter(it => it.rarity === 'legendary' || it.rarity === 'epic');
+  const free = COSMETICS.skin.filter(it => !isOwned('skin', it.id) && onSale(it) && (it.eur || it.price) && !G.crew.includes(it)), myth = free.filter(it => it.rarity === 'mythic'), rest = free.filter(it => it.rarity === 'legendary' || it.rarity === 'epic'), pool = myth.length && (!G.cfg.endless || Math.random() < .5 || !rest.length) ? myth : rest.length ? rest : free;
   return pool.length ? pickOne(pool) : null;
 }
 function hikerCome() {
   const sk = hikerPick(); if (!sk) { G.hikeAt = -1; roadSpeed(cruise(), 400); return; }
-  G.hiker = sk; const h = $('#hiker'); h.className = 'hiker'; h.innerHTML = `<b class="hk-sign">Je monte&nbsp;?</b><span class="hk-in">${charHTML(sk)}</span>`; h.hidden = false; $('#stage').classList.add('is-hike');
+  const C = window.PompeChar; if (C.sheet(sk)) new Image().src = C.sheet(sk);   // sa danse est prête avant qu'il saute
+  G.hiker = sk; const h = $('#hiker'); h.className = 'hiker'; h.innerHTML = `<b class="hk-sign">Je monte&nbsp;?</b><i class="hk-shade"></i><span class="hk-in">${C.thumbHTML(sk)}</span>`; h.hidden = false; $('#stage').classList.add('is-hike');
 }
+// Prochain rendez-vous au bord de la route (Survie), tant que le toit n'est pas plein
+function hikerNext() { G.hikeAt = G.cfg.endless && G.crew.length < CREW_MAX ? HIKES.find(i => i > G.i) ?? -1 : -1; }
+/* Les danseurs du toit. Chaque place est en % de la largeur du camping-car ; un sur deux passe au second rang quand on est nombreux. */
+const crewSlots = n => { const gap = n > 1 ? Math.min(14.5, 50 / (n - 1)) : 0; return Array.from({ length: n }, (_, k) => [48.2 + (k - (n - 1) / 2) * gap, n > 3 && k % 2 === 1]); };
+const crewOne = (sk, extra = '', attr = '') => `<span class="cw"${attr}><span class="cw-in">${window.PompeChar.danceHTML(sk)}</span>${extra}</span>`;
+function crewPlace(box) { const L = $$('.cw', box), S = crewSlots(L.length); L.forEach((e, k) => { e.style.setProperty('--x', `${S[k][0].toFixed(1)}%`); e.classList.toggle('is-back', S[k][1]); }); }
+const crewBox = (list, extra) => { const S = crewSlots(list.length); return `<span class="crew">${list.map((sk, k) => crewOne(sk, extra?.(sk, k) || '', ` style="--x:${S[k][0].toFixed(1)}%"`).replace('class="cw"', `class="cw${S[k][1] ? ' is-back' : ''}"`)).join('')}</span>`; };
+const beatOf = bpm => 60 / (!bpm ? 112 : bpm > 138 ? bpm / 2 : bpm < 72 ? bpm * 2 : bpm);   // danse lisible même sur une chanson très rapide ou très lente
+// Il saute du bord de la route jusqu'au toit : il s'accroupit, fait un salto, et le camping-car s'enfonce sur ses ressorts
 function hikerHop() {
-  const sk = G.hiker, h = $('#hiker'), r = $('#rider'); G.hiker = null; G.rider = sk; G.rideCoins = 50; store.coins += 50; store.stats.riders++; missionEvent('rider');
-  const a = h.querySelector('.hk-in').getBoundingClientRect(); h.hidden = true; $('#stage').classList.remove('is-hike');
-  r.innerHTML = `<span>${charHTML(sk, { mood: 'grin' })}</span>`; r.hidden = false;
-  if (r.animate && !REDUCED) { const b = r.getBoundingClientRect(), k = a.width / b.width, dx = a.left + a.width / 2 - b.left - b.width / 2, dy = a.bottom - b.bottom; r.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${k})`, easing: 'cubic-bezier(.2,.7,.4,1)' }, { transform: `translate(${dx * .4}px, ${Math.min(dy, 0) - b.height * .9}px) scale(${(k + 1) / 2}) rotate(-200deg)`, offset: .55, easing: 'cubic-bezier(.6,0,.9,.6)' }, { transform: 'scale(1.1, .8) rotate(-360deg)', offset: .9 }, { transform: 'none' }], { duration: 760 }); }
-  setTimeout(() => { sfx.pop(); toast(`${sk.name} monte à bord : +50 jetons !`); }, 700);
+  const sk = G.hiker, h = $('#hiker'), box = $('#crew'), tk = G.token; G.hiker = null; G.rider = sk; G.crew.push(sk); store.stats.riders++; missionEvent('rider');
+  const fare = G.cfg.endless ? 5 + 5 * G.crew.length : 50, a = h.querySelector('.hk-in').getBoundingClientRect(); h.hidden = true; $('#stage').classList.remove('is-hike');
+  box.insertAdjacentHTML('beforeend', crewOne(sk, `<b class="cw-tag">${esc(sk.name)}<i class="coin"></i>+${fare}</b>`)); crewPlace(box); hikerNext(); $('#stage').classList.add('has-crew');
+  if (G.cfg.endless) G.pot += fare; else store.coins += fare; G.fares += fare;
+  const el = box.lastElementChild, inn = el.firstElementChild, land = () => { el.classList.add('is-here'); sfx.pop(); buzz(25); if (G.cfg.endless) { potShow(); sfx.coin(); } else sfx.coin(); setTimeout(() => el.querySelector('.cw-tag')?.remove(), 2400); if (REDUCED) return;
+    $('#bus').animate?.([{ translate: '0 0' }, { translate: '0 2.4%', offset: .25 }, { translate: '0 -1.1%', offset: .55 }, { translate: '0 .5%', offset: .78 }, { translate: '0 0' }], { duration: 520, easing: 'ease-out' });
+    for (let k = 0; k < 6; k++) { const d = document.createElement('i'); d.className = 'cw-dust'; d.style.setProperty('--k', k); el.appendChild(d); setTimeout(() => d.remove(), 700); } };
+  if (!el.animate || REDUCED) { land(); return; }
+  const b = el.getBoundingClientRect(), hs = Math.min(a.height, a.width * 1.1), k = hs * 1.225 / b.height, dx = a.left + a.width / 2 - b.left - b.width / 2, dy = a.bottom - .04 * hs - b.bottom + .068 * b.height, T = (x, y, sx, sy = sx) => `translate(${x}px, ${y}px) scale(${sx}, ${sy})`, D = 900; sfx.whoosh();
+  el.animate([{ transform: T(dx, dy, k), easing: 'ease-out' }, { transform: T(dx, dy, k * 1.16, k * .74), offset: .13, easing: 'cubic-bezier(.3,0,.6,1)' }, { transform: T(dx * .93, dy - b.height * .3, k * .88, k * 1.18), offset: .24, easing: 'cubic-bezier(.2,.6,.5,1)' }, { transform: T(dx * .42, Math.min(dy, 0) - b.height * .34, (k + 1) / 2), offset: .56, easing: 'cubic-bezier(.5,0,.9,.6)' }, { transform: T(0, 0, 1), offset: .86, easing: 'ease-out' }, { transform: T(0, 0, 1.24, .7), offset: .91 }, { transform: T(0, 0, .92, 1.12), offset: .96 }, { transform: 'none' }], { duration: D });
+  inn.animate([{ transform: 'rotate(0)', offset: .24, easing: 'linear' }, { transform: 'rotate(-360deg)', offset: .84 }, { transform: 'rotate(-360deg)' }], { duration: D });
+  setTimeout(() => { if (el.isConnected && G.token >= tk) land(); }, D * .87);
 }
-function hikerBye() { const sk = G.hiker, h = $('#hiker'); G.hiker = null; h.querySelector('.hk-in').innerHTML = charHTML(sk, { mood: 'sad' }); h.classList.add('is-bye'); setTimeout(() => { h.hidden = true; }, 1500); }
+function hikerBye() { const sk = G.hiker, h = $('#hiker'); G.hiker = null; hikerNext(); h.querySelector('.hk-in').innerHTML = charHTML(sk, { mood: 'sad' }); h.classList.add('is-bye'); setTimeout(() => { h.hidden = true; }, 1700); }
 /* --- quitte ou double --- */
 function askQod() {
   G.qodAsked = true; const keep = fmt(G.score);
-  $('#qod-bus').innerHTML = busHTML(busOf(), { cab: meCab({ mood: 'grin' }) });
+  $('#qod-bus').innerHTML = busHTML(busOf(), { cab: meCab({ mood: 'grin' }), crew: G.crew });
   $('#qod-win').textContent = `${fmt(G.score * 2)} pts`; $('#qod-lose').textContent = `${fmt(Math.round(G.score / 20) * 10)} pts`; $('#qod-keep').textContent = keep;
   $('#reveal').hidden = true; $('#qod').hidden = false; stopMusic(); sfx.heart(); clearInterval(askQod.t); askQod.t = setInterval(() => { if ($('#qod').hidden) clearInterval(askQod.t); else sfx.heart(); }, 1100); kbFocus($('#qod-go'));
 }
@@ -1528,7 +1546,7 @@ function askStop(kind) {
     else { const n = 10 * (lv + 1); G.pot += n; potShow(); gift = `<i class="coin"></i>+${n} offerts par la station`; }
   }
   const pot = fmt(G.pot);
-  $('#sto-art').style.backgroundImage = `url(${SCN}${D}-pres.webp), linear-gradient(${DECORS[D].sky})`; $('#sto-bus').innerHTML = busHTML(busOf(), { cab: meCab({ mood: 'grin' }) });
+  $('#sto-art').style.backgroundImage = `url(${SCN}${D}-pres.webp), linear-gradient(${DECORS[D].sky})`; $('#sto-bus').innerHTML = busHTML(busOf(), { cab: meCab({ mood: 'grin' }), crew: G.crew });
   $('#sto-gift').innerHTML = gift; $('#sto-gift').hidden = !gift; $('#sto-pot').textContent = pot; $('#sto-win').textContent = `J’encaisse ${pot}`; $('#sto-half').textContent = fmt(Math.floor(G.pot / 2));
   $('#sto-next').hidden = !st; $('#sto-next').style.setProperty('--c', r.c); $('#sto-next').innerHTML = `<span class="sto-ic">${ico(r.ic)}</span><span class="sto-nt"><small>Ensuite, niveau ${lv + 2}</small><b>${r.name}</b><em>${r.txt}</em></span><span class="sto-gain"><b>${r.gain} <i class="coin"></i></b><small>par chanson</small></span>`;
   $('#sto-go').innerHTML = `ENCORE&nbsp;!<small>${st ? 'Je prends le risque' : STO.live ? 'La chanson reprend' : 'Je continue'}</small>`; toastQueue.length = 0; $('#toast').hidden = true;
@@ -1796,6 +1814,7 @@ async function startRound() {
   G.phase = 'playing';
   G.t0 = performance.now();
   G.lastSec = null;
+  $('#stage').style.setProperty('--beat', `${beatOf(song.bpm).toFixed(3)}s`);
   disc.classList.add('is-spinning');
   $$('.choice').forEach(b => { b.disabled = false; }); yearLock(false);
   hintBtn.disabled = false;
@@ -1863,7 +1882,7 @@ function finishRound(ok, reason, sourceEl) {
     buzz(35);
     flyPoints(`+${fmt(pts)}${m > 1 ? ` ×${m}` : ''}`, sourceEl || $('#disc'));
     winFx(sourceEl || $('#disc'));
-    roadWin();
+    if (G.hiker && !REDUCED) { const tk = G.token; ROAD.live?.on && ROAD.live.mood('grin', 2.2); setTimeout(() => { if (tk === G.token) roadWin(); }, 860); } else roadWin();
     store.stats.bestCombo = Math.max(store.stats.bestCombo, G.combo);
     if (elapsed < 3) store.stats.fast++;
     missionEvent('found');
@@ -2537,9 +2556,10 @@ function endGame() {
   const good = G.cfg.daily ? !!found : run ? found >= 8 || record : ratio >= .4, sk = mySkin();
   $('#res-award').innerHTML = award ? awardHTML(award.id) : ''; $('#res-scene').classList.toggle('no-award', !award);
   const { heure } = campFill($('#res-camp')); $('#res-scene').dataset.heure = heure;
-  $('#res-rider').innerHTML = G.rider ? charHTML(G.rider, { mood: good ? 'grin' : 'happy' }) : '';
+  $('#stage').classList.remove('has-crew');
+  { const v = $('#res-camp .cp-bus'); $('.crew', v)?.remove(); if (G.crew?.length) v.insertAdjacentHTML('beforeend', crewBox(G.crew)); }
   $('#res-pass').hidden = !G.rider;
-  if (G.rider) { $('#rp-char').innerHTML = charHTML(G.rider, { head: true, mood: 'grin' }); $('#rp-name').textContent = G.rider.name; $('#rp-say').textContent = `« ${pickOne(RIDE_WORDS)} »`; $('#rp-cta').innerHTML = isOwned('skin', G.rider.id) ? 'Voir' : skinPriceTag(G.rider); paintStage($('#res-pass'), G.rider); }
+  if (G.rider) { $('#rp-char').innerHTML = charHTML(G.rider, { head: true, mood: 'grin' }); $('#rp-name').textContent = G.rider.name; $('#rp-k').innerHTML = `${G.crew.length > 1 ? `${G.crew.length} passagers` : 'Ton passager'} · +${G.fares}&nbsp;<i class="coin"></i>`; $('#rp-say').textContent = `« ${pickOne(RIDE_WORDS)} »`; $('#rp-cta').innerHTML = isOwned('skin', G.rider.id) ? 'Voir' : skinPriceTag(G.rider); paintStage($('#res-pass'), G.rider); }
   $('#res-title').textContent = G.cfg.daily ? (found ? 'Défi réussi !' : 'Défi raté…') : award.name;
   $('#res-kicker').textContent = G.cfg.daily ? 'Défi du jour' : `${catById(G.cfg.cat).name} · ${run ? 'survie' : G.cfg.mode === 'lyrics' ? 'paroles' : modeShort(G.cfg.mode).toLowerCase()}`;
   $('#res-record').hidden = !record;
@@ -2647,13 +2667,13 @@ function drawFun(x, txt, cx, y, size, col, maxW) {
 async function shareCard() {
   const W = 1080, H = 1350, c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });   // toile gardée en mémoire simple : Safari la relit à coup sûr
   c.width = W; c.height = H;
-  const o = window.PompeCamp.now(), S = 1130, X = (W - S * 1.9) / 2, Y = 86, me = $('#res-char img.char')?.src, base = `${SCN}${o.fam}-${o.heure}-`;
-  const riderSrc = G.rider && $('#res-rider img')?.src;
-  const [f, b, a, ch, rd, lg] = await Promise.all([loadImg(`${base}fond.webp`), loadImg(`${SCN}gare-${o.heure}-${busOf()}.webp`), loadImg(`${base}avant.webp`), me ? loadImg(me) : null, riderSrc ? loadImg(riderSrc).catch(() => null) : null, loadImg(window.PompeLogo.url()), document.fonts?.load('900 90px "Sansita Swashed"').catch(() => 0), document.fonts?.load('800 60px "Baloo 2"').catch(() => 0)]);
+  const o = window.PompeCamp.now(), S = 1130, X = (W - S * 1.9) / 2, Y = G.crew?.length ? 108 : 86, me = $('#res-char img.char')?.src, base = `${SCN}${o.fam}-${o.heure}-`;
+  const crew = (G.crew || []).slice(0, CREW_MAX), slots = crewSlots(crew.length), pose = sk => window.PompeChar.ready(sk, { mood: 'grin' });
+  const [f, b, a, ch, rd, lg] = await Promise.all([loadImg(`${base}fond.webp`), loadImg(`${SCN}gare-${o.heure}-${busOf()}.webp`), loadImg(`${base}avant.webp`), me ? loadImg(me) : null, Promise.all(crew.map(sk => pose(sk) ? loadImg(pose(sk)).catch(() => null) : null)), loadImg(window.PompeLogo.url()), document.fonts?.load('900 90px "Sansita Swashed"').catch(() => 0), document.fonts?.load('800 60px "Baloo 2"').catch(() => 0)]);
   const sky = { jour: '62,159,224', soir: '91,74,158', nuit: '12,18,56' }[o.heure]; x.fillStyle = `rgb(${sky})`; x.fillRect(0, 0, W, H);
   x.drawImage(f, X, Y, S * 1.9, S); const fd = x.createLinearGradient(0, Y - 2, 0, Y + 210); fd.addColorStop(0, `rgba(${sky},1)`); fd.addColorStop(1, `rgba(${sky},0)`); x.fillStyle = fd; x.fillRect(0, Y - 2, W, 212);   // le ciel se fond sans couture
   x.drawImage(b, W / 2 - S * .3889, Y + S * .0769, S * .7949, S * .7521); x.drawImage(a, X, Y, S * 1.9, S);
-  if (rd) x.drawImage(rd, 330, Y + S * .345 - 262, 262 * rd.width / rd.height, 290);
+  [true, false].forEach(back => rd.forEach((q, k) => { if (!q || slots[k][1] !== back) return; const h = back ? 236 : 252; x.drawImage(q, W / 2 - S * .3889 + S * .7949 * slots[k][0] / 100 - h * q.width / q.height / 2, Y + S * .0769 + S * .7521 * .3125 - h * (back ? .985 : .955), h * q.width / q.height, h); }));
   const sh = x.createLinearGradient(0, 0, 0, 430); sh.addColorStop(0, 'rgba(27,16,51,.55)'); sh.addColorStop(1, 'rgba(27,16,51,0)'); x.fillStyle = sh; x.fillRect(0, 0, W, 430);
   if (ch) { const h = 610, w = h * ch.width / ch.height, cx = G.award ? 700 : W / 2, fy = Y + S * .875; const e = x.createRadialGradient(cx, fy, 0, cx, fy, 210); e.addColorStop(0, 'rgba(30,14,50,.5)'); e.addColorStop(1, 'rgba(30,14,50,0)'); x.save(); x.translate(0, fy); x.scale(1, .2); x.translate(0, -fy); x.fillStyle = e; x.fillRect(cx - 220, fy - 220, 440, 440); x.restore(); x.drawImage(ch, cx - w / 2, fy - h * .9, w, h); }
   if (G.award) drawAward(x, G.award.id, 268, 872, 186);
@@ -4309,7 +4329,7 @@ const ONB_PLAY = {
     ONB_Q.forEach((q, n) => {
       const t = n * 2500; if (n) at(t, () => { f.className = 'ob-finger'; ask(q); });
       at(t + 750, () => { f.className = `ob-finger at-t${q[4]}`; });
-      at(t + 1350, () => onbTap(f, box.children[q[4]], () => { box.children[q[4]].classList.add('is-right'); $$('.fv-i', fv)[n].classList.add('is-on'); pts.textContent = fmt([970, 1920, 2880][n]); face('grin'); speed(3.4); sc.classList.add('is-boost'); }));
+      at(t + 1350, () => { const tile = box.children[q[4]]; onbTap(f, tile, () => { tile.classList.add('is-right'); $$('.fv-i', fv)[n].classList.add('is-on'); pts.textContent = fmt([970, 1920, 2880][n]); face('grin'); speed(3.4); sc.classList.add('is-boost'); }); });
     });
     at(6900, () => { sc.classList.add('is-fever'); fv.classList.add('is-hot'); combo.innerHTML = 'FIÈVRE !<small>Tout compte double</small>'; combo.classList.add('is-big', 'is-on'); });
     return 9800;
@@ -4985,10 +5005,9 @@ function tvDrive() {   // le premier du classement prend le volant de son propre
 }
 // Les autres dansent sur le toit ; ils sautent quand ils ont répondu, et on voit qui a trouvé
 function tvCrew(found) {
-  const ps = mpPeople().sort((a, b) => a.joined - b.joined).filter(p => p.id !== TVM.driver).slice(0, 7), n = ps.length, w = n > 5 ? 17 : 20, span = Math.min(64, w * .82 * n);
-  const mood = p => found ? (found.has(p.id) ? 'grin' : 'sad') : 'happy', sig = ps.map(p => p.id + p.skin + mood(p)).join();
-  const box = $('#crew'); if (box.dataset.sig !== sig) { box.dataset.sig = sig; box.innerHTML = ps.map((p, k) => `<span class="cw" data-id="${p.id}" style="left:${(40 - span / 2 + span * (k + .5) / Math.max(1, n) - w / 2).toFixed(1)}%;width:${w}%;--d:${(-k * .23).toFixed(2)}s"><span>${charHTML(window.PompeChar.byId(p.skin), { mood: mood(p) })}</span><b>${esc(p.name)}</b></span>`).join(''); }
-  $$('.cw', box).forEach(e => { const p = MP.players.get(e.dataset.id); e.classList.toggle('is-done', !found && (p?.i || 0) > TVM.round); e.classList.toggle('is-win', !!found?.has(e.dataset.id)); });
+  const ps = mpPeople().sort((a, b) => a.joined - b.joined).filter(p => p.id !== TVM.driver).slice(0, 7), sig = ps.map(p => p.id + p.skin).join(), box = $('#crew');
+  if (box.dataset.sig !== sig) { box.dataset.sig = sig; box.innerHTML = ps.map(p => crewOne(window.PompeChar.byId(p.skin), `<b class="cw-n">${esc(p.name)}</b>`, ` data-id="${p.id}"`)).join(''); crewPlace(box); $$('.cw', box).forEach(e => e.classList.add('is-here')); }
+  $$('.cw', box).forEach(e => { const p = MP.players.get(e.dataset.id); e.classList.toggle('is-done', !found && (p?.i || 0) > TVM.round); e.classList.toggle('is-win', !!found?.has(e.dataset.id)); e.classList.toggle('is-sad', !!found && !found.has(e.dataset.id)); });
 }
 function tvStart(game) {
   MP.inGame = true; TVM.game = game; TVM.round = 0; TVM.shown = -1; TVM.phase = 'play';

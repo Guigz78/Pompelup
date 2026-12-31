@@ -403,7 +403,7 @@ function dressing(sk, S, trunk, out, opts, o, accs, face) {
 }
 function peopleParts(sk, opts = {}) {
   const out = [], accs = opts.accs || sk.acc || {}, S = skullOf(sk), hat = accs.head, hk = hat && (sk.hatLike?.[hat.type] || hat.type), eyes = accs.eyes, w = sk.wear || {}, skin = sk.skinMat || M.skin(sk.skin, sk.armKind), robot = hk === 'robot';
-  const pose = opts.pose || sk.pose || 'stand', prop = opts.drive ? null : w.prop, hands = opts.drive ? ['hold', 'hold'] : (sk.hands || HANDS[pose] || HANDS.stand).slice(); if (HOLDS[prop] === 'mic') hands[1] = 'hold'; if (HOLDS[prop] === 'guitar') hands[0] = hands[1] = 'hold';
+  const pose = opts.pose || sk.pose || 'stand', prop = opts.drive || opts.free ? null : w.prop, hands = opts.drive ? ['hold', 'hold'] : (opts.hands || sk.hands || HANDS[pose] || HANDS.stand).slice();   // free : il pose son micro ou sa guitare if (HOLDS[prop] === 'mic') hands[1] = 'hold'; if (HOLDS[prop] === 'guitar') hands[0] = hands[1] = 'hold';
   const covered = hk && !HAT_KEEPS_HAIR[hk], longHair = ['long', 'fringe', 'bowl', 'braids'].includes(sk.hair), o = { skin, hands, noEar: sk.hair === 'long' || sk.hair === 'fringe' || sk.hair === 'bowl', shaded: (eyes && eyes.type !== 'round' && !eyes.see) || (sk.shaded && !eyes), noBrow: eyes && eyes.type === 'visor', masked: robot, sings: HOLDS[prop] === 'mic' };
   let face = null;
   if (!robot && !sk.headless) {
@@ -512,7 +512,7 @@ function assemble(sk, parts, geos, opts = {}) {
     if (p.at === 'shin' || p.at === 'foot') { put(R.spots[p.at + 0]); put(R.spots[p.at + 1]); } else { const to = R.spots[p.at] || R.spots.body; put(to); if (p.mirror) put(to, true); }
   });
   const first = opts.mood || 'happy'; Object.entries(R.moods).forEach(([k, v]) => { v.visible = k === first; });
-  R.hold = opts.drive ? null : sk.hold || HOLDS[sk.wear?.prop] || null; g.userData.human = true; [sk.kind, sk.kind === 'human' ? sk.costume || sk.id : ''].forEach(k => AFTER[k]?.(g, R, sk, opts)); return g;
+  R.hold = opts.drive || opts.free ? null : sk.hold || HOLDS[sk.wear?.prop] || null; g.userData.human = true; [sk.kind, sk.kind === 'human' ? sk.costume || sk.id : ''].forEach(k => AFTER[k]?.(g, R, sk, opts)); return g;
 }
 const build = (sk, opts = {}) => { const parts = partsOf(sk, opts); return assemble(sk, parts, parts.map(p => K.sculpt(p.f, p.box, p.h, p.paint)), opts); };
 
@@ -537,6 +537,8 @@ const DANCES = {
   scratch: b => { const s = si(b * 2), k = hit(b); return { dip: .04 * k, body: [.1, .06 * si(b / 2), 0], head: [.09 * k, .1 * si(b / 2), -.07], hL: [-.42 + .07 * s, .98, .74, .1, .9, -.5, 1], hR: [.46, .98 + .03 * k, .74, -.1, .9, -.5, 1] }; },
   strum: b => { const s = flip(b), k = hit(b); return { dip: .05 * k, hip: .05 * s, turn: .12 * s, body: [-.05 + .07 * k, .1, -.04], head: [.1 * k - .03, -.08, .06 * s], fl: s > 0 ? .04 * (1 - k) : 0, fr: s < 0 ? .04 * (1 - k) : 0 }; },
   victory: b => { const u = abs(si(b)), k = hit(b), sp = step(1, 2, b % 4); return { y: .5 * u, dip: .17 * max(0, k - .55) / .45, turn: sp * PI * 2, body: [-.06 * u, 0, 0], head: [-.08 * u, 0, 0], L: [1.98, .05, 0], R: [1.98, .05, 0] }; },
+  // auto-stop : pouce vers la route, impatient
+  stop: b => { const k = hit(b), s = si(b); return { y: .07 * (1 - k), dip: .05 * k, hip: .05 * s, body: [-.02, .16, -.06 - .03 * s], head: [.05 * k - .05, .16, .1 + .04 * s], hL: [-1.12 - .05 * k, .98 + .1 * k, .4, 0, 1, -.1, 1], R: [.14, -.2 * s, 0], fl: s > .2 ? .07 * (1 - k) : 0 }; },
   sad: b => ({ dip: .05, body: [.09, 0, .02 * si(b / 4)], head: [.13 + .02 * si(b / 4), .08 * si(b / 6), .04], L: [.02, .12, 0], R: [.02, .12, 0] }),
 };
 // Au repos, chacun garde sa pose à lui et respire (le « coucou » agite la main, le chanteur se balance)

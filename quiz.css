@@ -3168,16 +3168,36 @@ body.has-sv { overflow: hidden; }
 /* l'auto-stoppeur au bord de la route, puis sur le toit */
 .hiker { position: absolute; right: 0; bottom: 4%; z-index: 6; width: 37%; height: 63%; animation: hk-in .8s .25s cubic-bezier(.2, 1.2, .4, 1) both; pointer-events: none; }
 .hiker[hidden] { display: none; }
-.hk-in { position: absolute; inset: 0; animation: hk-hop 1.07s ease-in-out infinite; transform-origin: 50% 100%; } .hk-in .char { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; filter: drop-shadow(0 5px 3px rgba(20,8,50,.35)); }
-.hk-sign { position: absolute; left: 50%; bottom: 96%; padding: 5px 10px; border-radius: 8px; border: 2px solid #8A5A33; background: #E8BE86; color: #4A2A10; font: 800 14px/1.1 var(--display); white-space: nowrap; transform: translateX(-56%) rotate(-5deg); box-shadow: 0 3px 0 rgba(74,42,16,.4); }
+.hk-in { position: absolute; inset: 0; animation: hk-hop calc(2 * var(--beat, .536s)) ease-in-out infinite; transform-origin: 50% 96%; } .hk-in img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; }
+.th { position: absolute; inset: 0; } .th img + img { opacity: 0; animation: th calc(2 * var(--beat, .536s)) step-end infinite; } .th img:first-child { animation: th calc(2 * var(--beat, .536s)) calc(-1 * var(--beat, .536s)) step-end infinite; } @keyframes th { 0% { opacity: 0; } 50% { opacity: 1; } }
+.hk-shade { position: absolute; left: 14%; right: 14%; bottom: -1%; height: 7%; border-radius: 50%; background: radial-gradient(closest-side, rgba(20,8,50,.5), transparent); }
+.hk-sign { position: absolute; left: 50%; bottom: 97%; padding: 5px 10px; border-radius: 8px; border: 2px solid #8A5A33; background: #E8BE86; color: #4A2A10; font: 800 14px/1.1 var(--display); white-space: nowrap; transform: translateX(-56%) rotate(-5deg); box-shadow: 0 3px 0 rgba(74,42,16,.4); animation: hk-sign calc(2 * var(--beat, .536s)) ease-in-out infinite; }
 .is-hike .bus { margin-left: calc(var(--bw, 360px) * -.6); }
 @keyframes hk-in { from { transform: translateX(130%); } }
-@keyframes hk-hop { 0%, 100% { transform: rotate(-3deg); } 25% { transform: translateY(-5%); } 50% { transform: rotate(4deg); } 75% { transform: translateY(-5%); } }
-.hiker.is-bye { animation: hk-bye 1.4s ease-in forwards; } .hiker.is-bye .hk-sign { display: none; } .hiker.is-bye .hk-in { animation: none; }
-@keyframes hk-bye { 0%, 30% { transform: none; opacity: 1; } 100% { transform: translateX(-20%); opacity: 0; } }
-.rider { position: absolute; left: 34%; bottom: 65%; width: 29%; height: 38%; z-index: 5; pointer-events: none; } .rider[hidden] { display: none; }
-.rider span { position: absolute; inset: 0; animation: in-dance .96s ease-in-out infinite; transform-origin: 50% 100%; } .rider .char { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; filter: drop-shadow(0 4px 3px rgba(20,8,50,.35)); }
-.is-fail .rider span { animation: none; }
+@keyframes hk-hop { 0%, 50%, 100% { transform: scale(1.03, .96); } 25% { transform: scale(.98, 1.03) rotate(-1.5deg); } 75% { transform: scale(.98, 1.03) rotate(1.5deg); } }
+@keyframes hk-sign { 0%, 100% { transform: translateX(-56%) rotate(-6deg); } 50% { transform: translateX(-56%) rotate(-2deg) translateY(-3px); } }
+.hiker.is-bye { animation: hk-bye 1.7s ease-in forwards; } .hiker.is-bye .hk-sign { display: none; } .hiker.is-bye .hk-in { animation: hk-non .5s ease-in-out 2; }
+@keyframes hk-non { 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
+@keyframes hk-bye { 0%, 48% { transform: none; } 100% { transform: translateX(125%); } }
+/* danseurs : une planche de 6 × 4 images (20 de danse, 4 de coup de mou, voir SHEET dans stage3d.js), défilée au tempo de la chanson */
+.dz { position: relative; display: block; width: 100%; aspect-ratio: 172 / 194; }
+.dz > i { position: absolute; inset: 0; background: 0 0/600% 400% no-repeat; animation: dz calc(var(--n, 2) * var(--beat, .536s)) step-end infinite; }
+.dz.is-img .char { position: absolute; left: 0; bottom: 3%; width: 100%; height: 84%; object-fit: contain; object-position: 50% 100%; animation: in-dance calc(2 * var(--beat, .536s)) ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes dz { 0.0% { background-position: 0.0% 0.0%; } 5.0% { background-position: 20.0% 0.0%; } 10.0% { background-position: 40.0% 0.0%; } 15.0% { background-position: 60.0% 0.0%; } 20.0% { background-position: 80.0% 0.0%; } 25.0% { background-position: 100.0% 0.0%; } 30.0% { background-position: 0.0% 33.333%; } 35.0% { background-position: 20.0% 33.333%; } 40.0% { background-position: 40.0% 33.333%; } 45.0% { background-position: 60.0% 33.333%; } 50.0% { background-position: 80.0% 33.333%; } 55.0% { background-position: 100.0% 33.333%; } 60.0% { background-position: 0.0% 66.667%; } 65.0% { background-position: 20.0% 66.667%; } 70.0% { background-position: 40.0% 66.667%; } 75.0% { background-position: 60.0% 66.667%; } 80.0% { background-position: 80.0% 66.667%; } 85.0% { background-position: 100.0% 66.667%; } 90.0% { background-position: 0.0% 100.0%; } 95.0% { background-position: 20.0% 100.0%; } }
+@keyframes dz-sad { 0.0% { background-position: 40.0% 100.0%; } 25.0% { background-position: 60.0% 100.0%; } 50.0% { background-position: 80.0% 100.0%; } 75.0% { background-position: 100.0% 100.0%; } }
+/* l'équipage, debout sur la piste du toit (repères : PISTE, scripts/scenes3d.js) */
+.crew { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.has-crew .host-bubble.is-pop:not(.is-ask) { animation: bubble-pop .35s var(--ease-back), bubble-off .4s 2.3s ease-in forwards; } @keyframes bubble-off { to { opacity: 0; transform: scale(.85); } }   /* la bulle s'efface : on voit danser les passagers */
+.cw { position: absolute; left: var(--x, 48%); bottom: 64.4%; width: 25.96%; margin-left: -12.98%; z-index: 2; transform-origin: 50% 93%; transition: left .5s cubic-bezier(.3, 1.3, .5, 1); } .cw.is-back { z-index: 1; width: 24.2%; margin-left: -12.1%; bottom: 65.4%; }
+.cw-in { display: block; transform-origin: 50% 58%; }
+.is-boost .cw-in { animation: cw-hop .32s cubic-bezier(.3, 0, .6, 1) 3; } .is-boost .cw:nth-child(2n) .cw-in { animation-delay: .1s; } @keyframes cw-hop { 50% { transform: translateY(-16%) scale(.97, 1.05); } }
+.is-fail .cw .dz > i, .cw.is-sad .dz > i { animation: dz-sad 1.7s step-end infinite; } .is-fail .dz.is-img .char { animation: none; }
+.is-fever .cw .dz > i { animation-duration: calc(var(--n, 2) * var(--beat, .536s) * .62); }
+.cw-tag { position: absolute; left: 50%; top: 98%; display: flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 99px; background: #fff; color: var(--ink); font: 900 14px/1.15 var(--text); white-space: nowrap; box-shadow: 0 3px 0 rgba(42,27,77,.25); opacity: 0; transform: translateX(-50%); } .cw-tag .coin { width: 15px; height: 15px; margin-left: 2px; }
+.is-here > .cw-tag { animation: cw-tag 2.3s cubic-bezier(.3, 1.5, .5, 1) both; } @keyframes cw-tag { 0% { opacity: 0; transform: translateX(-50%) scale(.3); } 12%, 82% { opacity: 1; transform: translateX(-50%); } 100% { opacity: 0; transform: translateX(-50%) translateY(30%); } }
+.cw-dust { position: absolute; left: 50%; bottom: 3%; width: 16%; aspect-ratio: 1; border-radius: 50%; background: rgba(255,248,232,.9); animation: cw-dust .6s ease-out both; } @keyframes cw-dust { 0% { transform: translate(-50%, 0) scale(.3); opacity: .95; } 100% { transform: translate(calc(-50% + (var(--k) - 2.5) * 62%), calc(-34% - 14% * var(--k))) scale(1.15); opacity: 0; } }
+/* sur le camping-car garé (accueil, résultats), les repères changent un peu */
+.cp-bus .cw { bottom: 66.3%; width: 29.1%; margin-left: -14.55%; left: calc(var(--x, 48%) * 1.09 - 6.2%); } .cp-bus .cw.is-back { width: 27.2%; margin-left: -13.6%; bottom: 67.3%; }
 /* Survie : les roues de secours */
 .lives { display: inline-flex; gap: 2px; } .lives[hidden] { display: none; }
 .lives img { width: 28px; height: 28px; transition: filter .3s; } .lives img.is-lost { animation: roue-perdue .8s ease-in forwards; } .lives img.is-back { animation: pop-in .5s var(--ease-back); }
@@ -3259,7 +3279,6 @@ body.has-sv { overflow: hidden; }
 .res-scene .res-char > .char { transform: translateY(-5%) scale(1.03); }
 .res-scene .hm-char::before { bottom: 10.5%; width: min(82%, 220px); aspect-ratio: 5; background: radial-gradient(closest-side, rgba(30,14,50,.5), transparent); box-shadow: none; }
 .res-scene.no-award .res-char { left: 50%; }
-.res-rider { position: absolute; left: 30%; bottom: 58%; width: 23%; height: 32%; transform: translateX(-50%); z-index: 1; animation: in-dance .96s ease-in-out infinite; } .res-rider:empty { display: none; } .res-rider .char { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; }
 .res-award { position: absolute; left: 4.5%; bottom: 7%; width: 42%; max-width: 190px; z-index: 3; animation: aw-in .7s .35s cubic-bezier(.2, 1.5, .4, 1) both; }
 @keyframes aw-in { from { transform: scale(2.6) rotate(-60deg); opacity: 0; } }
 .res-title { position: relative; z-index: 4; margin-top: -12px; font-size: 37px; white-space: nowrap; }
@@ -3289,7 +3308,7 @@ body.has-sv { overflow: hidden; }
 #tv-tw { inset: 12vh 26vw 6vh 4vw; border-radius: 4vh; z-index: 20; gap: 3vh; } #tv-tw .tw-t { font-size: 11vh; } #tv-tw .tw-win { width: 60%; height: 15vh; border-width: 1vh; border-radius: 3vh; } #tv-tw .tw-reel > span { height: 13vh; font-size: 7vh; gap: 2vh; } #tv-tw .tw-reel .ico { flex-basis: 9vh; width: 9vh; height: 9vh; padding: 1.6vh; } #tv-tw.is-spin .tw-reel { transform: translateY(calc(var(--n) * -13vh)); } #tv-tw .tw-d em { font-size: 4.4vh; } #tv-tw .tw-d i { font-size: 3.8vh; padding: 1vh 3vh; }
 .tv-twist { display: inline-flex; align-items: center; gap: 1.4vh; margin: 0 auto 1vh; padding: 1vh 3vh 1vh 2vh; border-radius: 99px; background: var(--c); color: #fff; font: 800 3.6vh var(--text); } .tv-twist .ico { width: 4.6vh; height: 4.6vh; }
 @media (max-height: 700px) { .tw { gap: 7px; } .tw-t { font-size: 29px; } .combo.is-big { font-size: 38px; } }
-@media (prefers-reduced-motion: reduce) { .rd-disco i, .bus-fire i, .hk-in, .rider span, .tw::before, .aw-rays { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .rd-disco i, .bus-fire i, .hk-in, .th img, .dz > i, .tw::before, .aw-rays { animation: none !important; } }
 .tw-or .rd-fx { z-index: 0; }
 
 /* ================= LA TÉLÉ : le campement entre les parties, la route en plein écran ================= */
@@ -3303,11 +3322,11 @@ body.has-sv { overflow: hidden; }
 .tv-road .speaker, .tv-road .timer-num, .tv-road .ring, .tv-road .stage-status, .tv-road .tw, .tv-road .tw-tag, .tv-road .combo { display: none !important; }
 .tv-road .host-bubble { left: 50%; right: auto; top: 25%; max-width: 17.5vw; padding: 1.4vh 1.6vw; border-radius: 3vh; font-size: 3vh; text-wrap: balance; } .tv-road .host-bubble::before { left: 12%; }
 .tv-road .pf { width: 6vh; height: 6vh; }
-.crew { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
-.cw { position: absolute; bottom: 65%; height: 34%; } .cw > span { position: absolute; inset: 0; animation: in-dance .96s var(--d) ease-in-out infinite; transform-origin: 50% 100%; } .cw .char { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; filter: drop-shadow(0 .6vh .4vh rgba(20,8,50,.4)); }
-.cw > b { position: absolute; left: 50%; bottom: 82%; padding: .5vh 1.4vh; border-radius: 99px; background: rgba(20,8,50,.72); color: #fff; font: 800 2.2vh/1.2 var(--text); white-space: nowrap; transform: translateX(-50%); }
-.cw:nth-child(even) > b { bottom: 97%; } .crew:has(.cw:nth-child(6)) .cw > b { font-size: 1.9vh; padding: .4vh 1.1vh; }
-.cw.is-done > b { background: #58CC02; } .cw.is-done > b::after { content: ' ✓'; } .cw.is-win > span { animation: crew-jump .5s ease-in-out infinite; }
+#rp-k .coin { width: 14px; height: 14px; vertical-align: -2px; }
+/* télé : le nom de chacun au-dessus de sa tête */
+.cw-n { position: absolute; left: 50%; bottom: 89%; padding: .5vh 1.4vh; border-radius: 99px; background: rgba(20,8,50,.72); color: #fff; font: 800 2.2vh/1.2 var(--text); white-space: nowrap; transform: translateX(-50%); }
+.cw:nth-child(even) > .cw-n { bottom: 103%; } .crew:has(.cw:nth-child(6)) .cw-n { font-size: 1.9vh; padding: .4vh 1.1vh; }
+.cw.is-done > .cw-n { background: #58CC02; } .cw.is-done > .cw-n::after { content: ' ✓'; } .cw.is-win .cw-in { animation: crew-jump .5s ease-in-out infinite; }
 @keyframes crew-jump { 0%, 100% { transform: none; } 50% { transform: translateY(-26%) scale(1.04, .98); } }
 .tv-main { z-index: 2; } .tv-round, .tv-board { background: rgba(27,16,51,.74); }
 .tv[data-phase="lobby"] .tv-board, .tv[data-phase="end"] .tv-board, .tv:not([data-phase]) .tv-board { display: none; }
