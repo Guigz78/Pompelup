@@ -9,7 +9,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const ico = (n, c) => window.ico(n, c);
 const LOGO_SRC = 'assets/logo.svg';
-const SONGS = window.SONGS || [];
+const SONGS = (window.SONGS || []).filter(s => !s.q);   // films, jeux et dessins animés : affichés une fois leurs extraits vérifiés
 const SONG = new Map(SONGS.map(s => [s.id, s]));
 const REDUCED = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

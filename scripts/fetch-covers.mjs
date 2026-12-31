@@ -64,8 +64,39 @@ function best(list, song, title, artist, extra = () => '') {
   const rank = x => (ttl(title(x)) === ttl(song.title) ? 2 : 0) + (/live|remix|edit|version|acoustic|demo|karaoke/i.test(`${title(x)} ${extra(x)}`) ? 0 : 1);
   return ok.sort((p, q) => rank(q) - rank(p))[0] || null;
 }
+// Films, jeux vidéo, dessins animés : on cherche les morceaux listés dans « q » ([titre, interprète, mot obligatoire]).
+// « * » = interprète libre : le titre du morceau ou de l'album doit alors citer l'œuvre (ou le mot obligatoire).
+const BAD_THEME = /karaoke|tribute|in the style|made famous|originally performed|8 bit|workout|sing along|backing track|ringtone|music box|for kids|lofi|lo fi|trap remix|sped up|slowed|nightcore|reprise des|epic version|hits studio|chillhop|jazz version|metal version|meditation|sleep/;
+const STOP = new Set(['les', 'des', 'une', 'the', 'and', 'dans', 'pour', 'avec', 'sur', 'qui', 'serie', 'tele', 'dessin', 'anime', 'film']);
+function themeOk(track, artist, album, [want, who, must], song) {
+  const text = ` ${norm2(track)} ${norm2(album)} `, a = ` ${norm2(track)} `, b = norm2(want);
+  if (BAD_THEME.test(text + norm2(artist))) return 0;
+  const exact = ttl(track) === ttl(want) || similarity(ttl(track), ttl(want)) >= .88;
+  if (!exact && !a.includes(` ${b} `)) return 0;
+  if (must && !text.includes(must)) return 0;
+  if (who === '*') {
+    const words = norm2(song.title).split(' ').filter(w => w.length > 2 && !STOP.has(w));
+    const cites = words.length && words.filter(w => text.includes(w)).length >= Math.ceil(words.length * .6);
+    if (!must && !cites && b.split(' ').length < 3) return 0;
+  } else if (!artistOk(artist, { artist: who }) && !norm2(artist).includes(norm2(who))) return 0;
+  return (exact ? 4 : 1) + (/live|remix|edit|version|acoustic|demo|cover|piano|instrumental/i.test(`${track} ${album}`) ? 0 : 2) + (/soundtrack|bande originale|motion picture|generique/i.test(norm2(album)) ? 1 : 0);
+}
+const norm2 = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const bestTheme = (list, song, q, track, artist, album) => list.map(x => [themeOk(track(x), artist(x), album(x), q, song), x]).filter(x => x[0]).sort((p, q2) => q2[0] - p[0])[0]?.[1] || null;
+const themeTerm = (song, [want, who, must]) => who === '*' ? (norm2(want).includes(norm2(song.title)) ? want : `${want} ${must || song.title}`) : `${want} ${who}${must ? ` ${must}` : ''}`;
+async function deezerTheme(song) {
+  for (const q of song.q) {
+    const d = await getJSON(`https://api.deezer.com/search?q=${encodeURIComponent(themeTerm(song, q).replace(/[^\p{L}\p{N} '&-]/gu, ' '))}&limit=25`);
+    if (!d) return { error: true };
+    const t = bestTheme((d.data || []).filter(x => x.preview), song, q, x => x.title, x => x.artist?.name || '', x => x.album?.title || '');
+    if (t?.album?.md5_image) return t;
+    await sleep(120);
+  }
+  return null;
+}
 // Renvoie le morceau Deezer vérifié, null si introuvable, { error: true } si Deezer n'a pas répondu
 async function deezerMatch(song) {
+  if (song.q) return deezerTheme(song);
   for (const q of [`artist:"${song.artist}" track:"${song.title}"`, `${song.title} ${song.artist}`]) {
     const d = await getJSON(`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=15`);
     if (!d) return { error: true };
@@ -81,13 +112,14 @@ const itCache = new Map();
 async function itunesTrack(song) {
   if (itCache.has(song.id)) return itCache.get(song.id);
   const clean = song.title.replace(/\(.*?\)|\[.*?\]/g, '').trim();
-  const queries = [['fr', `${clean} ${song.artist}`], ['us', `${clean} ${song.artist}`], ['fr', clean]];
+  const queries = song.q ? song.q.map(q => ['fr', themeTerm(song, q), q]) : [['fr', `${clean} ${song.artist}`], ['us', `${clean} ${song.artist}`], ['fr', clean]];
   let t = null, failed = false;
-  for (const [country, term] of queries) {
+  for (const [country, term, q] of queries) {
     const d = await getJSON(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=song&limit=25&country=${country}`);
     await sleep(3500);   // ~17 requêtes/min, sous la limite d'iTunes
     if (!d) { failed = true; break; }
-    t = best((d.results || []).filter(x => x.previewUrl), song, x => x.trackName, x => x.artistName || '', x => x.collectionName || '');
+    const list = (d.results || []).filter(x => x.previewUrl);
+    t = q ? bestTheme(list, song, q, x => x.trackName, x => x.artistName || '', x => x.collectionName || '') : best(list, song, x => x.trackName, x => x.artistName || '', x => x.collectionName || '');
     if (t) break;
   }
   const res = t ? { track: t } : failed ? { error: true } : { track: null };
@@ -110,7 +142,7 @@ async function worker() {
     const s = todo[i++];
     const d = await deezerMatch(s);
     if (d?.error) { await sleep(300); continue; }   // pas de réponse : on retentera au prochain passage
-    if (d) { out[s.id] = `d:${d.album.md5_image}`; meta.covers[s.id] = { a: d.artist?.name, t: d.title, src: 'deezer', dz: d.id, pv: !!d.preview }; found++; }
+    if (d) { out[s.id] = `d:${d.album.md5_image}`; meta.covers[s.id] = { a: d.artist?.name, t: d.title, src: 'deezer', dz: d.id, pv: !!d.preview, ...(s.q && { al: d.album?.title }) }; found++; }
     else coverMiss.add(s.id);
     await sleep(150);
   }
@@ -150,8 +182,10 @@ for (const s of ptodo) {
   const t = r.track;
   if (t?.previewUrl) {
     pout[s.id] = t.previewUrl.startsWith(PREFIX) ? t.previewUrl.slice(PREFIX.length) : t.previewUrl;
-    meta.previews[s.id] = { a: t.artistName, t: t.trackName };
+    meta.previews[s.id] = { a: t.artistName, t: t.trackName, ...(s.q && { al: t.collectionName }) };
     pn++;
+    // Un thème garde la pochette du disque qu'on entend
+    if (s.q && t.artworkUrl100) { out[s.id] = t.artworkUrl100.replace('100x100bb', '600x600bb'); coverMiss.delete(s.id); if (!meta.covers[s.id]?.dz) meta.covers[s.id] = { a: t.artistName, t: t.trackName, src: 'itunes' }; }
     if (coverMiss.has(s.id) && t.artworkUrl100) { out[s.id] = t.artworkUrl100.replace('100x100bb', '600x600bb'); meta.covers[s.id] = { a: t.artistName, t: t.trackName, src: 'itunes' }; coverMiss.delete(s.id); }
   } else if (meta.covers[s.id]?.dz && meta.covers[s.id].pv) {
     // iTunes ne l'a pas, Deezer oui : on garde l'identifiant du morceau vérifié, l'appli
