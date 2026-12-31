@@ -1,5 +1,5 @@
 /* Pompelup — extraits audio iTunes (généré par scripts/fetch-covers.mjs, ne pas éditer) */
-/* Chemin relatif à https://audio-ssl.itunes.apple.com/itunes-assets/ sauf URL complète. 1260/1261 titres. */
+/* Chemin relatif à https://audio-ssl.itunes.apple.com/itunes-assets/ sauf URL complète. 1259/1259 titres. */
 window.PREVIEWS = {
 "s1":"AudioPreview221/v4/b0/36/9c/b0369c24-5047-1f93-a228-64ecec779cdc/mzaf_17479720470163953122.plus.aac.p.m4a",
 "s54":"AudioPreview221/v4/6a/f1/9e/6af19e76-a475-2837-db0a-60d29f74ace6/mzaf_9899031328948492518.plus.aac.p.m4a",
@@ -1010,6 +1010,7 @@ window.PREVIEWS = {
 "f74":"AudioPreview211/v4/1d/c9/d2/1dc9d264-f22f-d4f1-2070-fb50ae2c2dda/mzaf_9813979832603170737.plus.aac.p.m4a",
 "f75":"AudioPreview211/v4/5c/7a/93/5c7a9372-62af-23b8-e8d0-f7e82dd3875a/mzaf_50452743001158593.plus.aac.p.m4a",
 "f76":"AudioPreview211/v4/21/af/b6/21afb676-d30b-c653-07ba-063f33c62777/mzaf_9752066553228610988.plus.aac.p.m4a",
+"f77":"AudioPreview115/v4/8e/31/e6/8e31e6b5-cbc1-5b2d-54e2-f78c9e16e9c2/mzaf_16436393311508699319.plus.aac.p.m4a",
 "f80":"AudioPreview221/v4/62/54/5e/62545ee7-29dc-5b25-345a-976d2be8ad6e/mzaf_13593239243179866678.plus.aac.p.m4a",
 "f81":"AudioPreview221/v4/cf/f8/0a/cff80a26-f0d2-9019-62b3-bbbaf78a0c38/mzaf_13585662917777333120.plus.aac.p.m4a",
 "f82":"AudioPreview221/v4/75/6a/54/756a5431-3824-52e1-3c0a-c2846b6e0df4/mzaf_13915807686240340827.plus.aac.p.m4a",
@@ -1146,7 +1147,6 @@ window.PREVIEWS = {
 "j65":"AudioPreview221/v4/dc/86/32/dc8632da-ea23-9267-5842-34095ddd7e9e/mzaf_1801736116672986428.plus.aac.p.m4a",
 "j66":"AudioPreview221/v4/3d/c7/7d/3dc77d7c-c715-20ef-989e-29555dfb5c88/mzaf_3714860661367889417.plus.aac.p.m4a",
 "j67":"AudioPreview211/v4/a8/9e/8d/a89e8da1-4f7c-3c6f-1e3c-82d26362ad98/mzaf_18159634360288290858.plus.aac.p.m4a",
-"j68":"AudioPreview211/v4/5a/34/c9/5a34c9e1-792a-8b33-c567-253eefba9c21/mzaf_17500590140380960961.plus.aac.p.m4a",
 "j69":"AudioPreview211/v4/b6/94/97/b694974d-fb6a-7d85-dba7-a30c84dd5a6e/mzaf_12748562435825807030.plus.aac.p.m4a",
 "j70":"AudioPreview211/v4/b4/48/7d/b4487de4-2e8d-f73c-9689-ef10bcbb21a7/mzaf_6374804934266016585.plus.aac.p.m4a",
 "j71":"AudioPreview125/v4/92/63/dc/9263dcea-6e5a-9b32-82c1-c81a0b0e0b39/mzaf_11978316200328184749.plus.aac.p.m4a",

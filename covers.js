@@ -1,5 +1,5 @@
 /* Pompelup — vraies pochettes d'album (généré par scripts/fetch-covers.mjs, ne pas éditer) */
-/* « d:<md5> » = pochette Deezer, sinon URL iTunes. 1260/1261 titres. */
+/* « d:<md5> » = pochette Deezer, sinon URL iTunes. 1259/1259 titres. */
 window.COVERS = {
 "s1":"d:59f021fcf55435026bd3f1a18eacc94f",
 "s54":"d:4aa68bcb9d7f8e687cf1bbb4c44ac47b",
@@ -1010,6 +1010,7 @@ window.COVERS = {
 "f74":"https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/5b/2b/95/5b2b95ba-276e-b57f-8f2c-45059c281fb0/mzi.khdhtdfc.jpg/600x600bb.jpg",
 "f75":"https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/74/0d/94/740d9464-ef6c-6db0-5617-ffee13f43cd0/603497870356.jpg/600x600bb.jpg",
 "f76":"https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/52/79/15/52791571-e98d-c48c-621a-6f3680acbac1/00008811183622.rgb.jpg/600x600bb.jpg",
+"f77":"https://is1-ssl.mzstatic.com/image/thumb/Features/47/3d/eb/dj.skrcwudv.jpg/600x600bb.jpg",
 "f80":"https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/ff/df/d9/ffdfd915-749b-85d1-d63b-158d9c197927/5099909117358.jpg/600x600bb.jpg",
 "f81":"https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/03/1b/a8/031ba803-7ca2-913c-06f4-3df9505db942/4250783604766_cover.jpg/600x600bb.jpg",
 "f82":"https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/be/d5/f2/bed5f298-0a82-69b9-22a4-76b77d5f8d1d/cover.jpg/600x600bb.jpg",
@@ -1146,7 +1147,6 @@ window.COVERS = {
 "j65":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/6d/a0/85/6da08553-7958-efc1-6f9b-d59e055c323c/cover.jpg/600x600bb.jpg",
 "j66":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/34/d4/b1/34d4b1cd-8c65-0006-368b-4ee5b7bd28e1/859741990176_cover.jpg/600x600bb.jpg",
 "j67":"https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/b4/22/5d/b4225d9a-14aa-8695-8878-467a31a20bc0/889326158394_Cover.jpg/600x600bb.jpg",
-"j68":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/69/43/ec/6943ec17-d08a-de1c-6313-9e2be6e0a9a6/199999414001.png/600x600bb.jpg",
 "j69":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/a6/43/ea/a643ea33-168b-1e9e-38de-cbb79cb564f1/047875729971_cover.jpg/600x600bb.jpg",
 "j70":"https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/6d/73/36/6d7336f4-a1e6-aef7-a4d8-b989d30d2b51/047875863026_cover.jpg/600x600bb.jpg",
 "j71":"https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/d0/4f/ec/d04fecf2-c4f1-28e4-f27b-6625997bea3b/780163571622.jpg/600x600bb.jpg",
