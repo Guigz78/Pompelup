@@ -1,5 +1,5 @@
 /* Pompelup — vraies pochettes d'album (généré par scripts/fetch-covers.mjs, ne pas éditer) */
-/* « d:<md5> » = pochette Deezer, sinon URL iTunes. 1380/1381 titres. */
+/* « d:<md5> » = pochette Deezer, sinon URL iTunes. 1380/1380 titres. */
 window.COVERS = {
 "s1":"d:59f021fcf55435026bd3f1a18eacc94f",
 "s54":"d:4aa68bcb9d7f8e687cf1bbb4c44ac47b",
@@ -1300,6 +1300,7 @@ window.COVERS = {
 "p38":"https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/09/c5/0e/09c50ebf-2f8a-055b-3f57-ecce12f8f1c9/26UMGIM11002.rgb.jpg/600x600bb.jpg",
 "p39":"https://is1-ssl.mzstatic.com/image/thumb/Music49/v4/ea/80/4d/ea804df7-8f90-3d01-13ef-bca6d4e3cbb7/5037880005639_1.jpg/600x600bb.jpg",
 "p40":"https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/55/39/ca/5539caf8-333e-5ad2-06ca-eaf5d84cd264/mzm.nmxwulyo.jpg/600x600bb.jpg",
+"p41":"d:1e7e3546ff277696423ea3fa8c499b2b",
 "p42":"https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/16/9d/87/169d87fe-76ee-1c50-d186-14ac71ab237e/886443610538.jpg/600x600bb.jpg",
 "p43":"https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/15/c6/56/15c656e9-11be-8b23-5dbb-1a7eb6f9e4a4/075679957283.jpg/600x600bb.jpg",
 "p44":"https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/c1/05/54/c105548a-9e3b-071f-05a8-01bc689c1b37/634904164768.png/600x600bb.jpg",
