@@ -115,26 +115,26 @@ const flatURL = sk => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(f
 
 function keyOf(sk, opts) {
   const a = mergeAccs(sk, opts.accs);
-  return JSON.stringify([sk.id || '', sk.kind || sk.shape, sk.color || sk.top, opts.mood || 'happy', opts.head ? 1 : opts.lying ? 2 : opts.sit ? 3 : 0, opts.pose || '', Object.keys(a).sort().map(k => a[k] && (a[k].id || a[k].type + a[k].color))]);
+  return JSON.stringify([sk.id || '', sk.kind || sk.shape, sk.color || sk.top, opts.mood || 'happy', opts.head ? 1 : opts.lying ? 2 : opts.drive ? (opts.press ? 5 : 4) : opts.sit ? 3 : 0, opts.pose || '', Object.keys(a).sort().map(k => a[k] && (a[k].id || a[k].type + a[k].color))]);
 }
 // Images déjà prêtes (skins.js + assets/skins) : affichage immédiat, aucun calcul 3D sur le téléphone.
 // Elles servent pour la tenue d'origine, content, ravi ou triste ; le reste (accessoires, assis…) est calculé.
 const PRE = window.PompeSkins || null, tag = a => a ? a.id || a.type + a.color : '', SUF = { happy: '', grin: 'g', sad: 's' };
 function ready(sk, opts) {
-  if (!PRE || !PRE.ids.includes(sk.id) || opts.sit || opts.lying || opts.pose || opts.dance || opts.turn != null || !((opts.mood || 'happy') in SUF)) return null;
+  if (!PRE || !PRE.ids.includes(sk.id) || (opts.sit && !opts.drive) || opts.lying || opts.pose || opts.dance || opts.turn != null || !((opts.mood || 'happy') in SUF)) return null;
   const base = sk.acc || {}, a = mergeAccs(sk, opts.accs);
   if (sk.kind === 'human') for (const k of Object.keys(Object.assign({}, a, base))) if (tag(a[k]) !== tag(base[k])) return null;
-  const x = (opts.head ? 'h' : '') + SUF[opts.mood || 'happy'];
+  const x = opts.drive ? 'c' + (opts.press ? 'p' : SUF[opts.mood || 'happy']) : (opts.head ? 'h' : '') + SUF[opts.mood || 'happy'];
   return `${PRE.dir}${sk.id}${x ? '-' + x : ''}.webp?v=${PRE.v}`;
 }
 // Sans 3D : l'image prête dans la tenue d'origine, sinon la silhouette plate
-const planB = (sk, o = {}) => ready(sk, { head: o.head, mood: o.mood in SUF ? o.mood : 'happy' }) || flatURL(sk);
+const planB = (sk, o = {}) => ready(sk, { head: o.head, drive: o.drive, press: o.press, mood: o.mood in SUF ? o.mood : 'happy' }) || flatURL(sk);
 // Accessoire présenté sur un mannequin (image prête)
 const accHTML = a => PRE?.acc?.includes(a.id) ? `<img class="char char3d is-ready" src="${PRE.dir}acc-${a.id}.webp?v=${PRE.v}" alt="${a.name}" draggable="false">` : html(SKINS[0], { head: a.slot !== 'neck', accs: { [a.slot]: a } });
 const altOf = sk => String(sk.name || '').replace(/"/g, '&quot;');
 function html(sk, opts = {}) {
   const url = ready(sk, opts);
-  if (url) return `<img class="char char3d is-ready${opts.head ? ' char-head' : ''}" src="${url}" alt="${altOf(sk)}" draggable="false" data-pre="${sk.id}|${opts.mood || 'happy'}|${opts.head ? 1 : ''}" onerror="PompeChar.fix(this)">`;
+  if (url) return `<img class="char char3d is-ready${opts.head ? ' char-head' : ''}${opts.drive ? ' char-cab' : ''}" src="${url}" alt="${altOf(sk)}" draggable="false" data-pre="${sk.id}|${opts.mood || 'happy'}|${opts.drive ? opts.press ? 'p' : 'c' : opts.head ? 1 : ''}" onerror="PompeChar.fix(this)">`;
   return draw(sk, opts);
 }
 function draw(sk, opts = {}) {
@@ -145,13 +145,17 @@ function draw(sk, opts = {}) {
 // Image introuvable (hors ligne…) : on la calcule sur place
 function fix(img) {
   const [id, mood, h] = (img.dataset.pre || '').split('|'), sk = SKINS.find(s => s.id === id); img.onerror = null;
-  if (sk) { const t = document.createElement('template'); t.innerHTML = draw(sk, { head: !!h, mood }); img.replaceWith(t.content.firstChild); }
+  if (sk) { const t = document.createElement('template'); t.innerHTML = draw(sk, h === 'c' || h === 'p' ? { drive: true, sit: true, press: h === 'p', mood } : { head: !!h, mood }); img.replaceWith(t.content.firstChild); }
 }
 // Personnage vivant (3D en direct) posé par-dessus l'image fixe de « host »
 const live = (host, sk, opts = {}) => window.Pompe3D?.live ? window.Pompe3D.live(host, sk, Object.assign({}, opts, { accs: mergeAccs(sk, opts.accs) })) : null;
 
+// Au volant : l'image du conducteur dans sa cabine, et sa version vivante
+const cabHTML = (sk, opts = {}) => html(sk, Object.assign({}, opts, { drive: true, sit: true, head: false }));
+const drive = (host, sk, opts = {}) => window.Pompe3D?.drive ? window.Pompe3D.drive(host, sk, Object.assign({}, opts, { accs: mergeAccs(sk, opts.accs) })) : null;
+
 window.PompeChar = {
-  html, accHTML, fix, live, flatURL, planB, keyOf, SKINS, ACCESSORIES, SLOTS, accById,
+  html, cabHTML, drive, ready, accHTML, fix, live, flatURL, planB, keyOf, SKINS, ACCESSORIES, SLOTS, accById,
   byId: id => SKINS.find(s => s.id === id) || SKINS[0],
 };
 })();

@@ -224,6 +224,7 @@ const myAccs = (extra) => {
   return out;
 };
 const meHTML = (opts = {}) => charHTML(mySkin(), Object.assign({ accs: myAccs() }, opts));
+const meCab = (opts = {}) => window.PompeChar.cabHTML(mySkin(), Object.assign({ accs: myAccs() }, opts));   // mon personnage au volant
 const isEquipped = (kind, id) => kind === 'acc' ? Object.values(store.equip.acc).includes(id) : store.equip[kind] === id;
 const isOwned = (kind, id) => store.owned[kind].includes(id);
 function own(kind, id) { if (!isOwned(kind, id)) store.owned[kind].push(id); }
@@ -808,6 +809,7 @@ const sfx = {
   booster: () => { [84, 88, 91, 96].forEach((m, i) => bell(m, i * .05, .06, .9)); pad([72, 76, 79], 0, .02, 1.2); },
   needle: () => { noise(.08, 2500, 1800, .05, 'highpass'); tone(90, .18, 'sine', .08, .02, 55); },
   whoosh: () => noise(.5, 500, 2200, .07, 'bandpass'),
+  radio: () => { noise(.035, 3800, 2600, .22, 'bandpass'); tone(170, .05, 'square', .07, 0, 90); noise(.3, 1100, 4600, .075, 'bandpass', .05); tone(2100, .22, 'sine', .018, .07, 700); noise(.03, 3000, 2200, .12, 'bandpass', .36); },
   cash: () => { [84, 88, 91, 96, 100, 103, 108].forEach((m, i) => bell(m, i * .055, .065, .6)); noise(.3, 6000, 9000, .04, 'highpass'); },
   thunder: () => { noise(1.3, 220, 60, .5, 'lowpass'); noise(.12, 2600, 700, .16, 'bandpass'); },
   // Le disque glisse hors de la pochette ; la plaque certifiée claque dessus
@@ -1052,7 +1054,7 @@ function renderModes() {
   $$('#rounds-seg button').forEach(b => b.setAttribute('aria-checked', String(+b.dataset.rounds === store.prefs.rounds)));
   $('.rounds-row').classList.toggle('is-off', modeOf() === 'survie');   // la Survie n'a pas de fin
   const card = (k, m, sel, extra = '') => `<button class="mode-card${sel ? ' is-on' : ''}" type="button" role="radio" aria-checked="${sel}" data-mode="${k}" style="--mc:${m.color};--ml:${m.lip}">
-      <i class="mcd-land" aria-hidden="true" style="background-image:url(${SCN}${m.land}-pres.webp),linear-gradient(${DECORS[m.land].sky})"></i>${sel ? `<span class="mcd-bus" aria-hidden="true">${busHTML(busOf(), { head: meHTML({ head: true, mood: 'grin' }) })}</span>` : ''}
+      <i class="mcd-land" aria-hidden="true" style="background-image:url(${SCN}${m.land}-pres.webp),linear-gradient(${DECORS[m.land].sky})"></i>${sel ? `<span class="mcd-bus" aria-hidden="true">${busHTML(busOf(), { cab: meCab({ mood: 'grin' }) })}</span>` : ''}
       <span class="mcd-ico">${ico(m.icon)}</span><span class="mcd-txt"><b>${m.name}</b><small>${m.desc}</small></span>${sel ? `<span class="mcd-check">${ico('g-check')}</span>` : extra}</button>`;
   $('#mode-seg').innerHTML = Object.entries(MODES).map(([k, m]) => card(k, m, k === modeOf())).join('');
   const d = dailyToday();
@@ -1089,12 +1091,18 @@ function renderHomeStage() {
   const sk = mySkin();
   paintStage($('#hm-stage'), sk);
   $('#hm-gift').hidden = store.gift === dayKey();
-  const { heure } = campFill($('#hm-camp'));
+  const { heure } = campFill($('#hm-camp')); cabPreload();
   $('#hm-stage').dataset.heure = heure;
   mountChar($('#hm-char'), sk, { accs: myAccs(), heure, pad: 1.1, padY: 1.34, up: .1, feet: .86, onSide: honkBus });
 }
 if (window.ResizeObserver) new ResizeObserver(() => { const e = $('#hm-stage'), h = e.clientHeight; if (!h) return; e.style.setProperty('--sh', `${h}px`); e.style.setProperty('--sw', `${e.clientWidth}px`); const libre = h - $('.hm-top', e).offsetHeight; e.classList.toggle('is-tight', libre < 268); e.classList.toggle('is-mini', libre < 200); }).observe($('#hm-stage'));
 // Le campement du joueur : la vallée, son camping-car et son disque sur la platine
+// Le conducteur et son camping-car sont chargés dès l'accueil : prêts au premier virage
+let cabKey = '';
+function cabPreload() {
+  const u = [`${SCN}bus-${busOf()}.webp`, `${SCN}roue-${busOf()}.webp`, ...[{}, { press: true }, { mood: 'grin' }, { mood: 'sad' }].map(o => window.PompeChar.ready(mySkin(), Object.assign({ accs: myAccs(), drive: true }, o)))].filter(Boolean), k = u.join();
+  if (k === cabKey) return; cabKey = k; setTimeout(() => u.forEach(x => { new Image().src = x; }), 1800);
+}
 function campFill(el, bus = busOf(), disc = store.equip.disc, heure) {
   const o = window.PompeCamp.fill(el, bus, heure), d = $('.cp-disc', el);
   if (d.dataset.d !== disc) { d.dataset.d = disc; d.innerHTML = discPrevHTML(disc); }
@@ -1233,16 +1241,46 @@ const DECORS = {
 const SCN = 'assets/scenes/';
 const busOf = () => itemOf('theme', store.equip.theme)?.bus || 'classic';
 // Petit camping-car réutilisable (boutique, salon…) : carrosserie, roues et platine
-const busHTML = (id, o = {}) => `<span class="bus is-static"><i class="bus-in"></i><img class="bus-body" src="${SCN}bus-${id}.webp" alt="" loading="lazy" draggable="false" onload="this.parentNode.classList.add('is-ok')">${o.head ? `<span class="bus-head">${o.head}</span>` : ''}<img class="bus-w w1" src="${SCN}roue-${id}.webp" alt="" loading="lazy"><img class="bus-w w2" src="${SCN}roue-${id}.webp" alt="" loading="lazy"><span class="bus-disc">${discPrevHTML(store.equip.disc)}</span></span>`;
-const ROAD = { anims: [], v: 0, to: 0, raf: 0, on: 0, decor: null, order: [] };
+const busHTML = (id, o = {}) => `<span class="bus is-static"><span class="bus-cab">${o.cab || `<img src="assets/skins/cab.webp" alt="" loading="lazy" draggable="false">`}</span><img class="bus-body" src="${SCN}bus-${id}.webp" alt="" loading="lazy" draggable="false" onload="this.parentNode.classList.add('is-ok')"><img class="bus-w w1" src="${SCN}roue-${id}.webp" alt="" loading="lazy"><img class="bus-w w2" src="${SCN}roue-${id}.webp" alt="" loading="lazy"><span class="bus-disc">${discPrevHTML(store.equip.disc)}</span></span>`;
+const ROAD = { anims: [], v: 0, to: 0, raf: 0, on: 0, decor: null, order: [], key: 0, live: null };
 const BUS_IDS = [...new Set(COSMETICS.theme.map(t => t.bus))], busSafe = id => BUS_IDS.includes(id) ? id : 'classic';
 // Carrosserie et conducteur : les nôtres, ou ceux du leader sur la télé
-function roadDriver(id, face) {
+function roadDriver(id, sk, accs) {
   $('#bus-body').src = $('#trip-bus').src = `${SCN}bus-${id}.webp`; $$('#bus .bus-w').forEach(w => { w.src = `${SCN}roue-${id}.webp`; });
-  $('#bus-head').innerHTML = ['happy', 'grin', 'sad'].map(m => `<span data-m="${m}"${m === 'happy' ? '' : ' hidden'}>${face(m)}</span>`).join('');
+  // Images de secours, sous la 3D : la première tout de suite, les autres quand on en a besoin (tenue personnalisée)
+  const C = window.PompeChar, own = !C.ready(sk, { accs, drive: true }); ROAD.face = m => C.cabHTML(sk, { accs, mood: m === 'press' ? 'happy' : m, press: m === 'press' });
+  $('#bus-cab').innerHTML = CAB_FACES.map(m => `<span data-m="${m}"${m === 'happy' ? '' : ' hidden'}>${own && m !== 'happy' ? '' : ROAD.face(m)}</span>`).join('');
+  ROAD.live = MP.isTv ? null : C.drive($('#bus-cab'), sk, { accs, speed: () => ROAD.v, bpm: () => (G.phase === 'playing' || G.phase === 'reveal') && !player.muted ? G.song?.bpm || 112 : 0 });   // une télé a rarement la puissance qu'il faut : elle garde les images
 }
+const CAB_FACES = ['happy', 'grin', 'sad', 'press'];
+function cabFace(m) { $$('#bus-cab [data-m]').forEach(s => { const on = s.dataset.m === m; if (on && !s.firstChild) s.innerHTML = ROAD.face(m); s.hidden = !on; }); }
+/* Nouvelle chanson : la caméra s'approche de la cabine et le conducteur appuie sur l'autoradio.
+   La promesse est tenue juste après le « clic » : la musique peut partir. */
+function roadRadio(zoom = true) {
+  const st = $('#stage'), cam = $('#rd-cam'), key = ++ROAD.key, wait = ms => new Promise(r => setTimeout(r, ms)), mine = () => key === ROAD.key;
+  const click = () => {
+    if (!mine()) return;
+    sfx.radio();
+    if (!REDUCED) for (let k = 0; k < 3; k++) { const i = document.createElement('i'); i.className = 'cab-note'; i.innerHTML = ico(['g-note', 'g-star', 'g-note'][k]); i.style.setProperty('--k', k); $('#bus').appendChild(i); setTimeout(() => i.remove(), 1300); }
+  };
+  const press = async () => {
+    if (!mine()) return;
+    if (ROAD.live?.on && ROAD.live.press(click)) return wait(430);
+    cabFace('press'); await wait(130); click(); await wait(300);
+    if (mine() && !$('#bus-cab [data-m="press"]').hidden) cabFace('happy');
+  };
+  if (REDUCED || !zoom) return press();
+  cam.style.transform = '';
+  const a = st.getBoundingClientRect(), c = $('#bus-cab').getBoundingClientRect(), k = 2.15, clamp = (v, l) => Math.min(0, Math.max(l, v)), ox = c.left + c.width / 2 - a.left, oy = c.top + c.height / 2 - a.top;
+  if (!a.width || !c.width) return press();
+  st.classList.add('is-cab'); cam.style.transform = `translate(${clamp(a.width / 2 - k * ox, a.width * (1 - k))}px, ${clamp(a.height / 2 - k * oy, a.height * (1 - k))}px) scale(${k})`;
+  clearTimeout(ROAD.zt); ROAD.zt = setTimeout(roadBack, 1080);
+  return wait(260).then(press);
+}
+function roadBack() { clearTimeout(ROAD.zt); $('#rd-cam').style.transform = ''; ROAD.zt = setTimeout(() => $('#stage').classList.remove('is-cab'), 480); }
 function roadStart(cfg) {
-  if (!MP.isTv) roadDriver(busOf(), m => meHTML({ head: true, mood: m }));
+  if (!MP.isTv) roadDriver(busOf(), mySkin(), myAccs());
+  $('#stage').classList.remove('is-cab'); $('#rd-cam').style.transform = '';
   // Voyage différent à chaque partie ; la dernière étape se passe toujours sur la Lune
   const seed = cfg.fixed ? hashStr(cfg.fixed.join('')) : Math.floor(Math.random() * 1e6), all = ['foret', 'canyon', 'neige', 'plage', 'ville'];
   ROAD.order = all.map((d, k) => [d, hashStr(d + seed)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
@@ -1263,7 +1301,7 @@ function roadSpeed(v, ms = 450) {
   const step = t => { const k = ms ? Math.min(1, (t - t0) / ms) : 1; ROAD.v = from + (v - from) * (1 - (1 - k) ** 2); ROAD.anims.forEach(a => { a.playbackRate = Math.abs(ROAD.v) < .0001 ? .0001 : ROAD.v; }); if (k < 1) ROAD.raf = requestAnimationFrame(step); };
   step(t0);
 }
-function roadHead(m) { $$('#bus-head [data-m]').forEach(s => { s.hidden = s.dataset.m !== m; }); }
+function roadHead(m) { if (ROAD.live?.on) ROAD.live.mood(m); if (!ROAD.live?.ready) cabFace(m); }
 function roadDecor(id) {
   if (!DECORS[id] || ROAD.decor === id) return;
   const L = $$('.rd-land'), d = DECORS[id], next = L[ROAD.on = 1 - ROAD.on], prev = L[1 - ROAD.on]; ROAD.decor = id;
@@ -1419,7 +1457,7 @@ function hikerBye() { const sk = G.hiker, h = $('#hiker'); G.hiker = null; h.que
 /* --- quitte ou double --- */
 function askQod() {
   G.qodAsked = true; const keep = fmt(G.score);
-  $('#qod-bus').innerHTML = busHTML(busOf(), { head: meHTML({ head: true, mood: 'grin' }) });
+  $('#qod-bus').innerHTML = busHTML(busOf(), { cab: meCab({ mood: 'grin' }) });
   $('#qod-win').textContent = `${fmt(G.score * 2)} pts`; $('#qod-lose').textContent = `${fmt(Math.round(G.score / 20) * 10)} pts`; $('#qod-keep').textContent = keep;
   $('#reveal').hidden = true; $('#qod').hidden = false; stopMusic(); sfx.heart(); clearInterval(askQod.t); askQod.t = setInterval(() => { if ($('#qod').hidden) clearInterval(askQod.t); else sfx.heart(); }, 1100); kbFocus($('#qod-go'));
 }
@@ -1490,7 +1528,7 @@ function askStop(kind) {
     else { const n = 10 * (lv + 1); G.pot += n; potShow(); gift = `<i class="coin"></i>+${n} offerts par la station`; }
   }
   const pot = fmt(G.pot);
-  $('#sto-art').style.backgroundImage = `url(${SCN}${D}-pres.webp), linear-gradient(${DECORS[D].sky})`; $('#sto-bus').innerHTML = busHTML(busOf(), { head: meHTML({ head: true, mood: 'grin' }) });
+  $('#sto-art').style.backgroundImage = `url(${SCN}${D}-pres.webp), linear-gradient(${DECORS[D].sky})`; $('#sto-bus').innerHTML = busHTML(busOf(), { cab: meCab({ mood: 'grin' }) });
   $('#sto-gift').innerHTML = gift; $('#sto-gift').hidden = !gift; $('#sto-pot').textContent = pot; $('#sto-win').textContent = `J’encaisse ${pot}`; $('#sto-half').textContent = fmt(Math.floor(G.pot / 2));
   $('#sto-next').hidden = !st; $('#sto-next').style.setProperty('--c', r.c); $('#sto-next').innerHTML = `<span class="sto-ic">${ico(r.ic)}</span><span class="sto-nt"><small>Ensuite, niveau ${lv + 2}</small><b>${r.name}</b><em>${r.txt}</em></span><span class="sto-gain"><b>${r.gain} <i class="coin"></i></b><small>par chanson</small></span>`;
   $('#sto-go').innerHTML = `ENCORE&nbsp;!<small>${st ? 'Je prends le risque' : STO.live ? 'La chanson reprend' : 'Je continue'}</small>`; toastQueue.length = 0; $('#toast').hidden = true;
@@ -1664,6 +1702,7 @@ async function startRound() {
   paintFever();
   const roulette = tw && !wild ? twistShow($('#tw'), tw, () => token === G.token) : null;
   if (G.i === G.hikeAt) hikerCome();
+  const radio = roulette || G.hiker ? null : roadRadio();   // il change de station pendant que la chanson se prépare
   $('#game-title').textContent = G.cfg.daily ? 'Chanson mystère du jour' : G.cfg.mode === 'type' ? 'Trouve le titre et l’artiste' : G.cfg.mode === 'stems' ? 'Maintiens le disque pour écouter' : G.cfg.mode === 'lyrics' ? 'Trouve le mot qui manque' : G.cfg.mode === 'year' ? 'En quelle année\u00A0?' : 'Quelle est cette chanson ?';
   G.holding = false;
   if (!G.cfg.daily) say(G.hiker ? 'Trouve, et il monte !' : G.qod ? 'Quitte ou double !' : G.lastX2 ? 'La dernière compte double !' : isLast() && G.i > 0 && !G.cfg.endless ? HOST_LINES.last() : HOST_LINES.start(G.i + 1));
@@ -1676,7 +1715,7 @@ async function startRound() {
   }
   $('#stage-status').textContent = G.i === 0 ? 'On démarre…' : 'La radio cherche…';
   setTimer(1, G.dur);
-  $('#choices').innerHTML = '';
+  $('#choices').innerHTML = /^(choice|stems)$/.test(G.cfg.mode || 'choice') && !G.cfg.daily ? '<span class="choice is-ghost" aria-hidden="true"><i></i><i></i></span>'.repeat(4) : '';
   $('#type-box').hidden = true;
   const hintBtn = $('#btn-hint');
   hintBtn.hidden = !!G.cfg.daily || G.cfg.mode === 'stems';
@@ -1688,6 +1727,7 @@ async function startRound() {
   $('#year-box').hidden = true; G.guess = G.gap = null;
   const { song, pv, ly } = await resolveRound(G.i);
   if (roulette) await roulette;   // la roue va au bout avant que la musique parte
+  if (token === G.token) await (radio || roadRadio(false));
   if (token !== G.token) return;
   G.song = song;
   G.pv = pv;
@@ -4249,7 +4289,7 @@ let onbDone = null, onbI = 0;
 const ONB_SCENE = {
   start: () => `<div class="ob-scene"><div class="camp" data-camp></div><span class="ob-me">${meHTML({ mood: 'grin' })}</span></div>
     <div class="ob-ui"><div class="mode-banner ob-card"><span class="mb-top"><span class="mb-ico"></span><span class="mb-txt"><small>Ton jeu</small><b></b><em>Tout mélangé · 10 chansons</em></span><span class="mb-change">Changer</span></span><span class="big-play">${ico('g-play')}Jouer</span></div><i class="ob-finger"></i></div>`,
-  play: () => `<div class="ob-scene ob-road"><div class="rd-land is-on" style="--k1:#4FB0E8;--k2:#C9EDF8"><i class="rd-sky"></i><i class="rd-sun"></i><i class="rd-far" style="background-image:url(${SCN}foret-loin.webp)"></i><i class="rd-near" style="background-image:url(${SCN}foret-pres.webp)"></i></div><i class="rd-way"></i><span class="rd-disco"><i></i><i></i><i></i></span><span class="ob-bus">${busHTML(busOf(), { head: ['happy', 'grin'].map(m => `<span data-m="${m}">${meHTML({ head: true, mood: m })}</span>`).join('') })}</span><div class="combo"></div></div>
+  play: () => `<div class="ob-scene ob-road"><div class="rd-land is-on" style="--k1:#4FB0E8;--k2:#C9EDF8"><i class="rd-sky"></i><i class="rd-sun"></i><i class="rd-far" style="background-image:url(${SCN}foret-loin.webp)"></i><i class="rd-near" style="background-image:url(${SCN}foret-pres.webp)"></i></div><i class="rd-way"></i><span class="rd-disco"><i></i><i></i><i></i></span><span class="ob-bus">${busHTML(busOf(), { cab: ['happy', 'grin'].map(m => `<span data-m="${m}">${meCab({ mood: m })}</span>`).join('') })}</span><div class="combo"></div></div>
     <div class="ob-ui"><div class="ob-meta"><span class="fever"><i class="fv-i">${ico('flame')}</i><i class="fv-i">${ico('flame')}</i><i class="fv-i">${ico('flame')}</i><b>Fièvre</b></span><span class="game-score">${ico('xp')}<span>0</span></span></div><div class="ob-tiles"></div><i class="ob-finger"></i></div>`,
   vinyl: () => { const pick = r => (BY_RARITY[r] || []).find(q => knownArt(q.id)) || (BY_RARITY[r] || SONGS)[0]; return `<div class="ob-scene"><div class="camp" data-camp="nuit"></div><i class="ob-rays"></i><span class="ob-pack">${ico('booster')}</span><div class="ob-cards">${['rare', 'legendary', 'epic'].map(r => `<span class="frame vt ct r-${r}"><span class="frame-in">${lpHTML(pick(r), { r })}</span>${plateHTML(r)}</span>`).join('')}</div><span class="ob-me is-low">${meHTML({ mood: 'grin' })}</span></div>`; },
 };
@@ -4940,7 +4980,7 @@ function tvCamp() { const p = tvLeader(); campFill($('#tv-camp'), busSafe(p?.bus
 function tvScene(road) { if ($('#tv-road').hidden === !road) return; $('#tv-road').hidden = !road; $('#tv-camp').hidden = road; $('#tv-screen').classList.toggle('is-road', road); if (road) roadLayout(); }
 function tvDrive() {   // le premier du classement prend le volant de son propre camping-car
   const p = tvLeader(); if (!p || TVM.driver === p.id) return;
-  const first = !TVM.driver; TVM.driver = p.id; const sk = window.PompeChar.byId(p.skin); roadDriver(busSafe(p.bus), m => charHTML(sk, { head: true, mood: m }));
+  const first = !TVM.driver; TVM.driver = p.id; roadDriver(busSafe(p.bus), window.PompeChar.byId(p.skin));
   say(first ? 'En route !' : `${p.name} prend le volant !`);
 }
 // Les autres dansent sur le toit ; ils sautent quand ils ont répondu, et on voit qui a trouvé
@@ -4969,8 +5009,9 @@ async function tvPlayRound() {
   fxStop(); try { TVM.audio.pause(); } catch (e) {}
   const r = TVM.round, still = () => TVM.game === g && TVM.round === r && TVM.phase === 'play', tw = TVM.tw;
   const wheel = tw ? twistShow($('#tv-tw'), tw, still) : null;
-  const pv = s && await fetchPreview(s);
+  const radio = wheel ? null : roadRadio(), pv = s && await fetchPreview(s);
   if (wheel) await wheel;
+  if (still()) await (radio || roadRadio(false));
   if (still()) { $('#disc').classList.add('is-spinning'); $('#tonearm').classList.add('is-on'); }
   if (pv && still()) { if (tw) playTwisted(tw, pv.url, TVM.audio, still); else { TVM.audio.src = pv.url; TVM.audio.currentTime = 0; TVM.audio.play().catch(() => {}); } }
 }

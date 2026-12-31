@@ -106,7 +106,7 @@ function hire() {
 }
 const breathe = () => new Promise(r => setTimeout(r, 0));
 async function prepare(sk, opts) {
-  const plain = { mood: opts.mood, moods: opts.moods, accs: opts.accs, pose: opts.pose, head: !!opts.head, sit: !!opts.sit }, parts = P.partsOf(sk, plain); let raw = null;
+  const plain = { mood: opts.mood, moods: opts.moods, accs: opts.accs, pose: opts.pose, head: !!opts.head, sit: !!opts.sit, drive: !!opts.drive }, parts = P.partsOf(sk, plain); let raw = null;
   if (hire()) { try { raw = await new Promise((ok, ko) => { const id = ++job; waits.set(id, { ok, ko }); crew.postMessage({ id, sk, opts: plain }); }); } catch (e) { raw = null; } }
   if (!raw) { raw = []; for (const p of parts) { raw.push(K.carveOut(p.f, p.box, p.h, p.paint)); await breathe(); } }
   return P.assemble(sk, parts, raw.map(K.solid), plain);
@@ -224,6 +224,150 @@ function begin(L, ch, r) {
   L.raf = requestAnimationFrame(frame);
 }
 
+/* ---------- au volant ----------
+   La cabine vue par la vitre du camping-car. Même caméra que l'image du bus (scripts/scenes3d.js) : tout tombe pile dans la vitre.
+   Repère du conducteur : z vers la route, x négatif du côté du joueur ; 1 unité = CAB.s unité du camping-car. */
+const CAB = { W: 1100, H: 990, u: 118, cx: -.06, y0: -.12, dist: 60, s: .605, x: 1.44, y: 2.555, z: .45, box: [59.6, 46.3, 22.1, 20.8], turn: -.24, face: -.42, sun: [.3, .62, .85] };   // turn : buste vers nous ; face : visage encore un peu plus
+const WHEEL = (a => ({ c: [-.02, 1.16, .84], r: .4, x: [Math.cos(a), 0, -Math.sin(a)], up: [.5 * Math.sin(a), .866, .5 * Math.cos(a)], n: [-.866 * Math.sin(a), .5, -.866 * Math.cos(a)] }))(.62), RADIO = { at: [-.5, 1.0, 1.5], ry: .95, rx: -.1 };   // volant un peu tourné vers nous, sinon on ne verrait que sa tranche
+function cabCam() {
+  const c = new T.PerspectiveCamera(1, CAB.W / CAB.H, 1, 400), hh = CAB.H / CAB.u, k = 1 / CAB.s, px = v => [(v[0] - CAB.x) * k, (v[1] - CAB.y) * k, (v[2] - CAB.z) * k];
+  c.fov = 2 * Math.atan(hh / 2 / CAB.dist) * 180 / Math.PI; c.position.set(...px([CAB.cx, CAB.y0 + hh / 2 + CAB.dist * .055, CAB.dist])); c.lookAt(...px([CAB.cx, CAB.y0 + hh / 2, 0]));
+  const [l, t, w, h] = CAB.box; c.setViewOffset(CAB.W, CAB.H, l / 100 * CAB.W, t / 100 * CAB.H, w / 100 * CAB.W, h / 100 * CAB.H); c.updateProjectionMatrix(); return c;
+}
+let cabGeo = null;   // siège, volant, tableau de bord et radio : sculptés une seule fois
+function cabProps() {
+  const { M } = P, { brick, block, rod, ring, egg, ball, cord, join, meet, puff, carve, bump, spin } = K;
+  if (!cabGeo) {
+    const S = (f, box, h, paint) => K.sculpt(f, box, h, paint), rad = (f, b, h, p) => S(f, b, h, p), R = WHEEL.r;
+    cabGeo = {
+      seat: S(bump(join(.12, block(0, 1.0, -.7, .66, .95, .17, 3.4, 3), block(0, .3, -.2, .66, .2, .6, 3.4, 3)), (x) => .02 * Math.abs(Math.sin(x * 9.5)) ** .5), [-.85, 0, -1.05, .85, 2.1, .5], .04),
+      dash: S(join(.12, block(0, .38, 1.86, 1.7, .48, .62, 4, 2.6), egg(.05, .86, 1.3, .4, .14, .2)), [-1.85, -.2, 1.0, 1.85, 1.15, 2.6], .045),
+      rim: S(join(.03, ring(0, 0, 0, R, .046), rod(-R, 0, 0, R, 0, 0, .03), rod(0, 0, 0, 0, 0, R, .03)), [-.5, -.1, -.5, .5, .1, .5], .018), hub: S(egg(0, .02, 0, .115, .05, .115), [-.15, -.06, -.15, .15, .1, .15], .014), col: S(rod(0, 0, 0, 0, -.6, 0, .055, .07), [-.12, -.7, -.12, .12, .1, .12], .03),
+      box: rad(brick(0, 0, 0, .34, .2, .13, .05), [-.42, -.28, -.2, .42, .28, .2], .02), face: rad(brick(0, 0, .125, .3, .16, .02, .03), [-.36, -.22, .08, .36, .22, .17], .014), dial: rad(brick(-.05, .055, .146, .19, .06, .012, .02), [-.28, -.03, .12, .18, .14, .17], .01),
+      knob: rad(join(.0, K.egg(.225, .055, .15, .055, .055, .035), K.egg(.225, -.085, .15, .035, .035, .03)), [.14, -.15, .1, .3, .13, .2], .01), keys: rad(join(0, ...[-.21, -.1, .01, .12].map(x => brick(x, -.085, .15, .043, .033, .02, .012))), [-.28, -.14, .11, .18, -.03, .19], .009), needle: rad(brick(0, .055, .162, .008, .05, .006, .004), [-.03, -.01, .14, .03, .12, .18], .006),
+      string: rod, dice: [0, 1].map(i => S(bump(brick(0, 0, 0, .135, .135, .135, .05), (x, y, z) => .02 * (.62 - P.cells(x * 13 + i, y * 13, z * 13))), [-.2, -.2, -.2, .2, .2, .2], .018, (x, y, z) => { const a = [Math.abs(x), Math.abs(y), Math.abs(z)], m = Math.max(...a), [u, v] = a[0] === m ? [y, z] : a[1] === m ? [x, z] : [x, y], n = a[0] === m ? 5 : a[1] === m ? 1 : 2 + i, pts = { 1: [[0, 0]], 2: [[-.055, .055], [.055, -.055]], 3: [[-.06, .06], [0, 0], [.06, -.06]], 5: [[-.06, .06], [.06, .06], [0, 0], [-.06, -.06], [.06, -.06]] }[n]; return pts.some(([p, q]) => Math.hypot(u - p, v - q) < .03) ? [.05, .03, .08] : [1, 1, 1]; })),
+    };
+  }
+  const g = new T.Group(), add = (geo, mat, to = g, x) => { const m = new T.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; if (x) Object.assign(m.userData, x); to.add(m); return m; }, C = cabGeo;
+  add(C.seat, M.suede('#D9622B')); add(C.dash, M.leather('#43355C'));
+  // fond de la cabine : paroi avec une vraie vitre, on voit défiler le paysage à travers
+  const w = new T.Shape(); w.moveTo(-2.2, -.4); w.lineTo(3.2, -.4); w.lineTo(3.2, 4.4); w.lineTo(-2.2, 4.4); w.closePath(); const hole = (x0, y0, x1, y1, r) => { const p = new T.Path(); p.moveTo(x0 + r, y0); p.lineTo(x1 - r, y0); p.quadraticCurveTo(x1, y0, x1, y0 + r); p.lineTo(x1, y1 - r); p.quadraticCurveTo(x1, y1, x1 - r, y1); p.lineTo(x0 + r, y1); p.quadraticCurveTo(x0, y1, x0, y1 - r); p.lineTo(x0, y0 + r); p.quadraticCurveTo(x0, y0, x0 + r, y0); return p; };
+  w.holes.push(hole(-.5, 1.28, 2.1, 2.72, .3)); const wall = add(new T.ShapeGeometry(w, 10), clay('#C99A6C', { rough: .85, grain: [5, .05, .03] })); wall.rotation.y = -Math.PI / 2; wall.position.x = 2.3; wall.castShadow = false;
+  const f = new T.Shape(hole(-.6, 1.18, 2.2, 2.82, .38).getPoints(12)); f.holes.push(hole(-.5, 1.28, 2.1, 2.72, .3)); const fr = add(new T.ExtrudeGeometry(f, { depth: .06, bevelEnabled: true, bevelSize: .02, bevelThickness: .02, bevelSegments: 2, curveSegments: 10 }), M.plastic('#FFF6E6', .45)); fr.rotation.y = -Math.PI / 2; fr.position.x = 2.27; fr.castShadow = false;
+  // volant : axe incliné vers le conducteur
+  const wh = new T.Group(), sp = new T.Group(); wh.position.set(...WHEEL.c); wh.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(...WHEEL.x), new T.Vector3(...WHEEL.n), new T.Vector3(...WHEEL.up))); wh.add(sp); g.add(wh); add(C.rim, M.plastic('#FFF1D8', .32), sp); add(C.hub, M.plastic('#FF4F8B', .25), sp); add(C.col, M.plastic('#2A2233', .5), wh);
+  // autoradio : cadran qui s'allume, aiguille, quatre touches
+  const r = new T.Group(); r.position.set(...RADIO.at); r.rotation.set(RADIO.rx, Math.PI + RADIO.ry, 0, 'YXZ'); g.add(r); add(C.box, M.plastic('#22C6B8', .35), r); add(C.face, M.metal('#E9EDF2', .3), r); const dial = add(C.dial, clay('#FFC44D', { kind: 'neon', rough: .4 }), r, { noAo: true }); add(C.knob, M.plastic('#FFF6E6', .3), r); const keys = add(C.keys, M.plastic('#FF4F8B', .25), r), needle = add(C.needle, M.plastic('#C8102E', .4), r, { noAo: true });
+  // dés en peluche pendus au pare-soleil
+  const hang = new T.Group(); hang.position.set(.12, 3.0, 1.36); g.add(hang); const st = M.cloth('#FFF6E6'), still_ = m => { m.castShadow = false; return m; }; C.dice.forEach((d, i) => { const l = .62 + i * .17, s = add(new T.CylinderGeometry(.011, .011, l, 6).translate(0, -l / 2, 0), st, hang, { noAo: true }); s.position.x = i * .16 - .08; s.rotation.x = .1 * (i ? 1 : -1); still_(s); const q = still_(add(d, P.M.wool(i ? '#FF6FB0' : '#FFF6EA'), hang)); q.position.set(i * .16 - .08, -l - .1, (i ? -1 : 1) * -l * .1); q.rotation.set(.3 + i, .5 - i * .9, .2); });
+  return Object.assign(g, { parts: { spin: sp, needle, dial, keys, hang, radio: r } });
+}
+// Point de la jante à l'angle a (0 : à droite, π/2 : en haut), volant tourné de t ; puis le sens de la jante
+const onRim = (a, t) => { const c = Math.cos(a + t), s = Math.sin(a + t), { x, up, c: C, r } = WHEEL; return [C.map((v, i) => v + r * (c * x[i] + s * up[i])), C.map((_, i) => c * up[i] - s * x[i])]; };
+/* Le conducteur monté dans sa cabine. set({ steer, press 0→1, look, nod… }) place tout pour l'image en cours */
+// Cabine sans personne (aperçu d'un camping-car dans la boutique)
+function emptyCab(o = {}) { const r = getRenderer(), ss = o.ss || 1, W = Math.round(o.w || 420), H = Math.round(W * CAB.box[3] * CAB.H / (CAB.box[2] * CAB.W)), sc = new T.Scene(), g = new T.Group(), p = cabProps(); daylight('jour'); g.rotation.y = Math.PI / 2; g.add(p); sc.add(g); occlusion(r, g, { n: o.rays || 48 }); sunFor(sc, { dir: CAB.sun }, 2048); r.setSize(W * ss, H * ss, false); r.setClearColor(0, 0); r.render(sc, cabCam()); return grab(r, W, H, ss).toDataURL('image/webp', o.quality || .88); }
+function cabOf(ch, sk) {
+  const g = new T.Group(), D = new T.Group(), C = new T.Group(), props = cabProps(), R = ch.userData.rig, A = props.parts; D.rotation.y = Math.PI / 2; C.rotation.y = CAB.turn; C.add(ch); D.add(props, C); g.add(D); if (R.aura) R.aura.visible = false;
+  const fist = [], tip = []; ch.traverse(m => { if (m.userData.hand === 'poing') fist.push(m); if (m.userData.hand === 'doigt') tip.push(m); });
+  const v = () => new T.Vector3(), inv = new T.Matrix4(), G = v(), t = v(), S = v(), E = v(), F = v(), X = v(), B = v(), key = v(), tmp = new T.Matrix4();
+  // main sur la jante : le poignet se place derrière le point tenu
+  const hold = (i, a, steer) => { const [p, d] = onRim(a, steer), s = i ? 1 : -1, sh = R.arms[i].position; G.set(...p).applyMatrix4(inv); t.set(...d).transformDirection(inv); if (t.y < 0) t.negate(); S.copy(sh); E.set(sh.x + .26 * s, sh.y - .42, sh.z + .16); F.copy(G).sub(E).normalize(); X.copy(t).addScaledVector(F, -t.dot(F)).normalize(); B.crossVectors(F, X).multiplyScalar(-1); return [G.x - F.x * .24 + B.x * .09 * s, G.y - F.y * .24 + B.y * .09 * s, G.z - F.z * .24 + B.z * .09 * s, X.x, X.y, X.z, 1]; };
+  // index sur la touche : k = distance au bouton
+  const poke = k => { A.radio.updateMatrix(); key.set(.12 - .115, -.085, .175 + k).applyMatrix4(A.radio.matrix).applyMatrix4(inv); const sh = R.arms[0].position; E.set(sh.x - .3, sh.y - .5, sh.z + .2); F.copy(key).sub(E).normalize(); X.set(0, 1, -.15).addScaledVector(F, -F.y).normalize(); return [key.x - F.x * .5 - X.x * .14, key.y - F.y * .5 - X.y * .14, key.z - F.z * .5 - X.z * .14, X.x, X.y, X.z, 1]; };
+  const set = o => {
+    const st = o.steer || 0, p = o.press || 0, base = { hip: 0, dip: (o.dip || 0), body: [.02 + (o.lean || 0) + .13 * step(0, 1, p), (o.twist || 0) + .3 * step(0, 1, p), (o.roll || 0)], head: [(o.nod || 0) + .05 * step(0, 1, p), CAB.face - (o.look || 0) * .62 + (o.yaw || 0) - .12 * step(0, 1, p), (o.tilt || 0)] };
+    R.apply(base); g.updateMatrixWorld(true); inv.copy(R.spots.body.matrixWorld).invert().multiply(tmp.copy(D.matrixWorld)); R.arms[0].position; const L0 = hold(0, 3.5, st), R0 = hold(1, .8, st);
+    if (p > 0) { const L1 = poke(p < 1 ? .1 * Math.sin(p * Math.PI) + .02 * (1 - p) : 0), k = step(0, 1, p); base.hL = L0.map((a, i) => a + (L1[i] - a) * k); } else base.hL = L0;
+    base.hR = R0; R.apply(base); const fin = p > .3; fist.forEach(m => { m.visible = !fin || !tip.length; }); tip.forEach(m => { m.visible = fin; }); A.spin.rotation.y = -st; if (o.needle != null) A.needle.position.x = -.05 + .17 * o.needle; A.keys.position.z = p > .97 ? -.012 : 0; A.hang.rotation.set(o.sway || 0, 0, (o.sway || 0) * .4);
+  };
+  return { g, R, set, A };
+}
+// Image fixe du conducteur (repli, et partout où la 3D ne vit pas). o : mood, press, w (largeur en points), ss
+function cabShot(ch, sk, o = {}) {
+  const r = getRenderer(); if (!r) return null; const ss = o.ss || 1, W = Math.round(o.w || 420), H = Math.round(W * CAB.box[3] * CAB.H / (CAB.box[2] * CAB.W)), hour = ENV.now, L = Object.assign({}, daylight('jour'), { dir: CAB.sun }), sc = new T.Scene(), cab = ch.userData.cab || (ch.userData.cab = cabOf(ch, sk)), R = cab.R;
+  ENV.uTime.value = 3.1; ENV.uSoft.value = 5; Object.entries(R.moods).forEach(([k, v]) => { v.visible = k === (o.mood || 'happy'); }); R.tick.forEach(f => f(3.1, 6.2, 0)); if (R.aura) R.aura.visible = false; sc.add(cab.g); cab.set({ steer: 0, press: 0, needle: -.4 }); if (!ch.userData.shaded) { occlusion(r, cab.g, { n: o.rays || 48 }); ch.userData.shaded = true; }
+  cab.set({ steer: o.steer ?? .06, press: o.press || 0, look: o.look || 0, nod: o.mood === 'sad' ? .14 : 0, needle: o.press ? .5 : -.4, tilt: o.mood === 'grin' ? .05 : 0 }); sunFor(sc, L, 2048); const cam = cabCam(); r.setSize(W * ss, H * ss, false); r.setClearColor(0, 0); r.render(sc, cam);
+  const out = broken(r) ? null : grab(r, W, H, ss), url = out ? out.toDataURL('image/webp', o.quality || .88) : ''; sc.remove(cab.g); if (hour && hour !== 'jour') daylight(hour); if (LV.cur) ENV.uSoft.value = LV.soft; if (url.length < 500) { shots = false; throw new Error('image impossible sur cet appareil'); } return { url };
+}
+function shootCab(sk, list, o = {}) { const ch = P.build(sk, Object.assign({ mood: 'happy', drive: true, sit: true, moods: [...new Set(list.map(l => l.mood || 'happy'))] }, o)); try { return list.map(l => cabShot(ch, sk, Object.assign({}, o, l)).url); } finally { drop(ch, still); } }
+
+/* Le conducteur en direct, derrière la vitre (« host » a exactement la taille de la vitre).
+   opts.speed() : vitesse du camping-car ; opts.bpm() : tempo de la musique, 0 sans musique */
+function drive(host, sk, opts = {}) {
+  stopLive();
+  if (!ok || !host || LV.dead || (LV.slow && !FORCE) || (calm() && !FORCE)) return null;
+  const r = liveRenderer(); if (!r) return null;
+  const L = LV.cur = { host, sk, opts, raf: 0, off: [], t: 0, last: 0, n: 0, sum: 0, dpr: Math.min(3.4, (window.devicePixelRatio || 1) * 1.7), shown: true, mood: 'happy', look: 0, lookTo: 0, lookEnd: 0, next: 5, press: -1, cb: null, blink: 2, cry: 0, b: 0, st: 0, needle: -.4, needleTo: -.4, bump: 0, vb: 0 };
+  const H = L.api = { host, sk, driver: true, get on() { return LV.cur === L; }, get ready() { return L.n > 2; }, stop: () => { if (LV.cur === L) stopLive(); },
+    mood: (m, ms) => { L.mood = m; L.wait = 0; if (m === 'grin') { L.lookTo = 1; L.lookEnd = L.t + (ms || 1.5); } if (m === 'sad') { L.cry = 1; L.lookTo = 0; } L.dirty = true; },
+    look: (ms = 1) => { L.lookTo = 1; L.lookEnd = L.t + ms; },
+    press: cb => { if (L.n <= 2) return false; L.press = 0; L.cb = cb || null; L.lookTo = 0; return true; } };
+  prepare(sk, { mood: 'happy', moods: ['happy', 'grin', 'sad'], accs: opts.accs, drive: true, sit: true }).then(ch => { if (LV.cur !== L) return drop(ch); driving(L, ch, r); }).catch(e => { console.warn('stage3d', e); if (LV.cur === L) stopLive(); });
+  return H;
+}
+function driving(L, ch, r) {
+  const { host, sk, opts } = L, scene = L.scene = new T.Scene(), day = daylight('jour'), cab = cabOf(ch, sk), R = cab.R, cv = r.domElement; ENV.now = 'jour'; ENV.uSoft.value = LV.soft;
+  scene.add(cab.g); cab.set({}); occlusion(r, cab.g, { n: 36 }); const sun = sunFor(scene, { dir: CAB.sun }, 1024), cam = cabCam(), IN = .26, HOLD = .17, OUT = .32;
+  Object.assign(cv.style, { position: 'absolute', left: '0', top: '0', width: '100%', height: '100%', maxWidth: 'none', pointerEvents: 'none' });
+  const size = () => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return; r.setPixelRatio(L.dpr); r.setSize(w, h, false); };
+  const setMood = m => Object.entries(R.moods).forEach(([k, v]) => { v.visible = k === (R.moods[m] ? m : 'happy'); }); setMood(L.mood);
+  const frame = now => {
+    if (LV.cur !== L) return; L.raf = requestAnimationFrame(frame);
+    if (!L.shown || !host.isConnected || !host.offsetParent) { L.last = 0; if (!host.isConnected) stopLive(); return; }
+    const raw = L.last ? now - L.last : 16, dt = Math.min(.05, raw / 1000); L.last = now; L.t += dt; const t = L.t, v = Math.min(3, opts.speed ? opts.speed() : 1), bpm = opts.bpm ? opts.bpm() : 0; L.b += dt * (bpm || 60) / 60; ENV.uTime.value = t;
+    if (L.dirty) { setMood(L.mood); L.dirty = false; }
+    // cahots de la route : un petit ressort
+    if (Math.random() < dt * 2.2 * v) L.vb -= .35 + .3 * Math.random(); L.vb += (-L.bump * 190 - L.vb * 11) * dt; L.bump += L.vb * dt;
+    L.st += ((.13 * Math.sin(t * .62) + .07 * Math.sin(t * 1.7 + 1)) * Math.min(1.3, v) - L.st) * Math.min(1, dt * 4);
+    // regard : la route, et de temps en temps un clin d'œil au joueur
+    if (L.lookTo && t > L.lookEnd) { L.lookTo = 0; if (L.mood === 'grin') { L.mood = 'happy'; setMood('happy'); } } if (t > L.next) { L.next = t + 6 + Math.random() * 6; if (L.mood === 'happy' && L.press < 0) { L.lookTo = 1; L.lookEnd = t + .8; } } L.look += (L.lookTo - L.look) * Math.min(1, dt * 9);
+    // la radio
+    let p = 0; if (L.press >= 0) { const was = L.press; L.press += dt; const q = L.press; p = q < IN ? step(0, 1, q / IN) : q < IN + HOLD ? 1 : 1 - step(0, 1, (q - IN - HOLD) / OUT); if (was < IN && q >= IN) { L.needleTo = -1 + 2 * Math.random(); cab.A.dial.material.uniforms.uGlow.value = 1.6; const cb = L.cb; L.cb = null; cb?.(); } if (q > IN + HOLD + OUT) L.press = -1; }
+    const D = cab.A.dial.material.uniforms.uGlow; D.value += (0 - D.value) * Math.min(1, dt * 3); L.needle += (L.needleTo - L.needle) * Math.min(1, dt * 7); L.cry = Math.max(0, L.cry - dt * .5);
+    const hit = bpm ? P.hit(L.b) : 0, sd = L.mood === 'sad' ? 1 : 0, go = 1 - p;
+    cab.set({ steer: L.st, press: p, look: L.look, dip: -L.bump * .6 + .012 * hit, nod: .05 * hit * go + .13 * sd - .04 * L.look, yaw: .16 * L.cry * Math.sin(t * 11), tilt: (bpm ? .05 * P.si(L.b / 2) : .015 * Math.sin(t)) * go + .06 * L.look, roll: -L.st * .16, needle: L.needle, sway: -L.bump * 1.6 + .1 * Math.sin(t * 2.6) * Math.min(1, v) });
+    for (const s of R.sway) { const tx = .05 * Math.sin(t * 2.1 + s.k) - L.bump * 2 * s.gain, tz = .03 * Math.sin(t * 1.7 + s.k); s.vx += ((tx - s.ax) * s.k - s.vx * s.d) * dt; s.vz += ((tz - s.az) * s.k - s.vz * s.d) * dt; s.ax = Math.max(s.min ?? -.6, s.ax + s.vx * dt); s.az += s.vz * dt; s.j.rotation.x = s.ax; s.j.rotation.z = s.az; }
+    L.blink -= dt; const cl = L.blink < 0 ? Math.max(.06, Math.abs(L.blink + .07) / .07) : 1; if (L.blink < -.14) L.blink = 1.6 + Math.random() * 3; R.eyes.forEach(e => { e.scale.y = Math.min(1, cl); }); R.tick.forEach(f => f(t, L.b, dt));
+    r.setClearColor(0, 0); r.render(scene, cam);
+    if (L.n === 0) r.getContext().readPixels(0, 0, 1, 1, r.getContext().RGBA, r.getContext().UNSIGNED_BYTE, new Uint8Array(4)); if (L.n === 2) { const g = r.getContext(), px = new Uint8Array(4); g.readPixels(Math.round(cv.width * .36), Math.round(cv.height * .62), 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); if (broken(r) || px[3] < 200) { LV.dead = true; stopLive(); return; } host.classList.add('is-live'); opts.onReady?.(); }
+    L.n++; if (L.n > 3) { L.sum += raw; if ((L.n - 3) % 40 === 0) { const avg = L.sum / 40; L.sum = 0; if (!FORCE && avg > 26) { if (L.dpr > 1.5) { L.dpr = Math.max(1.5, L.dpr - .7); size(); } else if (sun.castShadow) sun.castShadow = false; else if (avg > 60) { LV.slow = true; stopLive(); } } } }
+  };
+  host.appendChild(cv); size(); if (window.ResizeObserver) { L.ro = new ResizeObserver(size); L.ro.observe(host); }
+  L.raf = requestAnimationFrame(frame);
+}
+
+/* ---------- planches de danse ----------
+   Une grille d'images : la danse du skin en boucle parfaite (24 images), l'auto-stoppeur qui lève le pouce (8), le coup de mou (4).
+   Même échelle pour tous, les pieds toujours au même endroit : la feuille de style n'a plus qu'à faire défiler la planche. */
+const SHEET = { cols: 6, rows: 6, w: 176, h: 194, unit: 44, foot: .3, dance: 24, stop: 8, sad: 4 }, LONG = { robot: 4, float: 4, egypt: 4, sing: 4, victory: 4, idle: 4, wave: 4 };
+function sheetCam() { const h = SHEET.h / SHEET.unit, d = 95, c = new T.PerspectiveCamera(2 * Math.atan(h / 2 / d) * 180 / Math.PI, SHEET.w / SHEET.h, 20, 200), y = h / 2 - SHEET.foot; c.position.set(0, y + d * .055, d); c.lookAt(0, y, 0); c.updateProjectionMatrix(); return c; }
+const danceOf = sk => { const h = sk.hold || P.HOLDS[sk.wear?.prop]; return h === 'guitar' ? 'strum' : P.DANCES[sk.dance] ? sk.dance : 'groove'; };
+// Boucle sans couture : la fin se fond dans le début
+const loopPose = (f, b, L) => { const k = step(L - .55, L, b); return k > 0 ? P.lerpPose(f(b), f(b - L), k) : f(b); };
+const STOP = b => { const k = P.hit(b), s = P.si(b); return { dip: .05 * k, hip: .05 * s, body: [-.02, .22, -.05 - .02 * s], head: [.05 * k - .05, .24, .08 + .03 * s], hL: [-.95 - .05 * k, 1.34 + .07 * k, .5, .1, 1, .05, 1], R: [.12, -.12 * s, 0], fl: s > .2 ? .06 * (1 - k) : 0 }; };   // pouce levé, impatient
+function danceSheet(sk, o = {}) {
+  const r = getRenderer(), ss = o.ss || 2, { cols, rows, w, h } = SHEET, cv = document.createElement('canvas'); cv.width = cols * w; cv.height = rows * h; const x = cv.getContext('2d'), cam = sheetCam(), L = daylight('jour'); ENV.uSoft.value = 5;
+  const film = (over, opts, list) => {   // list : [pose(b), beats, images, première case, humeur]
+    const S = Object.assign({}, sk, over), ch = P.build(S, Object.assign({ mood: 'grin', moods: ['grin', 'sad', 'happy'], accs: o.accs || sk.acc || {} }, opts)), R = ch.userData.rig, sc = new T.Scene(), g = new T.Group(); g.add(ch); sc.add(g, groundShadow(2.3, 1.05, .4)); if (R.aura) R.aura.visible = false;
+    R.apply(P.POSES.neutral); R.tick.forEach(f => f(3.1, 6.2, 0)); occlusion(r, g, { n: o.rays || 48 }); sunFor(sc, L, 2048); g.rotation.y = opts?.turn ?? sk.turn ?? -.2; r.setSize(w * ss, h * ss, false); r.setClearColor(0, 0);
+    for (const [f, beats, n, at, mood] of list) {
+      Object.entries(R.moods).forEach(([k, v]) => { v.visible = k === mood; }); R.sway.forEach(s => { s.ax = s.az = s.vx = s.vz = 0; }); let was = null; const sub = 4, dt = beats * .536 / n / sub, v = (p, k) => p?.[k] || 0, Z = [0, 0, 0];
+      for (let q = -n * sub; q < n * sub; q++) {   // un tour pour rien : les cheveux et les capes prennent leur élan
+        const b = ((q / sub / n * beats) % beats + beats) % beats; let ps = loopPose(f, b, beats); ps = P.keepHold(R, ps, b); if (R.pose3d) ps = R.pose3d(ps, b) || ps; const a3 = (p, k) => p?.[k] || Z, l = was || ps;
+        const vx = (v(ps, 'x') + v(ps, 'hip') - v(l, 'x') - v(l, 'hip')) / dt, vy = (v(ps, 'y') - v(ps, 'dip') - v(l, 'y') + v(l, 'dip')) / dt, vt = Math.min(9, Math.abs((v(ps, 'turn') - v(l, 'turn')) / dt)), vr = (a3(ps, 'body')[2] + a3(ps, 'head')[2] - a3(l, 'body')[2] - a3(l, 'head')[2]) / dt; was = ps;
+        for (const s of R.sway) { const tx = Math.max(-.5, Math.min(1, (vy * .16 + vt * .07) * s.gain)), tz = Math.max(-.7, Math.min(.7, (vx * -.3 - vr * .12) * s.gain)); s.vx += ((tx - s.ax) * s.k - s.vx * s.d) * dt; s.vz += ((tz - s.az) * s.k - s.vz * s.d) * dt; s.ax = Math.max(s.min ?? -.6, s.ax + s.vx * dt); s.az += s.vz * dt; s.j.rotation.x = s.ax; s.j.rotation.z = s.az; }
+        if (q < 0 || q % sub) continue;
+        const k = at + q / sub; R.apply(ps); ENV.uTime.value = 3 + b * .536; R.tick.forEach(t => t(ENV.uTime.value, b, 0)); r.render(sc, cam); x.drawImage(grab(r, w, h, ss), (k % cols) * w, Math.floor(k / cols) * h);
+      }
+    }
+    sc.remove(g); drop(sc, r); drop(ch, r);
+  };
+  const n = danceOf(sk), beats = LONG[n] || 2; film({}, {}, [[P.DANCES[n], beats, SHEET.dance, 0, 'grin'], [P.DANCES.sad, 4, SHEET.sad, SHEET.dance + SHEET.stop, 'sad']]);
+  film({ pose: 'stand', hold: sk.hold === 'pipes' || sk.hold === 'deck' ? sk.hold : null, wear: sk.wear ? Object.assign({}, sk.wear, { prop: null }) : undefined, hands: ['thumb', 'relax'] }, { stop: true, turn: .12 }, [[STOP, 2, SHEET.stop, SHEET.dance, 'grin']]);
+  return cv.toDataURL('image/webp', o.quality || .8);
+}
+
 /* ---------- cache + file de rendu (tenues personnalisées) ---------- */
 // BUDGET (en caractères) : laisse toujours de la place à la sauvegarde de la partie
 const STORE = 'pompelup_blob3d_v9', KEEP = 16, BUDGET = 1.4e6, cache = new Map();
@@ -245,19 +389,19 @@ async function pump() {
   while (queue.size) {
     const late = holdUntil - performance.now(); if (late > 0) { await new Promise(r => setTimeout(r, late + 5)); continue; }
     const [k, j] = queue.entries().next().value; queue.delete(k); let res = null;
-    if (shots) try { const ch = await prepare(j.sk, Object.assign({ mood: 'happy' }, j.opts)); try { res = snap(ch, j.sk, j.opts); } finally { drop(ch, still); } } catch (e) { console.warn('stage3d', e); }
+    if (shots) try { const ch = await prepare(j.sk, Object.assign({ mood: 'happy' }, j.opts)); try { res = j.opts.drive ? cabShot(ch, j.sk, { mood: j.opts.mood, press: j.opts.press ? 1 : 0 }) : snap(ch, j.sk, j.opts); } finally { drop(ch, still); } } catch (e) { console.warn('stage3d', e); }
     const imgs = document.querySelectorAll(`img[data-ck="${k}"]`), url = res ? res.url : window.PompeChar.planB(j.sk, j.opts); if (res) { cache.set(k, res); persist(); }
     imgs.forEach(i => { i.src = url; i.classList.remove('is-wait'); i.classList.add('is-ready'); }); await breathe();
   }
   pumping = false;
 }
 function html(sk, opts, rawKey) {
-  const k = hashKey(rawKey), alt = String(sk.name || '').replace(/"/g, '&quot;'), cls = `char char3d${opts.head ? ' char-head' : ''}`;
+  const k = hashKey(rawKey), alt = String(sk.name || '').replace(/"/g, '&quot;'), cls = `char char3d${opts.head ? ' char-head' : ''}${opts.drive ? ' char-cab' : ''}`;
   if (cache.has(k)) { const v = cache.get(k); cache.delete(k); cache.set(k, v); return `<img class="${cls} is-ready" src="${v.url}" alt="${alt}" draggable="false">`; }
   if (!queue.has(k)) queue.set(k, { sk, opts }); if (!pumping) { pumping = true; requestAnimationFrame(pump); }
   // en attendant : le personnage dans sa tenue d'origine, plutôt qu'une place vide (sauf assis, la position n'est pas la même)
-  const wait = opts.sit ? null : window.PompeChar.planB(sk, opts);
+  const wait = opts.sit && !opts.drive ? null : window.PompeChar.planB(sk, opts);
   return `<img class="${cls}${wait ? ' is-wait' : ''}" data-ck="${k}" src="${wait || BLANK}" alt="${alt}" draggable="false">`;
 }
-window.Pompe3D = { ok: () => ok && shots && !!getRenderer(), html, render, shoot, snap, prepare, drop: ch => drop(ch, still), live, stopLive, get liveNow() { return LV.cur?.api || null; }, hold: ms => { holdUntil = performance.now() + ms; } };
+window.Pompe3D = { ok: () => ok && shots && !!getRenderer(), html, render, shoot, shootCab, emptyCab, danceSheet, SHEET, LONG, danceOf, CAB, snap, prepare, drop: ch => drop(ch, still), live, drive, stopLive, get liveNow() { return LV.cur?.api || null; }, hold: ms => { holdUntil = performance.now() + ms; } };
 })();

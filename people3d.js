@@ -338,11 +338,11 @@ function armParts(sk, out, side, o) {
   else out.push({ at: up, f: bump(rolled ? join(.05, rod(0, 0, 0, 0, -LU + .02, 0, .222, .2), ring(0, -LU + .02, 0, .165, .052)) : rod(0, 0, 0, 0, -LU, 0, .222, .196), wr), box: [-.35, -.72, -.35, .35, .35, .35], h: .028, mat: sm, cap: true });
   // avant-bras : peau (manches retroussées) ou manche, puis la main
   const glove = w.gloves, hm = glove ? M.cloth(glove) : o.skin, h0 = handField(o.hands[side]), hs = HANDK, W = -LF, hand = (x, y, z) => h0(x / hs, (y + LF) / hs, z / hs) * hs;
-  if (rolled || bare) out.push({ at: fo, f: join(.05, cord([[0, .02, 0, .175], [0, -.13, .0, .188], [0, W + .02, 0, .152]], .05), hand), box: [-.42, -.95, -.36, .36, .25, .52], h: .025, mat: o.skin, key: 'peau', paint: sk.skinMat ? null : (x, y, z) => redTips(x, y - W, z) });
+  if (rolled || bare) out.push({ at: fo, f: join(.05, cord([[0, .02, 0, .175], [0, -.13, .0, .188], [0, W + .02, 0, .152]], .05), hand), box: [-.42, -.95, -.36, .36, .25, .52], h: .025, mat: o.skin, key: 'peau', hand: 1, paint: sk.skinMat ? null : (x, y, z) => redTips(x, y - W, z) });
   else {
     out.push({ at: fo, f: bump(cord([[0, .0, 0, .198], [0, -.14, 0, .188], [0, W + .045, 0, .175]], .05), wr), box: [-.35, -.55, -.35, .35, .3, .35], h: .028, mat: sm });
     out.push({ at: fo, f: w.bigCuff ? ring(0, W + .06, 0, .16, .075, 1, 1, 1.5) : ring(0, W + .03, 0, .138, .048, 1, 1, 1.15), box: [-.35, W - .15, -.35, .35, W + .25, .35], h: .022, mat: w.cuff ? finish(w.cuff, w.cuffFinish) : kind === 'sweat' ? M.knit(dark(shirtC, .14)) : sm2 });
-    out.push({ at: fo, f: join(.04, rod(0, W + .04, 0, 0, W - .05, 0, .12, .125), hand), box: [-.42, -.95, -.36, .36, W + .2, .52], h: .025, mat: hm, paint: glove || sk.skinMat ? null : (x, y, z) => redTips(x, y - W, z) });
+    out.push({ at: fo, f: join(.04, rod(0, W + .04, 0, 0, W - .05, 0, .12, .125), hand), box: [-.42, -.95, -.36, .36, W + .2, .52], h: .025, mat: hm, hand: 1, paint: glove || sk.skinMat ? null : (x, y, z) => redTips(x, y - W, z) });
   }
   if (w.bracelets) [[fo, W + .07, .155], [up, -.2, .195]].forEach(([at, y, r]) => out.push({ at, f: ring(0, y, 0, r, .036, 1, 1, 1.7), box: [-.35, y - .12, -.35, .35, y + .12, .35], h: .02, mat: M.satin(w.bracelets) }));
   if (w.sleeveStripes) out.push({ at: up, f: join(.004, ...[-.05, .05].map(z0 => (x, y, z) => smax(abs(rod(0, 0, 0, 0, -LU, 0, .222, .196)(x, y, z) - .016) - .012, max(abs(z - z0) - .024, -x), .008))), box: [0, -.6, -.2, .35, .3, .2], h: .02, mat: M.cloth(w.sleeveStripes) });
@@ -386,8 +386,7 @@ const HOLDS = { mic: 'mic', candy: 'mic', guitar: 'guitar', flyingv: 'guitar', b
 const HANDS = { hey: ['open', 'relax'], salut: ['open', 'hold'], point: ['point', 'relax'], rock: ['horns', 'relax'], mic: ['relax', 'hold'], sing: ['fist', 'hold'], heart: ['relax', 'hold'], cool: ['thumb', 'relax'], peace: ['peace', 'fist'], stand: ['relax', 'relax'], maestro: ['relax', 'hold'], shred: ['hold', 'hold'], air: ['peace', 'relax'] };
 const CAST = {}, AFTER = {};   // créatures (creatures3d.js) : pièces, puis effets ajoutés une fois montées
 function partsOf(sk, opts = {}) {
-  if (CAST[sk.kind]) return CAST[sk.kind](sk, opts);
-  return peopleParts(sk, opts);
+  const L = (CAST[sk.kind] || peopleParts)(sk, opts); return opts.drive ? L.filter(p => p.at !== 'foot' && p.at !== 'root') : L;   // au volant, on ne voit que le buste
 }
 const COSTUMES = {};   // costumes3d.js : une fonction par skin, qui ajoute, remplace ou retire des pièces
 function dressing(sk, S, trunk, out, opts, o, accs, face) {
@@ -404,7 +403,7 @@ function dressing(sk, S, trunk, out, opts, o, accs, face) {
 }
 function peopleParts(sk, opts = {}) {
   const out = [], accs = opts.accs || sk.acc || {}, S = skullOf(sk), hat = accs.head, hk = hat && (sk.hatLike?.[hat.type] || hat.type), eyes = accs.eyes, w = sk.wear || {}, skin = sk.skinMat || M.skin(sk.skin, sk.armKind), robot = hk === 'robot';
-  const pose = opts.pose || sk.pose || 'stand', prop = w.prop, hands = (sk.hands || HANDS[pose] || HANDS.stand).slice(); if (HOLDS[prop] === 'mic') hands[1] = 'hold'; if (HOLDS[prop] === 'guitar') hands[0] = hands[1] = 'hold';
+  const pose = opts.pose || sk.pose || 'stand', prop = opts.drive ? null : w.prop, hands = opts.drive ? ['hold', 'hold'] : (sk.hands || HANDS[pose] || HANDS.stand).slice(); if (HOLDS[prop] === 'mic') hands[1] = 'hold'; if (HOLDS[prop] === 'guitar') hands[0] = hands[1] = 'hold';
   const covered = hk && !HAT_KEEPS_HAIR[hk], longHair = ['long', 'fringe', 'bowl', 'braids'].includes(sk.hair), o = { skin, hands, noEar: sk.hair === 'long' || sk.hair === 'fringe' || sk.hair === 'bowl', shaded: (eyes && eyes.type !== 'round' && !eyes.see) || (sk.shaded && !eyes), noBrow: eyes && eyes.type === 'visor', masked: robot, sings: HOLDS[prop] === 'mic' };
   let face = null;
   if (!robot && !sk.headless) {
@@ -420,6 +419,7 @@ function peopleParts(sk, opts = {}) {
   if (w.earrings) out.push({ at: 'head', mirror: true, sway: [S.a + .06, -.17, -.03, 90, 5, 1.6], f: (x, y, z) => { x -= S.a + .06; y += .27; z += .03; const q = sq(y * y + z * z) - .1; return sq(q * q + x * x) - .019; }, box: [.7, -.45, -.2, 1.25, -.1, .15], h: .014, mat: M.metal(w.earrings, .22) });
   const trunk = trunkOf(sk); bodyParts(sk, out, trunk, skin); if (!opts.head) legParts(sk, out, trunk, skin, opts.sit);   // avatar : tête et épaules seulement
   [0, 1].forEach(i => armParts(sk, out, i, o));
+  if (opts.drive) { out.forEach(p => { if (p.hand && p.at === 'foreL') p.hand = 'poing'; }); const L = []; armParts(sk, L, 0, Object.assign({}, o, { hands: ['point', 'hold'] })); L.forEach(p => { if (p.hand) out.push(Object.assign(p, { hand: 'doigt' })); }); }   // l'index sort pour appuyer sur la radio
   if (accs.neck && NECK[accs.neck.type]) NECK[accs.neck.type](accs.neck.color, trunk).forEach(p => out.push(Object.assign({ at: 'body' }, p)));
   if (w.cape) capeParts(w, out);
   const fit = COSTUMES[sk.costume || sk.id]; if (fit) fit(dressing(sk, S, trunk, out, opts, o, accs, face));   // le jeu de mots en costume (costumes3d.js)
@@ -505,14 +505,14 @@ function assemble(sk, parts, geos, opts = {}) {
       let host = to;
       if (p.mood) { host = R.moods[p.mood] || (R.moods[p.mood] = new T.Group()); if (!host.parent) to.add(host); }
       if (p.sway) { const [x, y, z, k, d, gain] = p.sway, id = p.sway.join() + flip; let j = swing.get(id); if (!j) { j = joint(to, flip ? -x : x, y, z); swing.set(id, j); R.sway.push({ j, k, d, gain, ax: 0, az: 0, vx: 0, vz: 0 }); } host = j.in; }
-      const m = new T.Mesh(geo, mat); m.castShadow = m.receiveShadow = !p.noAo; m.userData.noAo = !!p.noAo; if (p.fx) m.userData.fx = true; m.userData.key = p.key;
+      const m = new T.Mesh(geo, mat); m.castShadow = m.receiveShadow = !p.noAo; m.userData.noAo = !!p.noAo; if (p.fx) m.userData.fx = true; m.userData.key = p.key; if (p.hand) m.userData.hand = p.hand;
       if (p.pos) m.position.set(...p.pos); if (p.spin) m.rotation.set(...p.spin); if (flip) { m.scale.x = -1; m.position.x *= -1; }
       if (p.key === 'yeux') { const c = (p.box[1] + p.box[4]) / 2, e = new T.Group(); e.position.y = c; m.position.y = -c; e.add(m); host.add(e); R.eyes.push(e); } else host.add(m);
     };
     if (p.at === 'shin' || p.at === 'foot') { put(R.spots[p.at + 0]); put(R.spots[p.at + 1]); } else { const to = R.spots[p.at] || R.spots.body; put(to); if (p.mirror) put(to, true); }
   });
   const first = opts.mood || 'happy'; Object.entries(R.moods).forEach(([k, v]) => { v.visible = k === first; });
-  R.hold = sk.hold || HOLDS[sk.wear?.prop] || null; g.userData.human = true; [sk.kind, sk.kind === 'human' ? sk.costume || sk.id : ''].forEach(k => AFTER[k]?.(g, R, sk, opts)); return g;
+  R.hold = opts.drive ? null : sk.hold || HOLDS[sk.wear?.prop] || null; g.userData.human = true; [sk.kind, sk.kind === 'human' ? sk.costume || sk.id : ''].forEach(k => AFTER[k]?.(g, R, sk, opts)); return g;
 }
 const build = (sk, opts = {}) => { const parts = partsOf(sk, opts); return assemble(sk, parts, parts.map(p => K.sculpt(p.f, p.box, p.h, p.paint)), opts); };
 

@@ -227,6 +227,7 @@ CAST.octo = (sk, o) => {
   P('root', join(.05, ...legs.map(l => cord(l, .09))), [-2.0, -.06, -.95, 2.0, .85, 1.4], .036, skin);
   P('root', join(.004, ...legs.filter((_, i) => i % 3 < 2).flatMap(l => [.6, 1.1, 1.6, 2.1, 2.6, 3.1, 3.6, 4.1].map(t => { const i = Math.floor(t), k = t - i, a = l[i], b = l[i + 1]; if (!b) return () => 1; const r = mix(a[3], b[3], k); return egg(mix(a[0], b[0], k), max(.05, mix(a[1], b[1], k) - r * .1), mix(a[2], b[2], k) + r * .95, .3 * r + .012, .3 * r + .012, .025); }))), [-1.95, -.05, 0, 1.95, .8, 1.45], .018, clay('#EDB4DC', { rough: .5, sss: .5 }));
   ['L', 'R'].forEach(k => { P('up' + k, rod(0, .02, 0, 0, -H.LU, 0, .2, .17), [-.3, -.7, -.3, .3, .3, .3], .03, skin); P('fore' + k, join(.05, cord([[0, .02, 0, .17], [0, -.2, .0, .14], [.02, -.4, .03, .11], [-.02, -.56, .06, .085], [-.1, -.62, .12, .05]], .06)), [-.35, -.8, -.3, .3, .25, .35], .026, skin); });
+  if (o.drive) return out;
   // platines, inclinées vers le public
   const dk = f => spin(f, .52, 0, 0, [0, .96, .8]), D = (f, box, h, mat) => P('body', dk(f), box, h, mat), BD = [-1, .5, .3, 1, 1.45, 1.4];
   D(brick(0, .96, .8, .88, .07, .36, .05), BD, .026, clay('#1A1722', { rough: .4, spec: 1.2 })); D(shell(brick(0, .95, .8, .9, .05, .38, .045), .004, .014), BD, .024, M.metal('#E8B93A', .28));

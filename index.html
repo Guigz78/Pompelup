@@ -136,16 +136,14 @@ window.PompeCamp = (() => {
 
     <!-- Le Pompebus roule dans le paysage, la platine tourne sur son flanc -->
     <div class="stage road" id="stage">
+      <div class="rd-win"><div class="rd-cam" id="rd-cam">
       <div class="rd-clip" aria-hidden="true">
         <div class="rd-land is-on"><i class="rd-sky"></i><i class="rd-sun"></i><i class="rd-far"></i><i class="rd-near"></i></div>
         <div class="rd-land"><i class="rd-sky"></i><i class="rd-sun"></i><i class="rd-far"></i><i class="rd-near"></i></div>
         <i class="rd-way"></i><i class="rd-wind"></i><span class="rd-disco"><i></i><i></i><i></i></span><span class="rd-fx" id="rd-fx"></span>
       </div>
-      <button class="speaker" id="btn-replay-audio" type="button" aria-label="Réécouter l’extrait"><svg class="ico"><use href="#i-g-speaker"/></svg></button>
-      <div class="host-bubble" id="host-bubble" aria-live="polite"><i class="host-ico" id="host-ico" aria-hidden="true"></i><span id="host-text">En route !</span></div>
       <div class="bus" id="bus">
-        <i class="bus-in"></i><img class="bus-body" id="bus-body" alt="" draggable="false">
-        <span class="bus-head" id="bus-head" aria-hidden="true"></span>
+        <span class="bus-cab" id="bus-cab" aria-hidden="true"></span><img class="bus-body" id="bus-body" alt="" draggable="false">
         <img class="bus-w w1" alt="" draggable="false"><img class="bus-w w2" alt="" draggable="false">
         <span class="bus-puff" id="bus-puff" aria-hidden="true"></span><span class="bus-fire" aria-hidden="true"><i></i><i></i><i></i></span>
         <span class="rider" id="rider" aria-hidden="true" hidden></span><span class="crew" id="crew" aria-hidden="true"></span>
@@ -162,6 +160,9 @@ window.PompeCamp = (() => {
           <div class="timer-num" id="timer-num" aria-live="off">20</div>
         </div>
       </div>
+      </div></div>
+      <button class="speaker" id="btn-replay-audio" type="button" aria-label="Réécouter l’extrait"><svg class="ico"><use href="#i-g-speaker"/></svg></button>
+      <div class="host-bubble" id="host-bubble" aria-live="polite"><i class="host-ico" id="host-ico" aria-hidden="true"></i><span id="host-text">En route !</span></div>
       <span class="rd-front" id="rd-front" aria-hidden="true"></span>
       <div class="hiker" id="hiker" aria-hidden="true" hidden></div>
       <div class="stage-status" id="stage-status">On démarre…</div>
