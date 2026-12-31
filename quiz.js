@@ -9,7 +9,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const ico = (n, c) => window.ico(n, c);
 const LOGO_SRC = 'assets/logo.svg';
-const SONGS = (window.SONGS || []).filter(s => !s.q || (window.PREVIEWS || {})[s.id]);   // films, jeux, dessins animés : seulement avec un extrait relu
+const SONGS = (window.SONGS || []).filter(s => s.genre !== 'Pub' && (!s.q || (window.PREVIEWS || {})[s.id]));   // films, jeux, dessins animés : seulement avec un extrait relu
 // Thèmes où l'on cherche l'œuvre et pas la chanson
 const THEMES = {
   Film: { ask: 'C’est quel film\u00A0?', when: 'Ce film est sorti quand\u00A0?', ph: 'Nom du film…', ic: 'g-film' },

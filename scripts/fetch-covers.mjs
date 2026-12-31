@@ -66,7 +66,7 @@ function best(list, song, title, artist, extra = () => '') {
 }
 // Films, jeux vidéo, dessins animés : on cherche les morceaux listés dans « q » ([titre, interprète, mot obligatoire]).
 // « * » = interprète libre : le titre du morceau ou de l'album doit alors citer l'œuvre (ou le mot obligatoire).
-const BAD_THEME = /karaoke|tribute|in the style|made famous|originally performed|8 bit|workout|sing along|backing track|ringtone|music box|for kids|lofi|lo fi|trap remix|sped up|slowed|nightcore|hardstyle|epic rework|reprise des|epic version|hits studio|chillhop|jazz version|metal version|meditation|sleep/;
+const BAD_THEME = /karaoke|tribute|in the style|made famous|originally performed|8 bit|workout|sing along|backing track|ringtone|music box|for kids|lofi|lo fi|trap remix|sped up|slowed|nightcore|hardstyle|epic rework|reprise des|epic version|hits studio|chillhop|jazz version|metal version|meditation|\bsleep\b/;
 const STOP = new Set(['les', 'des', 'une', 'the', 'and', 'dans', 'pour', 'avec', 'sur', 'qui', 'serie', 'tele', 'dessin', 'anime', 'film']);
 function themeOk(track, artist, album, [want, who, must], song) {
   const text = ` ${norm2(track)} ${norm2(album)} `, a = ` ${norm2(track)} `, b = norm2(want);
