@@ -4508,6 +4508,7 @@ const A = window.PompeAuth;
 let authMode = 'signup', signedInDone = false;
 function showAuth() {
   $('#auth-host').innerHTML = charHTML(mySkin(), { mood: 'happy' });
+  $('.auth-apple').hidden = !window.PompeNative;   // sur le web, la connexion Apple n'est pas activée
   $('#auth-screen').hidden = false;
   $('#auth-home').hidden = false;
   $('#auth-form').hidden = true;
@@ -4522,19 +4523,23 @@ function authMsg(msg, ok) {
 }
 function authForm(mode) {
   authMode = mode;
-  const up = mode === 'signup';
+  const up = mode === 'signup', neuf = mode === 'newpass';
   $('#auth-home').hidden = true;
   $('#auth-form').hidden = false;
-  $('#auth-form-title').textContent = up ? 'Crée ton compte' : 'Content de te revoir !';
+  $('#auth-form-title').textContent = neuf ? 'Nouveau mot de passe' : up ? 'Crée ton compte' : 'Content de te revoir !';
   $('#auth-name-row').hidden = !up;
-  $('#auth-pass').autocomplete = up ? 'new-password' : 'current-password';
-  $('#auth-submit').textContent = up ? 'Créer mon compte' : 'Me connecter';
+  $('#auth-email-row').hidden = $('#auth-back').hidden = $('#auth-switch').hidden = neuf;
+  if (neuf) $('#auth-pass').value = '';
+  $('#auth-pass').autocomplete = up || neuf ? 'new-password' : 'current-password';
+  $('#auth-submit').textContent = neuf ? 'Enregistrer' : up ? 'Créer mon compte' : 'Me connecter';
   $('#auth-switch').textContent = up ? 'J’ai déjà un compte' : 'Créer un compte';
-  $('#auth-forgot').hidden = up;
+  $('#auth-forgot').hidden = up || neuf;
   $('#auth-msg').textContent = '';
   if (up && store.name) $('#auth-name').value = store.name;
-  setTimeout(() => (up ? $('#auth-name') : $('#auth-email')).focus(), 50);
+  setTimeout(() => (neuf ? $('#auth-pass') : up ? $('#auth-name') : $('#auth-email')).focus(), 50);
 }
+// Arrivée par le lien « Mot de passe oublié » : on choisit le nouveau mot de passe avant d'entrer dans le jeu
+function showNewPass() { showAuth(); authForm('newpass'); }
 // Récupère la progression du compte : on garde la plus avancée des deux
 async function syncFromCloud() {
   try {
@@ -4552,6 +4557,7 @@ async function syncFromCloud() {
 }
 async function onSignedIn() {
   if (signedInDone) return;
+  if (A.recovery) { showNewPass(); return; }
   signedInDone = true;
   hideAuth();
   store.guest = false;
@@ -4578,6 +4584,7 @@ async function startAccount() {
   await A.init();
   renderAccount();
   if (A.user) { onSignedIn(); return; }
+  if (A.linkError) { showAuth(); authMsg(A.linkError); return; }
   if (store.guest) { setTimeout(maybeWelcome, 300); return; }
   showAuth();
 }
@@ -4604,10 +4611,11 @@ $('#auth-form').addEventListener('submit', async e => {
   e.preventDefault();
   const email = $('#auth-email').value.trim(), pass = $('#auth-pass').value, name = $('#auth-name').value.trim();
   if (authMode === 'signup' && name.length < 2) { authMsg('Choisis un pseudo (2 caractères minimum).'); return; }
-  if (!/^\S+@\S+\.\S+$/.test(email)) { authMsg('Adresse email invalide.'); return; }
+  if (authMode !== 'newpass' && !/^\S+@\S+\.\S+$/.test(email)) { authMsg('Adresse email invalide.'); return; }
   if (pass.length < 6) { authMsg('Le mot de passe doit faire au moins 6 caractères.'); return; }
-  authWait(true, authMode === 'signup' ? 'Création du compte…' : 'Connexion…');
+  authWait(true, authMode === 'newpass' ? 'Enregistrement…' : authMode === 'signup' ? 'Création du compte…' : 'Connexion…');
   try {
+    if (authMode === 'newpass') { await A.updatePassword(pass); authWait(false); toast('Mot de passe changé !'); onSignedIn(); return; }
     if (authMode === 'signup') {
       store.name = name.slice(0, 16); save();
       if (await A.signUp(email, pass, name) === 'confirm') { authForm('login'); $('#auth-email').value = email; authMsg('Compte créé ! Confirme ton email (lien reçu), puis connecte-toi.', true); }
@@ -4672,7 +4680,7 @@ const mpHost = () => (MP.cfg.hostId && mpPeople().find(p => p.id === MP.cfg.host
 const iAmHost = () => mpHost()?.id === MP.me?.id;
 // Joueurs de la partie en cours (en salon public, ceux arrivés pendant la partie la regardent seulement)
 const mpPlayers = () => mpPeople().filter(p => !MP.game || p.id === MP.me?.id || p.gid === MP.game.id);
-function mpTransport(code, onMsg) {
+function mpTransport(code, onMsg, onNet) {
   if (MP_LOCAL || !window.PompeAuth?.client) {
     if (!MP_LOCAL) return null;
     const bc = new BroadcastChannel(`pompelup-${code}`);
@@ -4683,17 +4691,28 @@ function mpTransport(code, onMsg) {
   ch.on('broadcast', { event: 'm' }, ({ payload }) => onMsg(payload));
   const ready = new Promise((res, rej) => {
     const to = setTimeout(() => rej(new Error('timeout')), 8000);
-    ch.subscribe(st => { if (st === 'SUBSCRIBED') { clearTimeout(to); res(); } else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') { clearTimeout(to); rej(new Error(st)); } });
+    let live = false;
+    ch.subscribe(st => { if (live) { onNet?.(st === 'SUBSCRIBED'); return; } if (st === 'SUBSCRIBED') { live = true; clearTimeout(to); res(); } else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') { clearTimeout(to); rej(new Error(st)); } });
   });
-  return { ready, send: m => ch.send({ type: 'broadcast', event: 'm', payload: m }), close: () => { try { window.PompeAuth.client.removeChannel(ch); } catch (e) {} } };
+  return { ready, joined: () => ch.state === 'joined', send: m => ch.send({ type: 'broadcast', event: 'm', payload: m }), close: () => { try { window.PompeAuth.client.removeChannel(ch); } catch (e) {} } };
 }
 function mpSelf() { return { id: MP.me.id, name: displayName(), skin: store.equip.skin, joined: MP.me.joined, score: MP.me.score || 0, found: MP.me.found || 0, i: MP.me.i || 0, done: !!MP.me.done, ready: !!MP.me.ready, place: MP.me.place ?? null, bus: MP.isTv ? null : busOf(), disc: store.equip.disc, photo: MP.isTv ? null : store.photoSmall || null, tv: !!MP.isTv, gid: MP.me.gid || null }; }
+// Coupure de réseau dans une salle : un bandeau reste affiché, et au retour on se signale aux autres.
+// Supabase se reconnecte tout seul ; on lit son état et celui de l'appareil.
+function mpNet(ok) {
+  const el = $('#mp-net');
+  if (!MP.tx || ok === el.hidden) return;
+  el.hidden = ok;
+  if (ok) { MP.tx.send({ t: 'hello', p: mpSelf() }); toast('Connexion rétablie'); }
+}
+window.addEventListener('offline', () => mpNet(false));
+window.addEventListener('online', () => setTimeout(() => { if (MP.tx?.joined?.()) mpNet(true); }, 3000));
 function mpErr(msg) { $('#mp-err').textContent = msg || ''; if (MP.isTv && msg) { $('#tv-join').hidden = false; $('#tv-main').hidden = true; $('#tv-join p').textContent = msg; } }
 async function mpOpen(code) {
   mpLeave(true);
   code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (code.length !== 5) { mpErr('Le code fait 5 caractères.'); return; }
-  const tx = mpTransport(code, mpOnMsg);
+  const tx = mpTransport(code, mpOnMsg, ok => { if (MP.tx === tx) mpNet(ok); });
   if (!tx) { mpErr('Le multijoueur a besoin d’une connexion internet.'); return; }
   MP.code = code; MP.tx = tx; MP.players.clear(); MP.inGame = false; MP.game = null;
   MP.pub = pubParse(code); MP.pubSt = null;
@@ -4721,7 +4740,7 @@ async function mpOpen(code) {
 function mpLeave(silent) {
   window.PompeNative?.post('room', null);
   if (MP.tx) { try { MP.tx.send({ t: 'bye', id: MP.me.id }); } catch (e) {} MP.tx.close(); }
-  clearInterval(MP.hb);
+  clearInterval(MP.hb); $('#mp-net').hidden = true;
   clearInterval(PUB.tick);
   if (MP.pub) { MP.cfg = Object.assign({}, MP_DEFAULT_CFG); $('#res-pub').hidden = true; }
   MP.pub = null; MP.pubSt = null; MP.game = null;
@@ -5727,7 +5746,7 @@ if (tvParam) tvBoot((tvParam[1] || '').toUpperCase());   // cet écran est la t�
 else {
   show('home');
   // Toute première ouverture : le tutoriel passe avant la connexion
-  if ((!store.onboarded && !store.tutoSeen && !NO_AUTO) || /[?&]onb\b/.test(location.search)) showOnboarding(startAccount);
+  if ((!store.onboarded && !store.tutoSeen && !NO_AUTO && !A?.recoveryLink) || /[?&]onb\b/.test(location.search)) showOnboarding(startAccount);
   else startAccount();
 }
 const roomParam = (location.search.match(/[?&]room=([A-Za-z0-9]{5})/) || [])[1];
