@@ -5194,8 +5194,8 @@ function tvBoot(code) {
   $('#tv-screen').hidden = false;
   $('#tv-road').appendChild($('#stage'));   // la télé reprend la vraie scène de jeu, en plein écran
   tvCamp();
-  // Chromecast / écran AirPlay : le son démarre tout seul, pas besoin de toucher
-  if (/[?&](cast|screen)\b/.test(location.search) || /CrKey/.test(navigator.userAgent)) TVM.unlocked = true;
+  // Chromecast / écran AirPlay / page envoyée par Chrome (presentation.receiver) : le son démarre tout seul, et personne ne peut toucher cet écran
+  if (/[?&](cast|screen)\b/.test(location.search) || /CrKey/.test(navigator.userAgent) || navigator.presentation?.receiver) TVM.unlocked = true;
   if (/[?&]cast\b/.test(location.search) || /CrKey/.test(navigator.userAgent)) startCastReceiver();
   $('#tv-sound').hidden = TVM.unlocked;
   if (code) tvJoin(code);
