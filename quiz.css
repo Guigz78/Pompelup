@@ -3066,6 +3066,7 @@ body.has-sv { overflow: hidden; }
 .combo.is-big { top: 16%; flex-direction: column; gap: 0; font-size: 46px; line-height: 1; }
 .combo.is-big.is-on { animation: big-in 2s ease-out forwards; }
 .combo small { font: 800 15px/1.2 var(--text); letter-spacing: 0; padding: 4px 12px; margin-top: 2px; border-radius: 99px; background: #2A1B4D; color: #fff; text-shadow: none; }
+.combo.is-big small + small { font-size: 13px; }   /* la règle du niveau, sur une ligne même sur un petit téléphone */
 @keyframes big-in { 0% { opacity: 0; transform: translateX(-50%) scale(2.4) rotate(-9deg); } 14% { opacity: 1; transform: translateX(-50%) scale(.92) rotate(-4deg); } 22%, 76% { opacity: 1; transform: translateX(-50%) scale(1) rotate(-4deg); } 100% { opacity: 0; transform: translateX(-50%) translateY(-26px) scale(1.06) rotate(-4deg); } }
 /* fièvre : boule disco sur la vallée */
 .rd-disco { position: absolute; inset: 0; opacity: 0; transition: opacity .5s; pointer-events: none; mix-blend-mode: screen; }
@@ -3192,12 +3193,7 @@ body.has-sv { overflow: hidden; }
 .sto-sign i { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1; font: 900 calc(var(--ah) * .142)/1 var(--text); color: #fff; background: #fff; }
 .sto-sign i::before { content: ''; position: absolute; inset: 5%; z-index: -1; background: #E5342B; clip-path: inherit; }
 @keyframes sign-in { from { transform: scale(0) rotate(30deg); } }
-.sto-gift { align-self: center; display: inline-flex; align-items: center; gap: 6px; padding: 5px 13px; border-radius: 99px; background: #E9F9DD; color: #2F7A00; font: 800 14.5px var(--text); } .sto-gift[hidden] { display: none; } .sto-gift .ico, .sto-gift .coin { width: 19px; height: 19px; }
 .sto-pot { display: flex; flex-direction: column; align-items: center; line-height: 1; } .sto-pot small { font: 800 14px var(--text); color: var(--ink-2); } .sto-pot b { display: inline-flex; align-items: center; gap: 8px; font: 900 48px/1.05 var(--display); color: #B26A00; } .sto-pot .coin { width: 40px; height: 40px; }
-.sto-next { --c: #1C9FE0; display: grid; grid-template-columns: 46px 1fr auto; align-items: center; gap: 11px; padding: 10px 13px 10px 10px; border-radius: 18px; background: linear-gradient(rgba(255,255,255,.87), rgba(255,255,255,.87)), var(--c); border: 2px solid var(--c); text-align: left; } .sto-next[hidden] { display: none; }
-.sto-ic { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: var(--c); color: #fff; } .sto-ic .ico { width: 30px; height: 30px; }
-.sto-nt { display: flex; flex-direction: column; min-width: 0; } .sto-nt small { font: 800 12.5px var(--text); color: var(--ink-2); } .sto-nt b { font: 800 20px/1.1 var(--display); color: var(--ink); } .sto-nt em { font: 700 13.5px/1.25 var(--text); font-style: normal; color: var(--ink-2); }
-.sto-gain { display: flex; flex-direction: column; align-items: center; } .sto-gain b { display: inline-flex; align-items: center; gap: 4px; font: 900 21px/1 var(--text); color: #B26A00; } .sto-gain .coin { width: 19px; height: 19px; } .sto-gain small { font: 700 11.5px var(--text); color: var(--ink-2); white-space: nowrap; }
 .sto .qod-p b { color: #C92A2A; }
 .sto-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .sto-btns .btn { flex-direction: column; gap: 1px; min-height: 66px; padding: 6px 8px; font-size: 22px; line-height: 1.05; } .sto-btns small { font: 800 13.5px/1.1 var(--text); letter-spacing: 0; text-transform: none; }
 @media (max-height: 700px) { .sto-pot b { font-size: 38px; } .sto-pot .coin { width: 32px; height: 32px; } .sto { --ah: 96px; } .sto .qod-art { height: 96px; } .sto .qod-t { font-size: 31px; } .sto .qod-in { gap: 7px; } }

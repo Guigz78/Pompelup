@@ -1081,7 +1081,7 @@ function nextToast() {
   const t = $('#toast');
   if (!msg) { toastBusy = false; return; }
   toastBusy = true;
-  t.textContent = msg; placeToast();
+  t.hidden = false; t.textContent = msg; placeToast();
   t.classList.add('is-on');
   setTimeout(() => { t.classList.remove('is-on'); setTimeout(nextToast, 220); }, ms);
 }
@@ -1322,7 +1322,7 @@ function startGame(cfg) {
     songs: pool.slice(0, rounds), spares: cfg.fixed ? [] : pool.slice(rounds, rounds + (cfg.mode === 'lyrics' ? 40 : 12)),
     i: 0, next: null, score: 0, combo: 0, bestCombo: 0, results: [], boostersWon: 0, hintUsed: false, jkUsed: {}, x2: false,
     dur: cfg.dur || (cfg.daily ? 30 : cfg.mode === 'type' || cfg.mode === 'year' ? 25 : 20),
-    fever: false, tw: null, lastX2: false, hiker: null, rider: null, crew: [], fares: 0, lives: LIVES, pot: 0, gain: 0, out: null, station: -1,
+    fever: false, tw: null, lastX2: false, hiker: null, rider: null, crew: [], fares: 0, lives: LIVES, pot: 0, gain: 0, out: null,
     plan: solo && (store.settings.folie === false || store.games < 1) ? {} : twistPlan(cfg, rounds),   // la toute première partie reste simple
     hikeAt: !solo ? -1 : cfg.endless ? (store.games ? HIKES[0] : -1) : store.games < 2 ? -1 : rounds >= 15 ? 6 : rounds >= 10 ? 4 : rounds >= 5 ? 1 : -1,
   });
@@ -1332,7 +1332,7 @@ function startGame(cfg) {
   $('#game-gauge').hidden = !!cfg.daily;
   $('.game-score').hidden = !!cfg.daily;
   $('#screen-game').classList.toggle('is-survie', !!cfg.endless); $('#sto').hidden = $('#btn-stop').hidden = $('#btn-stop2').hidden = true; potShow(true); runWeather(null);
-  $('#lives').hidden = !cfg.endless; if (cfg.endless) { $('#game-gauge').hidden = true; $('#lives').innerHTML = Array.from({ length: LIVES }, () => `<img src="${SCN}roue-${busOf()}.webp" alt="">`).join(''); }
+  $('#lives').hidden = !cfg.endless; if (cfg.endless) { $('#game-gauge').hidden = true; $('#lives').innerHTML = Array.from({ length: LIVES }, () => `<img src="${SCN}roue-${busOf()}.webp" alt="">`).join(''); livesShow(); }
   $('#hiker').hidden = $('#tw').hidden = $('#tw-tag').hidden = $('#tap-play').hidden = true;
   paintFever();
   tripAt(0);
@@ -1585,7 +1585,8 @@ function hikerHop() {
 function hikerBye() { const sk = G.hiker, h = $('#hiker'); G.hiker = null; hikerNext(); h.querySelector('.hk-in').innerHTML = charHTML(sk, { mood: 'sad' }); h.classList.add('is-bye'); setTimeout(() => { h.hidden = true; }, 1700); }
 /* --- Survie : stop ou encore ? ---
    Chaque chanson trouvée remplit la cagnotte. STOP à tout moment : on garde tout. Trois erreurs : la panne, et la moitié est perdue.
-   Toutes les 5 chansons, une station-service : elle répare une roue, puis le niveau monte (moins de temps, réponses pièges, météo). */
+   Toutes les 5 chansons, une station-service : elle répare une roue, puis le niveau monte (moins de temps, réponses pièges, météo).
+   La partie ne s'arrête pas pour autant : « Stop ou encore ? » ne s'ouvre que si le joueur touche STOP. */
 const RUN = [
   { name: 'Tranquille', dur: 16, gain: 3, c: '#3FA653', ic: 'run-sun', txt: 'Que des tubes, 16 secondes par chanson.' },
   { name: 'Ça roule', dur: 13, gain: 5, c: '#1C9FE0', ic: 'run-road', txt: 'Plus que 13 secondes par chanson.' },
@@ -1618,7 +1619,7 @@ const runWeather = w => { const st = $('#stage'); if (w) st.dataset.w = w; else 
 function runLevelShow() {
   const lv = runLv(), r = runOf(lv), el = $('#game-round'); el.innerHTML = `<b class="lv-n" style="--c:${r.c}">${lv + 1}</b>${r.name}`; el.setAttribute('aria-label', `Niveau ${lv + 1}, ${r.name}, chanson ${G.i + 1}`);
   runWeather(r.w);
-  if (G.i && G.i % STATION === 0) { popCombo(`NIVEAU ${lv + 1}<small>${r.name}</small>`, true); if (r.w === 'storm') sfx.thunder(); else sfx.fanfare(); buzz([40, 40, 80]); }
+  if (G.i && G.i % STATION === 0) { popCombo(`NIVEAU ${lv + 1}<small>${r.name}</small><small>${r.txt}</small>`, true); if (r.w === 'storm') sfx.thunder(); else sfx.fanfare(); buzz([40, 40, 80]); }
 }
 // Cagnotte : elle grimpe à vue d'œil, les pièces partent du disque
 function potShow(now) {
@@ -1634,25 +1635,28 @@ function potFill(n) {
   }
   setTimeout(() => { potShow(); sfx.coin(); const p = $('#pot'); p.classList.remove('is-hit'); void p.offsetWidth; p.classList.add('is-hit'); }, REDUCED ? 0 : 560);
 }
-function loseLife() { G.lives--; const w = $$('#lives img')[G.lives]; if (w) w.classList.add('is-lost'); $('#lives').setAttribute('aria-label', plural(Math.max(0, G.lives), 'roue de secours', 'roues de secours')); if (G.lives === 1) setTimeout(() => toast('Plus qu’une roue de secours !'), 500); }
-const STO = { t: 0, at: 0, kind: '', live: false };
-// kind : 'station' (toutes les 5 chansons) ou 'stop' (le joueur a touché STOP). Le chrono et la musique attendent.
-function askStop(kind) {
+// Les roues affichées suivent toujours le vrai compte : une roue réparée puis reperdue doit bien repartir
+function livesShow(back = -1) {
+  $$('#lives img').forEach((w, k) => { w.classList.toggle('is-lost', k >= G.lives); w.classList.toggle('is-back', k === back); });
+  $('#lives').setAttribute('aria-label', plural(Math.max(0, G.lives), 'roue de secours', 'roues de secours'));
+}
+function loseLife() { G.lives--; livesShow(); if (G.lives === 1) setTimeout(() => toast('Plus qu’une roue de secours !'), 500); }
+// La station répare une roue ; si elles sont toutes là, elle remplit la cagnotte. On ne s'arrête pas : un petit message suffit.
+function stationGift() {
+  if (G.lives < LIVES) { G.lives++; livesShow(G.lives - 1); toast('Une roue réparée !'); }
+  else { const n = 10 * (runLv() + 1); G.pot += n; potShow(); toast(`+${n} jetons offerts par la station`); }
+}
+const STO = { t: 0, at: 0, live: false };
+// Le joueur a touché STOP : on lui demande confirmation. Le chrono et la musique attendent.
+function askStop() {
   if (!G.cfg?.endless || !$('#sto').hidden || (G.phase !== 'playing' && G.phase !== 'reveal') || isLast()) return;
-  if (G.phase === 'reveal' && (G.i + 1) % STATION === 0 && G.station !== G.i) kind = 'station';
-  const st = kind === 'station', lv = runLv(), r = runOf(st ? lv + 1 : lv), D = DECORS[ROAD.decor] ? ROAD.decor : 'foret'; let gift = '';
-  clearTimeout(G.autoNext); Object.assign(STO, { kind, live: G.phase === 'playing', at: performance.now() });
+  const D = DECORS[ROAD.decor] ? ROAD.decor : 'foret';
+  clearTimeout(G.autoNext); Object.assign(STO, { live: G.phase === 'playing', at: performance.now() });
   if (STO.live) { G.phase = 'paused'; stopMusic(); }
-  if (st) {   // la station répare une roue ; si elles sont toutes là, elle remplit la cagnotte
-    G.station = G.i;
-    if (G.lives < LIVES) { const w = $$('#lives img')[G.lives]; G.lives++; w.classList.remove('is-lost'); w.classList.add('is-back'); gift = `${ico('g-wheel')}Une roue réparée !`; }
-    else { const n = 10 * (lv + 1); G.pot += n; potShow(); gift = `<i class="coin"></i>+${n} offerts par la station`; }
-  }
   const pot = fmt(G.pot);
   $('#sto-art').style.backgroundImage = `url(${SCN}${D}-pres.webp), linear-gradient(${DECORS[D].sky})`; $('#sto-bus').innerHTML = busHTML(busOf(), { cab: meCab({ mood: 'grin' }), crew: G.crew });
-  $('#sto-gift').innerHTML = gift; $('#sto-gift').hidden = !gift; $('#sto-pot').textContent = pot; $('#sto-win').textContent = `J’encaisse ${pot}`; $('#sto-half').textContent = fmt(Math.floor(G.pot / 2));
-  $('#sto-next').hidden = !st; $('#sto-next').style.setProperty('--c', r.c); $('#sto-next').innerHTML = `<span class="sto-ic">${ico(r.ic)}</span><span class="sto-nt"><small>Ensuite, niveau ${lv + 2}</small><b>${r.name}</b><em>${r.txt}</em></span><span class="sto-gain"><b>${r.gain} <i class="coin"></i></b><small>par chanson</small></span>`;
-  $('#sto-go').innerHTML = `ENCORE&nbsp;!<small>${st ? 'Je prends le risque' : STO.live ? 'La chanson reprend' : 'Je continue'}</small>`; toastQueue.length = 0; $('#toast').hidden = true;
+  $('#sto-pot').textContent = pot; $('#sto-win').textContent = `J’encaisse ${pot}`; $('#sto-half').textContent = fmt(Math.floor(G.pot / 2));
+  $('#sto-go').innerHTML = `ENCORE&nbsp;!<small>${STO.live ? 'La chanson reprend' : 'Je continue'}</small>`; toastQueue.length = 0; $('#toast').hidden = true;
   $('#reveal').hidden = true; $('#sto').hidden = false; sfx.heart(); clearInterval(STO.t); STO.t = setInterval(() => { if ($('#sto').hidden) clearInterval(STO.t); else sfx.heart(); }, 1100); kbFocus($('#sto-go'));
 }
 function answerStop(stop) {
@@ -1660,7 +1664,7 @@ function answerStop(stop) {
   clearInterval(STO.t); $('#sto').hidden = true;
   if (stop) { G.out = 'stop'; sfx.stamp(); buzz([40, 40, 120]); return endGame(); }
   sfx.honk(); buzz([30, 30, 80]);
-  if (!STO.live) { G.i++; return runMore(); }
+  if (!STO.live) return nextRound();
   G.t0 += performance.now() - STO.at; G.phase = 'playing';   // la chanson reprend, avec le temps qui restait
   if (!G.pv || G.mute) startBeat(G.song.bpm); else if (G.tw) playTwisted(G.tw, urlOf(G.pv), player, (tk => () => tk === G.token)(G.token)); else resumeMusic();
   loop(G.token);
@@ -2161,7 +2165,7 @@ function nextRound() {
   if (G.cfg.multi && $('#btn-next').disabled) return;
   clearTimeout(G.autoNext);
   if (isLast()) { if (G.cfg.endless) G.out = 'panne'; return endGame(); }
-  if (G.cfg.endless && (G.i + 1) % STATION === 0 && G.station !== G.i) return askStop('station');
+  if (G.cfg.endless && (G.i + 1) % STATION === 0) stationGift();
   const there = G.cfg.multi ? Math.min(mpAhead(), G.songs.length - 1) : 0;
   while (++G.i < there) G.results.push({ song: G.songs[G.i], ok: false, pts: 0, time: 0, art: knownArt(G.songs[G.i].id), gain: 0 });
   runMore();
@@ -5495,7 +5499,7 @@ document.addEventListener('keyup', e => { if (e.code === 'Space') holdEnd(); });
 $('#btn-next').addEventListener('click', nextRound);
 $('#btn-quit').addEventListener('click', () => {
   if (G.phase === 'done' || G.phase === 'idle') return show('home');
-  if (G.cfg?.endless && G.pot && !isLast() && (G.phase === 'playing' || G.phase === 'reveal')) return askStop('stop');
+  if (G.cfg?.endless && G.pot && !isLast() && (G.phase === 'playing' || G.phase === 'reveal')) return askStop();
   $('#quit-char').innerHTML = meHTML({ mood: 'sad' });
   $('#quit-sheet').hidden = false;
   kbFocus($('#quit-cancel'));
@@ -5510,8 +5514,8 @@ $('#sh-go').addEventListener('click', shareGo);
 $('#sh-save').addEventListener('click', shareSave);
 $('#sh-copy').addEventListener('click', shareCopy);
 $('#share-sheet').addEventListener('click', e => { if (e.target.id === 'share-sheet' || e.target.closest('#sh-close')) $('#share-sheet').hidden = true; });
-$('#btn-stop').addEventListener('click', () => { sfx.tap(); askStop('stop'); });
-$('#btn-stop2').addEventListener('click', () => { sfx.tap(); askStop('stop'); });
+$('#btn-stop').addEventListener('click', () => { sfx.tap(); askStop(); });
+$('#btn-stop2').addEventListener('click', () => { sfx.tap(); askStop(); });
 $('#sto-stop').addEventListener('click', () => answerStop(true));
 $('#sto-go').addEventListener('click', () => answerStop(false));
 $('#res-pass').addEventListener('click', () => { if (G.rider) { unlockAudio(); sfx.tap(); openSkin(G.rider.id); } });
