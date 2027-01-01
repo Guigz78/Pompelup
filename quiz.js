@@ -647,6 +647,7 @@ async function searchDeezer(song) {
 const PREVIEWS = window.PREVIEWS || {};
 const catalogPreview = id => { const p = PREVIEWS[id]; return !p || p.startsWith('dz:') ? null : /^(https?:|assets\/)/.test(p) ? p : `https://audio-ssl.itunes.apple.com/itunes-assets/${p}`; };
 const hasCatalogPreview = id => !!PREVIEWS[id];
+if (!LIBRE) document.head.append(Object.assign(document.createElement('link'), { rel: 'preconnect', href: 'https://audio-ssl.itunes.apple.com' }));   // la première chanson part plus vite
 // Morceau Deezer vérifié : on demande un lien d'écoute frais (les liens Deezer expirent)
 async function deezerPreview(song) {
   const d = await jsonp(`https://api.deezer.com/track/${PREVIEWS[song.id].slice(3)}?output=jsonp`);
@@ -1021,7 +1022,7 @@ function show(id) {
   if (id === 'collection') renderCollection();
   ambience.stop();
   if (id === 'shop') renderShop();
-  if (id === 'modes') renderModes();
+  if (id === 'modes') { renderModes(); const l = $('#cat-list'), on = $('[aria-checked="true"]', l); if (on) l.scrollLeft = on.offsetLeft + on.offsetWidth < l.clientWidth ? 0 : on.offsetLeft - (l.clientWidth - on.offsetWidth) / 2; }   // la musique choisie est toujours visible
   if (id === 'pass') { renderPass(); requestAnimationFrame(() => { const r = $(`#pass-track .pv-row[data-tier="${Math.max(1, passTier())}"]`); if (r && passTier() > 2) window.scrollTo(0, r.getBoundingClientRect().top + window.scrollY - 220); }); }
   if (id === 'boosters') renderBoosters();
   if (id === 'multi') renderMulti();
@@ -1150,7 +1151,7 @@ function renderModeBanner() {
   $('#play-sub').textContent = `${catById(store.prefs.cat).name}\u00A0· ${modeOf() === 'survie' ? (store.bestRun ? `record\u00A0${store.bestRun}` : 'sans\u00A0fin') : `${store.prefs.rounds}\u00A0chansons`}`;
 }
 function renderModes() {
-  const list = $('#cat-list');
+  const list = $('#cat-list'); if (!CATS.some(c => c.id === store.prefs.cat)) store.prefs.cat = CATS[0].id;   // une musique qui n'existe plus
   if (!list.children.length) {
     list.innerHTML = CATS_SHOWN.map(c => `
       <button class="cat${c.isNew ? ' is-new' : ''}" type="button" role="radio" data-cat="${c.id}">
@@ -1166,7 +1167,7 @@ function renderModes() {
       <i class="mcd-land" aria-hidden="true" style="background-image:url(${SCN}${m.land}-pres.webp),linear-gradient(${DECORS[m.land].sky})"></i>${sel ? `<span class="mcd-bus" aria-hidden="true">${busHTML(busOf(), { cab: meCab({ mood: 'grin' }) })}</span>` : ''}
       <span class="mcd-ico">${ico(m.icon)}</span><span class="mcd-txt"><b>${m.name}</b><small>${m.desc}</small></span>${sel ? `<span class="mcd-check">${ico('g-check')}</span>` : extra}</button>`;
   $('#mode-seg').innerHTML = Object.entries(MODES).map(([k, m]) => card(k, m, k === modeOf())).join('');
-  const d = dailyToday();
+  const d = dailyOver();
   $('#mode-extra').innerHTML = card('daily', { name: 'Défi du jour', desc: d ? `Déjà joué aujourd’hui : reviens demain !` : 'Une chanson mystère, 3 essais, un booster à gagner.', icon: 'mystery', color: '#3D3A8C', lip: '#24215E', land: 'lune' }, false, '<span class="mcd-go">Jouer</span>')
     + card('multi', { name: 'Multijoueur', desc: 'Joue en direct avec ta famille ou tes amis.', icon: 'g-user', color: '#2FA39A', lip: '#1F7A73', land: 'foret' }, false, '<span class="mcd-go">Ouvrir</span>');
 }
@@ -1267,13 +1268,15 @@ function openUpsell() {
 }
 
 function dailyToday() { return store.daily && store.daily.date === dayKey() ? store.daily : null; }
+// Page fermée ou rechargée en plein défi : on le reprend avec les essais qui restent
+const DAILY_TRIES = 3, dailyOver = () => { const d = dailyToday(); return !!d && (d.done || d.tries >= DAILY_TRIES); };
 function renderDaily() {
-  const d = dailyToday(), card = $('#daily-card');
-  card.classList.toggle('is-done', !!d);
-  if (!d) {
+  const d = dailyToday(), card = $('#daily-card'), over = dailyOver();
+  card.classList.toggle('is-done', over);
+  if (!over) {
     $('#daily-title').textContent = 'Chanson mystère';
-    $('#daily-sub').textContent = '3 essais · +1 booster';
-    $('#daily-cta').textContent = 'Jouer';
+    $('#daily-sub').textContent = `${plural(DAILY_TRIES - (d?.tries || 0), 'essai', 'essais')} · +1 booster`;
+    $('#daily-cta').textContent = d ? 'Reprendre' : 'Jouer';
     return;
   }
   $('#daily-title').textContent = d.won ? 'Défi réussi !' : 'Raté !';
@@ -1316,7 +1319,7 @@ function startGame(cfg) {
     plan: solo && (store.settings.folie === false || store.games < 1) ? {} : twistPlan(cfg, rounds),   // la toute première partie reste simple
     hikeAt: !solo ? -1 : cfg.endless ? (store.games ? HIKES[0] : -1) : store.games < 2 ? -1 : rounds >= 15 ? 6 : rounds >= 10 ? 4 : rounds >= 5 ? 1 : -1,
   });
-  if (cfg.daily) { store.daily = { date: dayKey(), won: false, tries: 0, done: false }; save(); }
+  if (cfg.daily) { store.daily = { date: dayKey(), won: false, tries: dailyToday()?.tries || 0, done: false }; save(); }
   $('#game-score').textContent = '0';
   $('#game-score').dataset.v = 0;
   $('#game-gauge').hidden = !!cfg.daily;
@@ -1815,7 +1818,7 @@ async function startRound(retry = 0) {
   G.phase = 'loading'; G.stall = 0; G.mute = false; placeToast();
   if (G.cfg.multi) { mpReport(false); mpSound(); }
   G.hint = 0;
-  G.tries = 0;
+  G.tries = G.cfg.daily ? store.daily?.tries || 0 : 0;
   stopMusic();
   $('#combo').classList.remove('is-on');
   const disc = $('#disc');
@@ -2379,6 +2382,7 @@ function submitText(text, pickedId) {
   input.value = '';
   $('#suggest').innerHTML = '';
   if (G.cfg.daily) {
+    if (store.daily) { store.daily.tries = G.tries; save(); }
     renderAttempts();
     if (G.tries >= G.cfg.attempts) return finishRound(false, 'wrong');
   }
@@ -4657,8 +4661,8 @@ $('#acc-btn').addEventListener('click', async () => {
 
 /* ================= MENU JOUER (bouton scindé) ================= */
 function playDaily() {
-  if (dailyToday()) { toast(`Nouveau défi dans ${hms(msToMidnight())}`); return; }
-  startGame({ daily: true, mode: 'type', rounds: 1, attempts: 3, candidates: dailySongCandidates() });
+  if (dailyOver()) { toast(`Nouveau défi dans ${hms(msToMidnight())}`); return; }
+  startGame({ daily: true, mode: 'type', rounds: 1, attempts: DAILY_TRIES, candidates: dailySongCandidates() });
 }
 
 /* ================= MULTIJOUEUR (Supabase Realtime) ================= */
