@@ -984,11 +984,18 @@ function tapPlay(kind, still) {
     b.onclick = () => { unlockAudio(); player._hush = false; player.play()?.then(() => ALLOWED.add(player), () => {}); end(); };
   });
 }
-/* Le réseau coupe la musique en pleine chanson : en solo, le chrono l'attend (8 secondes au plus). */
+/* Le réseau coupe la musique en pleine chanson : en solo, le chrono l'attend ; au bout de 6 secondes on relance la chanson, et si elle ne
+   vient toujours pas, le grand bouton « La musique n'arrive pas » prend le relais. */
 const clock = () => G.stall || performance.now();
 function unstall() { if (!G.stall) return; G.t0 += performance.now() - G.stall; G.stall = 0; if (G.phase === 'playing') $('#stage-status').textContent = ''; }
 player.addEventListener('waiting', () => { if (G.phase !== 'playing' || G.cfg.multi || G.cfg.mode === 'stems' || G.stall || player._hush || !G.pv) return; G.stall = performance.now(); $('#stage-status').textContent = 'La musique charge…'; });
 player.addEventListener('playing', unstall);
+async function rescue() {
+  if (G.rescue === G.token) return; G.rescue = G.token;
+  const tk = G.token, still = () => tk === G.token && G.phase === 'playing', go = () => playSong(player, G.song, G.pv, G.tw, still);
+  let r = await go(); while (r !== 'ok' && r !== 'stop' && still()) { await tapPlay(r === 'tap' ? 'tap' : 'net', still); if (still()) r = await go(); }
+  if (G.rescue === tk) G.rescue = 0; if (still()) unstall();
+}
 // Un appel ou une autre appli a coupé la musique pendant la manche : elle reprend toute seule
 player.addEventListener('pause', () => { if (player._hush || document.hidden || G.phase !== 'playing') return; const tk = G.token; setTimeout(() => { if (tk === G.token && G.phase === 'playing' && player.paused && !player._hush && !document.hidden) resumeMusic(); }, 350); });
 
@@ -1369,7 +1376,13 @@ function roadDriver(id, sk, accs) {
   ROAD.live = MP.isTv ? null : C.drive($('#bus-cab'), sk, { accs, speed: () => ROAD.v, bpm: () => (G.phase === 'playing' || G.phase === 'reveal') && !player.muted ? G.song?.bpm || 112 : 0 });   // une télé a rarement la puissance qu'il faut : elle garde les images
 }
 const CAB_FACES = ['happy', 'grin', 'sad', 'press'];
-function cabFace(m) { $$('#bus-cab [data-m]').forEach(s => { const on = s.dataset.m === m; if (on && !s.firstChild) s.innerHTML = ROAD.face(m); s.hidden = !on; }); }
+// L'image d'avant reste jusqu'à ce que la nouvelle soit prête : la place du conducteur n'est jamais vide
+function cabFace(m) {
+  const L = $$('#bus-cab [data-m]'), s = L.find(x => x.dataset.m === m); if (!s) return;
+  ROAD.cab = m; if (!s.firstChild) s.innerHTML = ROAD.face(m);
+  const show = () => { if (ROAD.cab === m) L.forEach(x => { x.hidden = x !== s; }); }, img = $('img', s);
+  img?.decode ? img.decode().then(show, () => img.complete && img.naturalWidth ? show() : img.addEventListener('load', show, { once: true })) : show();
+}
 /* Nouvelle chanson : le conducteur appuie sur l'autoradio.
    La promesse est tenue juste après le « clic » : la musique peut partir. */
 async function roadRadio() {
@@ -1381,7 +1394,7 @@ async function roadRadio() {
   };
   if (ROAD.live?.on && ROAD.live.press(click)) return wait(430);
   cabFace('press'); await wait(130); click(); await wait(300);
-  if (mine() && !$('#bus-cab [data-m="press"]').hidden) cabFace('happy');
+  if (mine() && ROAD.cab === 'press') cabFace('happy');
 }
 function roadStart(cfg) {
   if (!MP.isTv) roadDriver(busOf(), mySkin(), myAccs());
@@ -1970,7 +1983,7 @@ function setTimer(frac, secs) {
 
 function loop(token) {
   if (token !== G.token || G.phase !== 'playing') return;
-  if (G.stall && performance.now() - G.stall > 8000) unstall();
+  if (G.stall && performance.now() - G.stall > 6000) rescue();
   const left = G.dur - (clock() - G.t0) / 1000;
   setTimer(left / G.dur, left);
   const sec = Math.ceil(left);
