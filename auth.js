@@ -9,6 +9,10 @@
 const URL_ = 'https://bplagnxryyxqwumhrxco.supabase.co';
 const KEY = 'sb_publishable_ynAVmoK3cLsEX2UvPO2ltQ_jeVCQShY';
 const NATIVE_REDIRECT = 'pompelup://auth';
+// Retour du lien « Mot de passe oublié » : lu ici, car Supabase efface l'adresse dès qu'il démarre
+const retour = new URLSearchParams(location.hash.slice(1));
+let recovery = retour.get('type') === 'recovery' && !!retour.get('access_token');
+const linkError = retour.get('error_code') || retour.get('error') ? (retour.get('error_code') === 'otp_expired' ? 'Ce lien a expiré ou a déjà servi. Demande-en un nouveau.' : 'La connexion n’a pas abouti. Réessaie.') : '';
 const sb = window.supabase ? window.supabase.createClient(URL_, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' } }) : null;
 let user = null;
 const listeners = new Set();
@@ -18,6 +22,8 @@ const frError = e => {
   const m = String(e?.message || e || '');
   if (/invalid login/i.test(m)) return 'Email ou mot de passe incorrect.';
   if (/already registered|already exists/i.test(m)) return 'Un compte existe déjà avec cet email.';
+  if (/should be different/i.test(m)) return 'Choisis un mot de passe différent de l’ancien.';
+  if (/session.*(missing|expired|not found)/i.test(m)) return 'Ce lien a expiré. Demande-en un nouveau.';
   if (/password.*(6|short|least)/i.test(m)) return 'Le mot de passe doit faire au moins 6 caractères.';
   if (/email.*(invalid|valid)/i.test(m)) return 'Adresse email invalide.';
   if (/not confirmed/i.test(m)) return 'Confirme ton adresse email (regarde ta boîte de réception).';
@@ -75,6 +81,11 @@ async function signIn(email, password) {
 async function resetPassword(email) {
   const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href.split('#')[0] });
   if (error) throw error;
+}
+async function updatePassword(password) {
+  const { error } = await sb.auth.updateUser({ password });
+  if (error) throw error;
+  recovery = false;
 }
 async function signOut() { if (sb) await sb.auth.signOut(); user = null; emit(); }
 
@@ -147,8 +158,8 @@ async function paidSkins() {
 const displayName = () => user?.user_metadata?.username || user?.user_metadata?.full_name || user?.user_metadata?.name || '';
 
 window.PompeAuth = {
-  ready: !!sb, init, oauth, fromRedirect, signUp, signIn, resetPassword, signOut, ensureProfile, loadSave, pushSave, frError, buyCoins, confirmPurchase, claimPurchases, claimPass, paidSkins,
-  get user() { return user; }, displayName, client: sb,
+  ready: !!sb, init, oauth, fromRedirect, signUp, signIn, resetPassword, updatePassword, signOut, ensureProfile, loadSave, pushSave, frError, buyCoins, confirmPurchase, claimPurchases, claimPass, paidSkins,
+  get user() { return user; }, get recovery() { return recovery && !!user; }, linkError, recoveryLink: recovery, displayName, client: sb,
   onChange: f => listeners.add(f), onError: f => errListeners.add(f),
 };
 })();
