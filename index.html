@@ -6,6 +6,16 @@
 <meta name="theme-color" content="#2F7FB8">
 <meta name="description" content="Pompelup — le blind test musical. Devine les titres, gagne des boosters et collectionne des vinyles.">
 <title>Pompelup — Blind test</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pompelup">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="Pompelup, le blind test entre amis">
+<meta property="og:description" content="Devine les chansons, défie tes amis en direct et collectionne des vinyles. Gratuit, sans rien installer.">
+<meta property="og:url" content="https://pompelup.vercel.app/">
+<meta property="og:image" content="https://pompelup.vercel.app/icons/partage.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -13,7 +23,6 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Pompelup">
-<link rel="preconnect" href="https://audio-ssl.itunes.apple.com">
 <link rel="preload" href="fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/baloo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="quiz.css">
@@ -629,6 +638,8 @@ window.PompeCamp = (() => {
           <label class="set-row"><span><b>Vibrations</b><small>Retour haptique sur mobile</small></span><input type="checkbox" id="set-haptics" class="switch"></label>
           <div class="set-row" id="set-account"><span><b id="acc-title">Compte</b><small id="acc-sub">Non connecté</small></span><button class="btn btn-sm btn-outline" id="acc-btn" type="button">Se connecter</button></div>
         <button class="set-row" id="set-tuto" type="button"><span><b>Revoir le tutoriel</b><small>Comment marche Pompelup</small></span><svg class="ico" aria-hidden="true"><use href="#i-g-chevron"/></svg></button>
+        <button class="set-row" id="set-legal" type="button"><span><b>Confidentialité et mentions</b><small>Tes données, l’éditeur, l’hébergeur</small></span><svg class="ico" aria-hidden="true"><use href="#i-g-chevron"/></svg></button>
+        <button class="set-row set-danger" id="set-delete" type="button" hidden><span><b>Supprimer mon compte</b><small>Efface ton compte et sa sauvegarde, pour toujours</small></span><svg class="ico" aria-hidden="true"><use href="#i-g-chevron"/></svg></button>
         <button class="set-row set-danger" id="set-reset" type="button"><span><b>Réinitialiser ma progression</b><small>Efface jetons, vinyles, skins et succès</small></span><svg class="ico" aria-hidden="true"><use href="#i-g-chevron"/></svg></button>
         </div>
         <p class="set-foot">Pompelup · ta progression est enregistrée sur cet appareil.<br>Personnages en velours dessinés pour Pompelup.</p>
@@ -831,7 +842,7 @@ window.PompeCamp = (() => {
         <button class="btn btn-outline btn-block" type="button" id="auth-to-login">J’ai déjà un compte</button>
         <button class="auth-guest" type="button" id="auth-guest">Jouer sans compte</button>
       </div>
-      <p class="auth-legal">Ton compte sauvegarde ta progression (vinyles, skins, pass) sur tous tes appareils.</p>
+      <p class="auth-legal">Ton compte sauvegarde ta progression (vinyles, skins, pass) sur tous tes appareils. <a href="confidentialite.html">Confidentialité</a></p>
     </div>
     <form class="auth-panel auth-form" id="auth-form" hidden novalidate>
       <button class="icon-btn auth-back" type="button" id="auth-back" aria-label="Retour"><svg class="ico"><use href="#i-g-back"/></svg></button>
@@ -936,6 +947,17 @@ window.PompeCamp = (() => {
     </div>
   </div>
 
+  <div class="overlay overlay-sheet" id="delete-sheet" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dl-title">
+      <div class="sheet-title" id="dl-title">Supprimer ton compte ?</div>
+      <p>Ton compte, ton profil et ta sauvegarde en ligne seront effacés pour toujours. Ta progression reste sur cet appareil.</p>
+      <div class="sheet-stack">
+        <button class="btn btn-red btn-block" id="dl-confirm" type="button">Supprimer mon compte</button>
+        <button class="btn btn-outline btn-block" id="dl-cancel" type="button">Annuler</button>
+      </div>
+    </div>
+  </div>
+
   <div class="overlay overlay-sheet" id="reset-sheet" hidden>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rs-title">
       <div class="sheet-title" id="rs-title">Tout effacer ?</div>
@@ -973,10 +995,12 @@ window.PompeCamp = (() => {
   <button class="tv-sound" id="tv-sound" type="button">🔊 Appuie pour activer le son</button>
 </div>
 
+<script src="config.js"></script>
 <script src="icons.js"></script>
 <script src="songs.js"></script>
 <script src="covers.js"></script>
 <script src="previews.js"></script>
+<script src="songs-libre.js"></script>
 <script src="vendor/supabase.min.js"></script>
 <script src="auth.js"></script>
 <script src="vendor/three.min.js"></script>

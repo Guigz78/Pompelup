@@ -87,7 +87,15 @@ async function updatePassword(password) {
   if (error) throw error;
   recovery = false;
 }
-async function signOut() { if (sb) await sb.auth.signOut(); user = null; emit(); }
+// Supprime le compte, le profil et la sauvegarde (fonction « delete_my_account » de la base)
+async function deleteAccount() {
+  const { error } = await sb.rpc('delete_my_account');
+  if (error) throw error;
+  clearTimeout(pushTimer); pending = null;
+  try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
+  user = null; lu = false; autre = undefined; emit();
+}
+async function signOut() { if (sb) await sb.auth.signOut(); user = null; lu = false; autre = undefined; emit(); }
 
 // Profil public (pseudo unique)
 async function ensureProfile(name) {
@@ -102,21 +110,30 @@ async function ensureProfile(name) {
   }
 }
 
-// Sauvegarde cloud
+// Sauvegarde cloud. Chaque édition du jeu garde la sienne : celle de l'autre est rangée dans « autre » et n'est jamais écrasée.
+// Une édition ouverte à l'essai (?edition=…) ne touche pas au cloud.
+const ED = window.POMPE.edition;
+let autre, lu = false;
 async function loadSave() {
-  if (!user) return null;
+  if (!user || window.POMPE.essai) return null;
   const { data, error } = await sb.from('saves').select('data, updated_at').eq('user_id', user.id).maybeSingle();
   if (error) { console.warn('[Pompelup] Chargement de la sauvegarde cloud impossible :', error); throw error; }
+  lu = true;
+  const d = data?.data;
+  if (d && (d.edition || 'complet') !== ED) { const { autre: mienne, ...reste } = d; autre = reste; return mienne ? { ...data, data: mienne } : null; }
+  autre = d?.autre; if (d) { delete d.autre; }
   return data;
 }
 let pushTimer = null, pending = null;
 function pushSave(obj, now) {
-  if (!user) return;
+  if (!user || window.POMPE.essai) return;
   pending = obj;
   clearTimeout(pushTimer);
   pushTimer = setTimeout(async () => {
-    const d = pending; pending = null;
     try {
+      if (!lu) await loadSave();   // on ne remplace jamais une sauvegarde qu'on n'a pas lue
+      if (!pending || !user) return;
+      const d = { ...pending, edition: ED, ...(autre ? { autre } : {}) }; pending = null;
       const { error } = await sb.from('saves').upsert({ user_id: user.id, data: d, updated_at: new Date().toISOString() });
       if (error) console.warn('[Pompelup] Sauvegarde cloud impossible :', error);
     } catch (e) { console.warn('[Pompelup] Sauvegarde cloud impossible :', e); }
@@ -158,7 +175,7 @@ async function paidSkins() {
 const displayName = () => user?.user_metadata?.username || user?.user_metadata?.full_name || user?.user_metadata?.name || '';
 
 window.PompeAuth = {
-  ready: !!sb, init, oauth, fromRedirect, signUp, signIn, resetPassword, updatePassword, signOut, ensureProfile, loadSave, pushSave, frError, buyCoins, confirmPurchase, claimPurchases, claimPass, paidSkins,
+  ready: !!sb, init, oauth, fromRedirect, signUp, signIn, resetPassword, updatePassword, deleteAccount, signOut, ensureProfile, loadSave, pushSave, frError, buyCoins, confirmPurchase, claimPurchases, claimPass, paidSkins,
   get user() { return user; }, get recovery() { return recovery && !!user; }, linkError, recoveryLink: recovery, displayName, client: sb,
   onChange: f => listeners.add(f), onError: f => errListeners.add(f),
 };
