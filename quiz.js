@@ -8,6 +8,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const ico = (n, c) => window.ico(n, c);
+const LIBRE = window.POMPE.libre;   // édition libre de droits (config.js)
 const LOGO_SRC = 'assets/logo.svg';
 const SONGS = (window.SONGS || []).filter(s => !s.q || (window.PREVIEWS || {})[s.id]);   // films, jeux, dessins animés, pubs : seulement avec un extrait relu
 // Thèmes où l'on cherche l'œuvre et pas la chanson
@@ -35,7 +36,7 @@ function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.fl
 function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return h; }
 
 /* ---------------- Sauvegarde ---------------- */
-const STORE_KEY = 'pompelup_quiz_v1';
+const STORE_KEY = LIBRE ? 'pompelup_libre_v1' : 'pompelup_quiz_v1';   // chaque édition a ses vinyles
 const GAUGE_MAX = 10;
 const LEVELS_PER_BOOSTER = 3;
 const defaults = () => ({
@@ -138,7 +139,13 @@ const CATS = [
   { id: 'Jeux vidéo', name: 'Jeux vidéo', illu: 'assets/illu-jeu.svg', pos: '50% 50%', bg: '#DCD6FF', isNew: true },
   { id: 'BD', name: 'BD & animés', illu: 'assets/illu-bd.svg', pos: '50% 50%', bg: '#CDEFFF', isNew: true },
   { id: 'Pub', name: 'Pubs TV', illu: 'assets/illu-pub.svg', pos: '50% 50%', bg: '#C8F0DA', isNew: true },
-].map(c => Object.assign(c, { test: c.test || (s => s.genre === c.id) })).filter(c => !c.isNew || SONGS.filter(c.test).length >= 12);
+].filter(c => !LIBRE).concat(LIBRE ? [
+  { id: 'all', name: 'Tout mélangé', illu: 'assets/illu-dance.svg', pos: '50% 40%', bg: '#FDE68A', test: () => true },
+  { id: 'Classique', name: 'Classique', illu: 'assets/illu-jazz.svg', pos: '50% 40%', bg: '#DDD6FE' },
+  { id: 'Comptines', name: 'Comptines', illu: 'assets/illu-pop.png', pos: '50% 30%', bg: '#BAE6FD' },
+  { id: 'Monde', name: 'Airs du monde', illu: 'assets/illu-monde.svg', pos: '50% 40%', bg: '#FED7AA' },
+  { id: 'Fêtes', name: 'Noël et fêtes', illu: 'assets/illu-dance.svg', pos: '30% 60%', bg: '#FBCFE8' },
+] : []).map(c => Object.assign(c, { test: c.test || (s => s.genre === c.id) })).filter(c => !c.isNew || SONGS.filter(c.test).length >= 12);
 const CATS_SHOWN = [CATS[0], ...CATS.filter(c => c.isNew), ...CATS.slice(1).filter(c => !c.isNew)];
 const catById = id => CATS.find(c => c.id === id) || CATS[0];
 const poolFor = id => SONGS.filter(catById(id).test);
@@ -163,6 +170,7 @@ const DUP_COINS = { common: 15, rare: 40, epic: 100, legendary: 250 };
 const LEGENDARY_IDS = new Set(['s3', 's2', 's1', 's16', 's15', 's211', 's286', 's4', 's6', 's29', 's331', 's76', 's5', 's39', 's186', 's156', 's661', 's11', 's490', 's894', 's75', 's12', 's157', 's868', 's188', 's53', 's27', 's14']);
 const EPIC_IDS = new Set(['s52', 's9', 's7', 's8', 's13', 's91', 's38', 's37', 's200', 's49', 's195', 's487', 's78', 's496', 's352', 's34', 's48', 's10', 's462', 's453', 's71', 's35', 's68', 's246', 's280', 's17', 's21', 's23', 's121', 's359', 's673', 's167', 's851', 's206', 's187', 's189']);
 const RARITY = new Map(SONGS.map(s => {
+  if (s.rar) return [s.id, s.rar];
   if (LEGENDARY_IDS.has(s.id)) return [s.id, 'legendary'];
   if (EPIC_IDS.has(s.id)) return [s.id, 'epic'];
   const h = hashStr(s.id) % 100;
@@ -461,7 +469,7 @@ const MISSION_POOL = [
   { id: 'folie2', text: 'Réussis 2 manches folles', ev: 'folie', target: 2, reward: 70 },
   { id: 'stop1', text: 'Fais monter un auto-stoppeur', ev: 'rider', target: 1, reward: 60 },
   { id: 'run8', text: 'Trouve 8 chansons dans une Survie', ev: 'run', target: 8, max: true, reward: 90 },
-];
+].filter(m => !LIBRE || m.ev !== 'yearHit');
 function ensureMissions() {
   const today = dayKey();
   if (store.missions?.date === today) return store.missions;
@@ -637,7 +645,7 @@ async function searchDeezer(song) {
 }
 // Extraits pré-catalogués (previews.js) : lecture immédiate, sans recherche réseau
 const PREVIEWS = window.PREVIEWS || {};
-const catalogPreview = id => { const p = PREVIEWS[id]; return !p || p.startsWith('dz:') ? null : /^https?:/.test(p) ? p : `https://audio-ssl.itunes.apple.com/itunes-assets/${p}`; };
+const catalogPreview = id => { const p = PREVIEWS[id]; return !p || p.startsWith('dz:') ? null : /^(https?:|assets\/)/.test(p) ? p : `https://audio-ssl.itunes.apple.com/itunes-assets/${p}`; };
 const hasCatalogPreview = id => !!PREVIEWS[id];
 // Morceau Deezer vérifié : on demande un lien d'écoute frais (les liens Deezer expirent)
 async function deezerPreview(song) {
@@ -661,7 +669,7 @@ function fetchPreview(song) {
 // Recherche en direct (iTunes puis Deezer) : sans catalogue, ou si le lien catalogué ne joue plus
 function livePreview(song) {
   return keepPreview(song.id, (async () => {
-    let r = null; if (navigator.onLine === false) return null;
+    let r = null; if (LIBRE || navigator.onLine === false) return null;   // édition libre : jamais d'appel à iTunes ni à Deezer
     try { r = await searchItunes(song); } catch (e) {}
     if (!r || !r.art) { try { const d = await searchDeezer(song); if (d) r = r ? Object.assign({}, r, { art: r.art || d.art }) : d; } catch (e) {} }
     if (!r) return null;
@@ -1124,6 +1132,7 @@ const MODES = {
   lyrics: { name: 'N’oubliez pas les paroles', desc: 'Trouve le mot qui manque dans la chanson.', icon: 'g-mic', color: '#F08A00', lip: '#C46D00', land: 'foret' },
   survie: { name: 'Survie', desc: 'Chaque chanson remplit ta cagnotte. Dis STOP avant la panne\u00A0!', icon: 'g-wheel', color: '#E5484D', lip: '#B4282D', land: 'canyon' },
 };
+if (LIBRE) { delete MODES.year; delete MODES.lyrics; MODES.type.desc = 'Écris le titre ou le nom du compositeur.'; MODES.stems.desc = 'Le son s’éclaircit peu à peu. Trouve l’air au plus vite.'; }   // airs anciens, sans paroles ni date précise
 const modeOf = () => MODES[store.prefs.mode] ? store.prefs.mode : 'choice', modeShort = id => (MODES[id] || MODES.choice).short || (MODES[id] || MODES.choice).name;
 function renderModeBanner() {
   const m = MODES[modeOf()];
@@ -3595,7 +3604,7 @@ const COIN_PACKS = [
 ];
 let coinBusy = null;
 // Dans l'app native, les achats passent par les stores : la vente se fait sur le site web.
-const coinShopOn = () => !window.PompeNative && !!window.PompeAuth?.ready;
+const coinShopOn = () => window.POMPE.ventes && !window.PompeNative && !!window.PompeAuth?.ready;
 function renderCoinShop() {
   $('#coin-shop').hidden = !coinShopOn();
   if (!coinShopOn()) return;
@@ -4420,7 +4429,11 @@ const ONB = [
   { id: 'play', kicker: 'Le jeu', title: 'Touche la bonne chanson', text: '3 bonnes réponses d’affilée, c’est la\u00A0Fièvre\u00A0: tout compte\u00A0double\u00A0!' },
   { id: 'vinyl', kicker: 'Les vinyles', title: 'Gagne des vinyles', text: '10 bonnes réponses = 1 booster de 3 vinyles. Un\u00A0booster de\u00A0bienvenue t’attend\u00A0!' },
 ];
-const ONB_Q = [
+const ONB_Q = LIBRE ? [
+  [['Ode à la joie', 'Beethoven'], ['Jingle Bells', 'Pierpont'], ['Kalinka', 'Larionov'], ['La Cucaracha', 'Traditionnel'], 1],
+  [['Le Lac des cygnes', 'Tchaïkovski'], ['Toréador', 'Bizet'], ['Douce nuit', 'Gruber'], ['Marche turque', 'Mozart'], 3],
+  [['La Marseillaise', 'Rouget de Lisle'], ['Le Printemps', 'Vivaldi'], ['Au matin', 'Grieg'], ['Sakura', 'Traditionnel'], 0],
+] : [
   [['Dancing Queen', 'ABBA'], ['Billie Jean', 'Michael Jackson'], ['Africa', 'Toto'], ['Halo', 'Beyoncé'], 1],
   [['Je te promets', 'Johnny Hallyday'], ['Get Lucky', 'Daft Punk'], ['Imagine', 'John Lennon'], ['Alors on danse', 'Stromae'], 3],
   [['Bohemian Rhapsody', 'Queen'], ['Wannabe', 'Spice Girls'], ['Hotel California', 'Eagles'], ['La Bohème', 'Charles Aznavour'], 0],
@@ -4436,7 +4449,7 @@ const ONB_SCENE = {
 // Chaque scène a son petit scénario, rejoué en boucle tant que l'écran est affiché
 const ONB_PLAY = {
   start(el, at) {
-    const f = $('.ob-finger', el), card = $('.ob-card', el), ks = ['choice', 'year', 'type'], paint = k => { const m = MODES[ks[k % ks.length]]; card.style.setProperty('--mc', m.color); card.style.setProperty('--ml', m.lip); $('.mb-ico', card).innerHTML = ico(m.icon); $('.mb-txt b', card).textContent = m.name; };
+    const f = $('.ob-finger', el), card = $('.ob-card', el), ks = LIBRE ? ['choice', 'stems', 'type'] : ['choice', 'year', 'type'], paint = k => { const m = MODES[ks[k % ks.length]]; card.style.setProperty('--mc', m.color); card.style.setProperty('--ml', m.lip); $('.mb-ico', card).innerHTML = ico(m.icon); $('.mb-txt b', card).textContent = m.name; };
     paint(0); f.className = 'ob-finger';
     [0, 1, 2].forEach(n => { at(700 + n * 1300, () => f.classList.add('at-change')); at(1250 + n * 1300, () => onbTap(f, $('.mb-change', card), () => paint(n + 1))); });
     at(4500, () => { f.classList.remove('at-change'); f.classList.add('at-play'); }); at(5200, () => onbTap(f, $('.big-play', card), () => { const c = $('.camp', el); c.classList.remove('is-honk'); void c.offsetWidth; c.classList.add('is-honk'); }));
@@ -4510,6 +4523,7 @@ const A = window.PompeAuth;
 let authMode = 'signup', signedInDone = false;
 function showAuth() {
   $('#auth-host').innerHTML = charHTML(mySkin(), { mood: 'happy' });
+  $('#auth-to-signup').hidden = !window.POMPE.emails;   // sans service d'envoi, l'email de confirmation n'arriverait pas
   $('.auth-apple').hidden = !window.PompeNative;   // sur le web, la connexion Apple n'est pas activée
   $('#auth-screen').hidden = false;
   $('#auth-home').hidden = false;
@@ -4530,7 +4544,7 @@ function authForm(mode) {
   $('#auth-form').hidden = false;
   $('#auth-form-title').textContent = neuf ? 'Nouveau mot de passe' : up ? 'Crée ton compte' : 'Content de te revoir !';
   $('#auth-name-row').hidden = !up;
-  $('#auth-email-row').hidden = $('#auth-back').hidden = $('#auth-switch').hidden = neuf;
+  $('#auth-email-row').hidden = $('#auth-back').hidden = neuf; $('#auth-switch').hidden = neuf || (!up && !window.POMPE.emails);
   if (neuf) $('#auth-pass').value = '';
   $('#auth-pass').autocomplete = up || neuf ? 'new-password' : 'current-password';
   $('#auth-submit').textContent = neuf ? 'Enregistrer' : up ? 'Créer mon compte' : 'Me connecter';
@@ -4578,6 +4592,7 @@ function renderAccount() {
   const u = A?.user;
   $('#acc-sub').textContent = u ? (u.email || 'Compte connecté') : 'Joue avec un compte pour sauvegarder ta progression';
   $('#acc-btn').textContent = u ? 'Se déconnecter' : 'Se connecter';
+  $('#set-delete').hidden = !u || !window.POMPE.effacer;
 }
 async function startAccount() {
   if (!A?.ready) { setTimeout(maybeWelcome, 500); return; }
@@ -4704,7 +4719,7 @@ function mpTransport(code, onMsg, onNet) {
     bc.onmessage = e => onMsg(e.data);
     return { ready: Promise.resolve(), send: m => bc.postMessage(m), close: () => bc.close() };
   }
-  const ch = window.PompeAuth.client.channel(`pompelup:${code}`, { config: { broadcast: { self: false } } });
+  const ch = window.PompeAuth.client.channel(`pompelup:${LIBRE ? 'libre:' : ''}${code}`, { config: { broadcast: { self: false } } });
   ch.on('broadcast', { event: 'm' }, ({ payload }) => onMsg(payload));
   const ready = new Promise((res, rej) => {
     const to = setTimeout(() => rej(new Error('timeout')), 8000);
@@ -4936,7 +4951,7 @@ function toggleReady() {
 // L'hôte du moment (le plus ancien encore présent) fait tourner la boucle :
 // attente (compte à rebours) → partie → classement → attente… Il publie aussi l'état de son
 // salon sur le canal annuaire « DIR », lu par la liste des salons.
-const PUB_MODES = [
+const PUB_MODES = [   // édition libre : sans « L'année » (voir plus bas)
   { id: 'choice', l: 'C', name: '4 choix', icon: 'g-headphones' },
   { id: 'year', l: 'A', name: 'L’année', icon: 'g-year' },
   { id: 'type', l: 'T', name: 'Saisie', icon: 'g-keyboard' },
@@ -4949,6 +4964,7 @@ const MP_DEFAULT_CFG = Object.assign({}, MP.cfg);
 const TV_ICO = $('#mp-cast svg')?.outerHTML || '';
 // view : 'start' (ton salon entre amis) ou 'pub' (liste des salons publics, à part)
 const PUB = { mode: 'choice', view: 'start', dir: new Map(), dirTx: null, tick: null, sent: 0, adv: 0, listT: null };
+if (LIBRE) { PUB_MODES.splice(PUB_MODES.findIndex(m => m.id === 'year'), 1); $('#mp-mode [data-v="year"]')?.remove(); }
 const pubCode = (mode, cat) => `P${(PUB_MODES.find(m => m.id === mode) || PUB_MODES[0]).l}${String(Math.max(0, CATS.findIndex(c => c.id === cat))).padStart(3, '0')}`;
 function pubParse(code) {
   const m = /^P([CATS])(\d{3})$/.exec(code || '');
@@ -5072,7 +5088,8 @@ function renderPubBanner() {
 const TVM = { game: null, round: -1, shown: -1, phase: 'lobby', audio: new Audio(), unlocked: false, base: {}, t: null };
 // Adresse publique du jeu (dans l'appli native, la page n'a pas de vraie adresse web)
 const SITE_URL = /^https?:$/.test(location.protocol) && !/(^|\.)pompelup\.app$/.test(location.hostname) ? `${location.origin}${location.pathname}` : 'https://pompelup.vercel.app/';
-const tvUrl = code => `${SITE_URL}?tv${code ? `=${code}` : ''}`;
+const EDQ = window.POMPE.essai ? `&edition=${window.POMPE.edition}` : '';   // une édition à l'essai suit les liens d'invitation
+const tvUrl = code => `${SITE_URL}?tv${code ? `=${code}` : ''}${EDQ}`;
 // Caster comme Netflix :
 //  · appli iPhone/Android → bouton Cast natif (Chromecast, Google TV) + AirPlay (Apple TV)
 //  · site dans Chrome → bouton Cast de Chrome vers Chromecast
@@ -5585,7 +5602,7 @@ $('#mp-tone').addEventListener('click', e => { const b = e.target.closest('butto
 $('#mp-jokers').addEventListener('change', e => mpSetCfg('jokers', e.target.checked));
 $('#mp-rounds').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !iAmHost()) return; MP.cfg.rounds = +b.dataset.r; MP.tx?.send({ t: 'cfg', cfg: MP.cfg }); renderMulti(); });
 // Invitation : notre propre fenêtre (code + WhatsApp, SMS, copier), le panneau du système en option
-const inviteMsg = () => { const url = `${SITE_URL}?room=${MP.code}`; return { url, text: `Viens jouer au blind test avec moi sur Pompelup ! Ouvre ce lien : ${url} (ou tape le code ${MP.code} dans Multijoueur)` }; };
+const inviteMsg = () => { const url = `${SITE_URL}?room=${MP.code}${EDQ}`; return { url, text: `Viens jouer au blind test avec moi sur Pompelup ! Ouvre ce lien : ${url} (ou tape le code ${MP.code} dans Multijoueur)` }; };
 function openInvite() {
   if (!MP.code) return;
   const { text } = inviteMsg();
@@ -5691,6 +5708,16 @@ $('#set-sound').addEventListener('change', e => { store.settings.sound = e.targe
 $('#set-folie').addEventListener('change', e => { store.settings.folie = e.target.checked; save(); sfx.tap(); });
 $('#set-haptics').addEventListener('change', e => { store.settings.haptics = e.target.checked; save(); buzz(40); });
 $('#set-reset').addEventListener('click', () => { $('#reset-sheet').hidden = false; kbFocus($('#rs-cancel')); });
+$('#set-legal').addEventListener('click', () => { window.open(new URL('confidentialite.html', SITE_URL).href, '_blank', 'noopener'); });
+$('#set-delete').addEventListener('click', () => { $('#delete-sheet').hidden = false; kbFocus($('#dl-cancel')); });
+$('#dl-cancel').addEventListener('click', () => { $('#delete-sheet').hidden = true; });
+$('#delete-sheet').addEventListener('click', e => { if (e.target.id === 'delete-sheet') $('#delete-sheet').hidden = true; });
+$('#dl-confirm').addEventListener('click', async () => {
+  const b = $('#dl-confirm'); b.disabled = true;
+  try { await A.deleteAccount(); store.guest = true; save(); $('#delete-sheet').hidden = true; toast('Ton compte est supprimé.'); }
+  catch (e) { toast('La suppression n’a pas marché. Vérifie ta connexion et réessaie.'); }
+  b.disabled = false;
+});
 $('#rs-cancel').addEventListener('click', () => { $('#reset-sheet').hidden = true; });
 $('#reset-sheet').addEventListener('click', e => { if (e.target.id === 'reset-sheet') $('#reset-sheet').hidden = true; });
 $('#rs-confirm').addEventListener('click', () => {
