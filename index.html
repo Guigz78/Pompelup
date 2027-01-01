@@ -13,6 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Pompelup">
+<link rel="preconnect" href="https://audio-ssl.itunes.apple.com">
 <link rel="preload" href="fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/baloo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="quiz.css">
@@ -167,6 +168,7 @@ window.PompeCamp = (() => {
       <div class="hiker" id="hiker" aria-hidden="true" hidden></div>
       <div class="stage-status" id="stage-status">On démarre…</div>
       <div class="tw-tag" id="tw-tag" hidden></div>
+      <button class="tap-play" id="tap-play" type="button" hidden><svg class="ico"><use href="#i-g-speaker"/></svg><b id="tp-t">Touche pour écouter</b><small id="tp-s"></small></button>
       <div class="combo" id="combo" aria-live="polite"></div>
       <div class="tw" id="tw" aria-live="polite" hidden></div>
     </div>

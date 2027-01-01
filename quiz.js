@@ -609,7 +609,7 @@ function sameArtist(cand, song) {
   return got.includes(want) || similarity(got[0] || '', want) >= .88 || (want.length >= 4 && whole.includes(` ${want} `));
 }
 function pickTrack(list, song, artistOf) {
-  const ti = cleanTitle(song.title);
+  const ti = cleanTitle(heardOf(song));
   const ok = list.filter(x => {
     const name = x.trackName || x.title || '', ct = cleanTitle(name);
     return (ct === ti || similarity(ct, ti) >= .85) && sameArtist(artistOf(x), song) && !BAD_VERSION.test(normalize(`${name} ${artistOf(x)} ${x.collectionName || x.album?.title || ''}`));
@@ -617,8 +617,9 @@ function pickTrack(list, song, artistOf) {
   const rank = x => (cleanTitle(x.trackName || x.title || '') === ti ? 2 : 0) + (/live|remix|edit|version|acoustic|demo/i.test(`${x.trackName || x.title || ''} ${x.collectionName || ''}`) ? 0 : 1);
   return ok.sort((a, b) => rank(b) - rank(a))[0] || null;
 }
+const heardOf = song => song.track || song.title;   // le morceau qu'on entend : pour un film ou une pub, ce n'est pas le titre affiché
 async function searchItunes(song) {
-  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(`${song.title} ${song.artist}`)}&media=music&entity=song&limit=20`;
+  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(`${heardOf(song)} ${song.artist}`)}&media=music&entity=song&limit=20`;
   let data;
   try {
     const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 5000);
@@ -629,7 +630,7 @@ async function searchItunes(song) {
   return t ? { url: t.previewUrl, art: t.artworkUrl100 ? t.artworkUrl100.replace(/100x100/, '600x600') : null } : null;
 }
 async function searchDeezer(song) {
-  const data = await jsonp(`https://api.deezer.com/search?q=${encodeURIComponent(`artist:"${song.artist}" track:"${song.title}"`)}&limit=15&output=jsonp`);
+  const data = await jsonp(`https://api.deezer.com/search?q=${encodeURIComponent(`artist:"${song.artist}" track:"${heardOf(song)}"`)}&limit=15&output=jsonp`);
   const list = (data.data || []).filter(t => t.preview);
   const t = list.length && pickTrack(list, song, x => (x.artist && x.artist.name) || '');
   return t ? { url: t.preview, art: (t.album && (t.album.cover_big || t.album.cover_medium)) || null } : null;
@@ -643,30 +644,56 @@ async function deezerPreview(song) {
   const d = await jsonp(`https://api.deezer.com/track/${PREVIEWS[song.id].slice(3)}?output=jsonp`);
   return d?.preview ? { url: d.preview, art: knownArt(song.id) || d.album?.cover_big || null, catalog: true } : null;
 }
+// Un lien Deezer ne vit que 15 minutes : passé ce délai, on en redemande un
+const expires = url => +(/exp=(\d{9,})/.exec(url || '') || [])[1] * 1000 || Infinity;
+function keepPreview(id, p) {
+  previewCache.set(id, p);
+  p.then(v => { p.v = v; if (!v && previewCache.get(id) === p) previewCache.delete(id); }, () => previewCache.delete(id));
+  return p;
+}
 function fetchPreview(song) {
-  if (previewCache.has(song.id)) return previewCache.get(song.id);
-  if (PREVIEWS[song.id]?.startsWith('dz:')) {
-    const p = deezerPreview(song).catch(() => null).then(r => r || livePreview(song));
-    previewCache.set(song.id, p);
-    return p;
-  }
-  if (catalogPreview(song.id)) { const r = Promise.resolve({ url: catalogPreview(song.id), art: knownArt(song.id), catalog: true }); previewCache.set(song.id, r); return r; }
+  const c = previewCache.get(song.id);
+  if (c && !(c.v && !c.v.local && expires(c.v.url) < Date.now() + 40000)) return c;
+  if (PREVIEWS[song.id]?.startsWith('dz:')) return keepPreview(song.id, deezerPreview(song).catch(() => null).then(r => r || livePreview(song)));
+  if (catalogPreview(song.id)) return keepPreview(song.id, Promise.resolve({ url: catalogPreview(song.id), art: knownArt(song.id), catalog: true }));
   return livePreview(song);
 }
 // Recherche en direct (iTunes puis Deezer) : sans catalogue, ou si le lien catalogué ne joue plus
 function livePreview(song) {
-  const p = (async () => {
-    let r = null;
+  return keepPreview(song.id, (async () => {
+    let r = null; if (navigator.onLine === false) return null;
     try { r = await searchItunes(song); } catch (e) {}
     if (!r || !r.art) { try { const d = await searchDeezer(song); if (d) r = r ? Object.assign({}, r, { art: r.art || d.art }) : d; } catch (e) {} }
-    if (!r) { previewCache.delete(song.id); return null; }
+    if (!r) return null;
     if (catalogArt(song.id)) r = Object.assign({}, r, { art: catalogArt(song.id) });
     rememberArt(song.id, r.art);
     return r;
-  })();
-  previewCache.set(song.id, p);
-  return p;
+  })());
 }
+// Le lien n'a pas joué : on en demande un neuf
+async function freshPreview(song) {
+  previewCache.delete(song.id);
+  const dz = PREVIEWS[song.id]?.startsWith('dz:') ? await deezerPreview(song).catch(() => null) : null;
+  return dz ? keepPreview(song.id, Promise.resolve(dz)) : livePreview(song);
+}
+const urlOf = pv => pv.local || pv.url;
+/* La chanson suivante se télécharge pendant qu'on joue celle-ci : elle part aussitôt, même si le réseau faiblit.
+   On garde les quatre dernières. */
+const ahead = new Map();
+async function preload(song) {
+  if (!song || ahead.has(song.id) || navigator.connection?.saveData) return;
+  const job = { stop: new AbortController() }; ahead.set(song.id, job); let dead = false;
+  try {
+    job.pv = await fetchPreview(song); if (!job.pv || job.stop.signal.aborted) throw 0;
+    const r = await fetch(job.pv.url, { mode: 'cors', signal: job.stop.signal }); if (!r.ok) { dead = true; throw 0; }
+    const b = await r.blob(); if (b.size < 40000) throw 0;
+    job.pv.local = URL.createObjectURL(b.type ? b : new Blob([b], { type: 'audio/mp4' }));
+  } catch (e) { if (ahead.get(song.id) === job) ahead.delete(song.id); if (dead) freshPreview(song); }   // lien mort : le neuf sera prêt à temps
+  for (const [id, j] of ahead) { if (ahead.size <= 4) break; if (id === G.song?.id || id === song.id) continue; dropAhead(id, j); }
+}
+function dropAhead(id, j) { j.stop.abort(); ahead.delete(id); if (j.pv?.local) { URL.revokeObjectURL(j.pv.local); delete j.pv.local; } }
+// La manche commence et le téléchargement n'est pas fini : on l'arrête, la lecture directe démarre plus vite
+function settleAhead(song) { const j = ahead.get(song.id); if (j && !j.pv?.local) dropAhead(song.id, j); }
 const knownArt = id => catalogArt(id) || artCache[id] || null;
 async function getArt(song) {
   if (knownArt(song.id)) return knownArt(song.id);
@@ -718,10 +745,29 @@ document.addEventListener('error', e => {
 /* ---------------- Audio ---------------- */
 const player = $('#player');
 const listen = new Audio();
-const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
-let actx = null, beatTimer = null, audioUnlocked = false;
+// Un vrai fichier muet de 50 ms : il sert à faire autoriser nos lecteurs
+const SILENT = (() => {
+  const n = 400, b = new Uint8Array(44 + n).fill(128), v = new DataView(b.buffer), w = (o, s) => [...s].forEach((c, k) => { b[o + k] = c.charCodeAt(0); });
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+  return `data:audio/wav;base64,${btoa(String.fromCharCode(...b))}`;
+})();
+let actx = null, beatTimer = null;
 // iPhone : le son du jeu est coupé (état « interrupted ») par un appel, Siri ou un passage dans une autre appli
 const wakeAudio = () => { if (actx && actx.state !== 'running' && actx.state !== 'closed') actx.resume()?.catch?.(() => {}); };
+// Le son du jeu est-il vraiment réveillé ? Sinon, une manche à effet serait muette
+async function awake(ms = 600) {
+  if (!actx) return false;
+  if (actx.state !== 'running') { wakeAudio(); await new Promise(r => { actx.addEventListener('statechange', r, { once: true }); setTimeout(r, ms); }); }
+  return actx.state === 'running';
+}
+/* L'iPhone ne laisse un lecteur jouer que s'il a déjà joué pendant un toucher. On fait donc autoriser tous nos lecteurs au
+   premier vrai toucher ; s'il refuse (poser le doigt ne compte pas, il faut le relever), on réessaie au suivant. */
+const ALLOWED = new WeakSet();
+function allow(el) {
+  if (ALLOWED.has(el) || (el.src && el.src !== SILENT)) return;
+  el.src = SILENT;
+  el.play()?.then(() => ALLOWED.add(el), e => { if (e.name !== 'NotAllowedError') ALLOWED.add(el); });
+}
 function unlockAudio() {
   // Sans cette ligne, les bruitages et les manches à effets sont muets quand l'iPhone est en mode silencieux
   try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) {}
@@ -729,11 +775,7 @@ function unlockAudio() {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     wakeAudio();
   } catch (e) {}
-  if (!audioUnlocked) {
-    audioUnlocked = true;
-    player.src = SILENT;
-    player.play().catch(() => {});
-  }
+  [player, listen, stemAudio, TVM.audio].forEach(allow);
 }
 /* Sound design : timbres doux (cloches, marimba, nappes), passés dans une petite
    réverbération de pièce et un compresseur pour un rendu chaud et homogène. */
@@ -885,20 +927,59 @@ function startBeat(bpm) {
   beatTimer = setInterval(hit, period);
 }
 function stopBeat() { clearInterval(beatTimer); beatTimer = null; }
-function stopMusic() { stopBeat(); fxStop(); try { player.pause(); } catch (e) {} try { stemAudio.pause(); } catch (e) {} }
-function playPreview(url) {
-  return new Promise(resolve => {
-    let done = false;
-    const finish = ok => { if (done) return; done = true; player.removeEventListener('playing', onPlay); resolve(ok); };
-    const onPlay = () => finish(true);
-    player.addEventListener('playing', onPlay);
-    player.src = url;
-    player.currentTime = 0;
-    player.volume = 1;
-    player.play().catch(() => finish(false));
-    setTimeout(() => finish(!player.paused), 3500);
+const hush = el => { el._hush = true; try { el.pause(); } catch (e) {} };   // un silence voulu, à ne pas confondre avec une coupure
+function stopMusic() { stopBeat(); fxStop(); hush(player); hush(stemAudio); }
+const nap = ms => new Promise(r => setTimeout(r, ms));
+const seen = () => !document.hidden ? Promise.resolve() : new Promise(r => { const f = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', f); r(); }; document.addEventListener('visibilitychange', f); });   // quand on regarde de nouveau le jeu
+/* Joue une adresse et attend d'entendre vraiment quelque chose.
+   Renvoie 'ok', 'tap' (le téléphone veut un toucher), 'slow' (rien n'arrive), 'ko' (lien mort) ou 'stop' (on a coupé entre-temps). */
+function playUrl(el, url, ms = 12000) {
+  return new Promise(done => {
+    let t = 0, end = false;
+    const fin = r => { if (end) return; end = true; clearTimeout(t); el.removeEventListener('playing', ok); el.removeEventListener('error', ko); if (r === 'ok') ALLOWED.add(el); done(r); };
+    const ok = () => fin('ok'), ko = () => fin('ko');
+    el.addEventListener('playing', ok); el.addEventListener('error', ko);
+    el._hush = false; el.loop = el !== listen;   // 30 secondes ne suffisent pas toujours : mieux vaut recommencer que se taire
+    if (el.src !== url || el.error) el.src = url;
+    try { el.currentTime = 0; } catch (e) {}
+    el.volume = 1;
+    t = setTimeout(() => fin(!el.paused && el.readyState > 2 ? 'ok' : 'slow'), ms);
+    const p = el.play(); if (p) p.then(ok, e => fin(e.name === 'NotAllowedError' ? 'tap' : e.name === 'AbortError' ? 'stop' : 'ko'));
   });
 }
+// Joue la chanson pour de vrai : le fichier déjà téléchargé, sinon le lien du catalogue, sinon un lien neuf
+async function playSong(el, song, pv, tw, still = () => true) {
+  const go = u => tw ? playTwisted(tw, u, el, still) : playUrl(el, u);
+  let r = 'ko';
+  for (const u of new Set([pv.local, pv.url])) if (u && r === 'ko' && still()) r = await go(u);
+  if (r !== 'ko' || !still()) return r;
+  const neuf = await freshPreview(song).catch(() => null), other = neuf && neuf.url !== pv.url; if (!still()) return 'stop';
+  if (other) Object.assign(pv, { url: neuf.url, local: null }); else await nap(700);   // même lien : simple hoquet du réseau, on insiste une fois
+  return still() ? go(pv.url) : 'stop';
+}
+// Reprend la chanson là où elle en était ; si le téléphone refuse, on demande un toucher et le chrono attend
+function resumeMusic() {
+  const tk = G.token; player._hush = false;
+  player.play()?.catch(e => { if (tk !== G.token || e.name !== 'NotAllowedError' || G.phase !== 'playing') return; if (!G.cfg.multi) G.stall = G.stall || performance.now(); tapPlay('tap', () => tk === G.token && G.phase === 'playing' && player.paused); });
+}
+/* Le téléphone attend un toucher (« tap ») ou la musique n'arrive pas (« net ») : un grand bouton sur la scène, et la manche attend. */
+function tapPlay(kind, still) {
+  return new Promise(done => {
+    const b = $('#tap-play'); $('#stage-status').textContent = '';
+    $('#tp-t').textContent = kind === 'tap' ? 'Touche pour écouter' : 'La musique n’arrive pas';
+    $('#tp-s').textContent = kind === 'tap' ? 'Ton téléphone attend ton accord' : 'Vérifie ta connexion, puis touche pour réessayer';
+    b.hidden = false;
+    const end = () => { clearInterval(iv); b.hidden = true; b.onclick = null; done(); }, iv = setInterval(() => { if (!still()) end(); }, 250);
+    b.onclick = () => { unlockAudio(); player._hush = false; player.play()?.then(() => ALLOWED.add(player), () => {}); end(); };
+  });
+}
+/* Le réseau coupe la musique en pleine chanson : en solo, le chrono l'attend (8 secondes au plus). */
+const clock = () => G.stall || performance.now();
+function unstall() { if (!G.stall) return; G.t0 += performance.now() - G.stall; G.stall = 0; if (G.phase === 'playing') $('#stage-status').textContent = ''; }
+player.addEventListener('waiting', () => { if (G.phase !== 'playing' || G.cfg.multi || G.cfg.mode === 'stems' || G.stall || player._hush || !G.pv) return; G.stall = performance.now(); $('#stage-status').textContent = 'La musique charge…'; });
+player.addEventListener('playing', unstall);
+// Un appel ou une autre appli a coupé la musique pendant la manche : elle reprend toute seule
+player.addEventListener('pause', () => { if (player._hush || document.hidden || G.phase !== 'playing') return; const tk = G.token; setTimeout(() => { if (tk === G.token && G.phase === 'playing' && player.paused && !player._hush && !document.hidden) resumeMusic(); }, 350); });
 
 /* ---------------- Navigation ---------------- */
 function currentScreen() { return $('.screen.is-active')?.id.replace('screen-', ''); }
@@ -1213,7 +1294,7 @@ function startGame(cfg) {
   Object.assign(G, {
     cfg, token: G.token + 1, phase: 'loading',
     songs: pool.slice(0, rounds), spares: cfg.fixed ? [] : pool.slice(rounds, rounds + (cfg.mode === 'lyrics' ? 40 : 12)),
-    i: 0, score: 0, combo: 0, bestCombo: 0, results: [], boostersWon: 0, hintUsed: false, jkUsed: {}, x2: false,
+    i: 0, next: null, score: 0, combo: 0, bestCombo: 0, results: [], boostersWon: 0, hintUsed: false, jkUsed: {}, x2: false,
     dur: cfg.dur || (cfg.daily ? 30 : cfg.mode === 'type' || cfg.mode === 'year' ? 25 : 20),
     fever: false, tw: null, lastX2: false, hiker: null, rider: null, crew: [], fares: 0, lives: LIVES, pot: 0, gain: 0, out: null, station: -1,
     plan: solo && (store.settings.folie === false || store.games < 1) ? {} : twistPlan(cfg, rounds),   // la toute première partie reste simple
@@ -1226,7 +1307,7 @@ function startGame(cfg) {
   $('.game-score').hidden = !!cfg.daily;
   $('#screen-game').classList.toggle('is-survie', !!cfg.endless); $('#sto').hidden = $('#btn-stop').hidden = $('#btn-stop2').hidden = true; potShow(true); runWeather(null);
   $('#lives').hidden = !cfg.endless; if (cfg.endless) { $('#game-gauge').hidden = true; $('#lives').innerHTML = Array.from({ length: LIVES }, () => `<img src="${SCN}roue-${busOf()}.webp" alt="">`).join(''); }
-  $('#hiker').hidden = $('#tw').hidden = $('#tw-tag').hidden = true;
+  $('#hiker').hidden = $('#tw').hidden = $('#tw-tag').hidden = $('#tap-play').hidden = true;
   paintFever();
   tripAt(0);
   updateGameGauge();
@@ -1242,7 +1323,7 @@ function startGame(cfg) {
   show('game');
   roadStart(cfg);
   if (!cfg.multi) setTimeout(() => sfx.honk(), 120);
-  G.songs.slice(0, 2).forEach(fetchPreview);
+  G.songs.slice(0, 2).forEach(fetchPreview);   // liens prêts ; la première chanson se charge dans le lecteur, les suivantes d'avance
   startRound();
 }
 // Trajet en haut de l'écran : le petit camping-car avance à chaque chanson
@@ -1390,20 +1471,19 @@ async function fxBuffer(url) {
   const r = await fetch(url, { mode: 'cors' }); if (!r.ok) throw new Error('extrait');
   const ab = await r.arrayBuffer(); return new Promise((ok, ko) => { const p = actx.decodeAudioData(ab, ok, ko); if (p?.catch) p.catch(ko); });
 }
-const playEl = (el, url) => el === player ? playPreview(url) : new Promise(ok => { el.src = url; el.currentTime = 0; el.play().then(() => ok(true), () => ok(false)); });
 async function playTwisted(tw, url, el, still = () => true) {
   const T = TWISTS[tw]; fxStop();
-  if (el.muted) return playEl(el, url);   // téléphone-manette : c'est la télé qui joue le son
+  if (el.muted) return playUrl(el, url);   // téléphone-manette : c'est la télé qui joue le son
   if (T.fx) {
     try {
-      if (!actx) throw new Error('audio');
-      wakeAudio();
+      if (!await awake()) throw new Error('son du jeu coupé');
       const b = await Promise.race([fxBuffer(url), new Promise((_, ko) => setTimeout(() => ko(new Error('lent')), 5000))]);
-      if (!still()) return false;
-      try { el.pause(); } catch (e) {}
+      if (!still()) return 'stop';
+      if (actx.state !== 'running') throw new Error('son du jeu coupé');
+      hush(el);
       const s = actx.createBufferSource(), g = actx.createGain(), N = [g], f = (type, freq, q = .8, gain) => { const x = actx.createBiquadFilter(); x.type = type; x.frequency.value = freq; x.Q.value = q; if (gain != null) x.gain.value = gain; N.push(x); return x; };
       let last = s; const to = x => { last.connect(x); last = x; };
-      s.buffer = b;
+      s.buffer = b; s.loop = true;
       if (tw === 'envers') for (let c = 0; c < b.numberOfChannels; c++) b.getChannelData(c).reverse();
       if (tw === 'radio') {
         to(f('highpass', 520)); to(f('highpass', 420)); to(f('lowpass', 2300)); to(f('peaking', 1400, 1.2, 9)); g.gain.value = .95;
@@ -1411,20 +1491,20 @@ async function playTwisted(tw, url, el, still = () => true) {
         ns.buffer = nb; ns.loop = true; ng.gain.value = .22; ns.connect(ng).connect(actx.destination); ns.start(); N.push(ns, ng);
       }
       to(g); g.connect(actx.destination); s.start(); FX.src = s; FX.nodes = N;
-      return true;
-    } catch (e) {   // extrait verrouillé : on prend un effet qui marche partout, et l'étiquette suit
-      if (!still()) return false;
+      return 'ok';
+    } catch (e) {   // extrait verrouillé ou son du jeu coupé : on prend un effet qui marche partout, et l'étiquette suit
+      if (!still()) return 'stop';
       if (el === player) { G.tw = T.alt; twistScene(T.alt); }
       return playTwisted(T.alt, url, el, still);
     }
   }
   FX.el = el;
   if (T.rate) el.defaultPlaybackRate = T.rate;
-  const ok = await playEl(el, url);
-  if (!ok || !still()) return ok;
+  const res = await playUrl(el, url);
+  if (res !== 'ok' || !still()) return res;
   if (T.rate) setRate(el, T.rate);
-  if (tw === 'eclair') FX.t = setTimeout(() => { if (FX.el !== el) return; try { el.pause(); } catch (e) {} if (el === player) { $('#stage').classList.add('is-dark'); sfx.scratch(); say('C’est tout !'); } }, 3300);
-  return true;
+  if (tw === 'eclair') FX.t = setTimeout(() => { if (FX.el !== el) return; hush(el); if (el === player) { $('#stage').classList.add('is-dark'); sfx.scratch(); say('C’est tout !'); } }, 3300);
+  return 'ok';
 }
 /* --- multiplicateur et fièvre --- */
 const multOf = () => (G.x2 ? 2 : 1) * (G.fever ? 2 : 1) * (G.tw ? 2 : 1) * (G.lastX2 ? 2 : 1);
@@ -1552,7 +1632,7 @@ function answerStop(stop) {
   sfx.honk(); buzz([30, 30, 80]);
   if (!STO.live) { G.i++; return runMore(); }
   G.t0 += performance.now() - STO.at; G.phase = 'playing';   // la chanson reprend, avec le temps qui restait
-  if (G.pv) G.tw ? playTwisted(G.tw, G.pv.url, player, (tk => () => tk === G.token)(G.token)) : player.play().catch(() => {}); else startBeat(G.song.bpm);
+  if (!G.pv || G.mute) startBeat(G.song.bpm); else if (G.tw) playTwisted(G.tw, urlOf(G.pv), player, (tk => () => tk === G.token)(G.token)); else resumeMusic();
   loop(G.token);
 }
 // Petite playlist : on la rejoue dans un autre ordre
@@ -1562,16 +1642,35 @@ function runMore() {
 }
 
 async function resolveRound(i) {
-  const lyr = G.cfg.mode === 'lyrics';
-  for (let attempt = 0; attempt < (lyr ? 8 : 3); attempt++) {
-    const song = G.songs[i];
-    // Paroles : il faut l'extrait ET des paroles exploitables
-    const [pv, ly] = await Promise.all([fetchPreview(song), lyr ? fetchLyrics(song) : null]);
-    if (pv && (!lyr || ly)) return { song, pv, ly };
+  if (G.cfg.mode === 'lyrics') return resolveLyrics(i);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const song = G.songs[i], pv = await fetchPreview(song);
+    if (pv) return { song, pv };
     if (!G.spares.length) break;
     G.songs[i] = G.spares.shift();
   }
-  return { song: G.songs[i], pv: null, ly: lyr ? await fetchLyrics(G.songs[i]) : null };
+  return { song: G.songs[i], pv: null };
+}
+/* Paroles : il faut l'extrait ET des paroles. On cherche pour quatre chansons à la fois, la première prête est jouée.
+   Serveur de paroles lent ou en panne : au bout de 6 secondes, on joue quand même la chanson et on demande son titre (et on n'attend plus pendant une minute). */
+let lyricsOff = 0;
+async function resolveLyrics(i) {
+  const want = G.songs[i], bank = [want, ...G.spares], end = performance.now() + (performance.now() < lyricsOff ? 900 : 6000), no = new Set(), tk = G.cfg;
+  const ready = async s => { const [pv, ly] = await Promise.all([fetchPreview(s), fetchLyrics(s)]); if (pv && ly) return { song: s, pv, ly }; no.add(s); throw 0; };
+  for (let k = 0; k < bank.length && k < 24 && performance.now() < end; k += 4) {
+    const hit = await Promise.race([Promise.any(bank.slice(k, k + 4).map(ready)).catch(() => null), nap(end - performance.now())]);
+    if (tk !== G.cfg) break;   // on a changé de partie entre-temps
+    if (hit) { lyricsOff = 0; if (hit.song !== want) { G.songs[i] = hit.song; G.spares = G.spares.filter(s => s !== hit.song && !no.has(s)); } return hit; }
+  }
+  lyricsOff = performance.now() + 60000;
+  return { song: want, pv: await fetchPreview(want), ly: null };
+}
+// Pendant qu'on joue cette chanson, la suivante se prépare (et ses paroles avec)
+function prepareNext() {
+  const i = G.i + 1; if (i >= G.songs.length) return;
+  if (G.cfg.mode !== 'lyrics') return preload(G.songs[i]);
+  if (G.next?.cfg === G.cfg && G.next.i === i) return;
+  const p = resolveRound(i); G.next = { cfg: G.cfg, i, p }; p.then(r => preload(r.song), () => {});
 }
 
 /* ================= C'ÉTAIT QUAND ? =================
@@ -1618,7 +1717,7 @@ function yearSubmit() {
 }
 // La précision compte pour les trois quarts, la rapidité pour le reste ; pile poil : moitié en plus
 function yearPoints() {
-  const left = Math.max(0, G.dur - (performance.now() - G.t0) / 1000) / G.dur;
+  const left = Math.max(0, G.dur - (clock() - G.t0) / 1000) / G.dur;
   return Math.round((YEAR_PTS[G.gap] || 0) * (.75 + .25 * left) * (G.gap === 0 ? 1.5 : 1) * (G.hint ? .7 : 1) / 10) * 10;
 }
 // Le cadran file jusqu'à la bonne année ; un repère reste là où on avait visé
@@ -1649,15 +1748,18 @@ function buildLyricQuestion(text, song) {
 function fetchLyrics(song) {
   if (lyricsCache.has(song.id)) return lyricsCache.get(song.id);
   const enc = encodeURIComponent, main = artistParts(song.artist)[0] || song.artist;
-  const get = async url => { const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 7000); try { const r = await fetch(url, { signal: ctrl.signal }); return r.ok ? await r.json() : null; } catch (e) { return null; } finally { clearTimeout(t); } };
+  let down = false;
+  const get = async url => { const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 5000); try { const r = await fetch(url, { signal: ctrl.signal }); if (r.ok) return await r.json(); if (r.status !== 404) down = true; } catch (e) { down = true; } finally { clearTimeout(t); } return null; };
   const p = (async () => {
     let d = await get(`https://lrclib.net/api/get?artist_name=${enc(song.artist)}&track_name=${enc(song.title)}`);
-    if (!d?.plainLyrics) {
+    if (!d?.plainLyrics && !down) {
       const list = await get(`https://lrclib.net/api/search?track_name=${enc(song.title)}&artist_name=${enc(main)}`);
       // Même exigence que pour les extraits : bon titre ET bon artiste
       d = (list || []).find(x => x.plainLyrics && !x.instrumental && sameArtist(x.artistName || '', song) && similarity(cleanTitle(x.trackName || ''), cleanTitle(song.title)) >= .85);
     }
-    return d?.plainLyrics ? buildLyricQuestion(d.plainLyrics, song) : null;
+    const q = d?.plainLyrics ? buildLyricQuestion(d.plainLyrics, song) : null;
+    if (!q && down) setTimeout(() => lyricsCache.delete(song.id), 20000);   // panne passagère : on redemandera plus tard
+    return q;
   })();
   lyricsCache.set(song.id, p);
   return p;
@@ -1693,9 +1795,10 @@ function distractors(song, n = 3, srcIn) {
 // Sans extrait à écouter : l'année et le genre, ou le titre du morceau pour une pub
 const cluesOf = s => s.genre === 'Pub' ? `<span class="clue">${esc(byOf(s))}</span>` : `<span class="clue">Année <b>${s.year}</b></span><span class="clue">${esc(s.genre)}</span>`;
 
-async function startRound() {
-  const token = ++G.token;
-  G.phase = 'loading';
+// « retry » : l'extrait n'a pas joué, on relance la manche avec une autre chanson
+async function startRound(retry = 0) {
+  const token = ++G.token, still = () => token === G.token;
+  G.phase = 'loading'; G.stall = 0; G.mute = false;
   G.hint = 0;
   G.tries = 0;
   stopMusic();
@@ -1718,8 +1821,9 @@ async function startRound() {
   const wild = G.cfg.endless && runLv() >= 4;   // Tempête et Enfer : plus le temps de lancer la roue, l'effet tombe d'un coup
   if (G.cfg.endless) { G.dur = runOf(runLv()).dur; G.gain = 0; }
   paintFever();
-  const roulette = tw && !wild ? twistShow($('#tw'), tw, () => token === G.token) : null;
-  if (G.i === G.hikeAt) hikerCome();
+  const roulette = tw && !wild && !retry ? twistShow($('#tw'), tw, still) : null;
+  if (tw && retry) twistScene(tw);
+  if (G.i === G.hikeAt && !G.hiker) hikerCome();
   const radio = roulette || G.hiker ? null : roadRadio();   // il change de station pendant que la chanson se prépare
   $('#game-title').textContent = G.cfg.daily ? 'Chanson mystère du jour' : G.cfg.mode === 'type' ? 'Trouve le titre et l’artiste' : G.cfg.mode === 'stems' ? 'Maintiens le disque pour écouter' : G.cfg.mode === 'lyrics' ? 'Trouve le mot qui manque' : G.cfg.mode === 'year' ? 'En quelle année\u00A0?' : 'Quelle est cette chanson ?';
   G.holding = false;
@@ -1743,13 +1847,17 @@ async function startRound() {
 
   $('#lyric').hidden = true;
   $('#year-box').hidden = true; G.guess = G.gap = null;
-  const { song, pv, ly } = await resolveRound(G.i);
+  const slow = setTimeout(() => { if (still() && G.phase === 'loading') $('#stage-status').textContent = 'La musique charge…'; }, 2500);
+  let { song, pv, ly } = await (!retry && G.next?.cfg === G.cfg && G.next.i === G.i ? G.next.p : resolveRound(G.i)); clearTimeout(slow); if (!still()) return;
+  const rapid = G.cfg.mode === 'stems';
+  if (pv && !pv.local && !tw && !rapid) { player.src = pv.url; player.load(); }   // le début se charge pendant que le conducteur règle la radio
   if (roulette) await roulette;   // la roue va au bout avant que la musique parte
-  if (token === G.token) await (radio || roadRadio());
-  if (token !== G.token) return;
+  if (still()) await (radio || roadRadio());
+  if (still() && !G.cfg.multi) await seen();   // on est ailleurs : la manche attend
+  if (!still()) return;
+  settleAhead(song);
   G.song = song;
   G.pv = pv;
-  if (G.songs[G.i + 1]) fetchPreview(G.songs[G.i + 1]);
   const art = pv?.art || knownArt(song.id);
   if (art) { img.onload = () => img.classList.add('has-src'); img.src = art; }
   $('#disc-label').style.background = song.color || 'var(--orange)';
@@ -1758,7 +1866,8 @@ async function startRound() {
   const th = themeOf(song), titled = /type|year|lyrics/.test(G.cfg.mode);   // là, la question est déjà écrite en haut
   $('#host-bubble').classList.toggle('is-ask', !!th && !titled);
   if (th) { const ask = G.cfg.mode === 'year' ? th.when : th.ask; if (!titled) host.say(ask, th.ic); $('#game-title').textContent = ask; }
-  G.typePart = null;
+  G.typePart = null; G.ly = null;
+  if (G.cfg.mode === 'lyrics' && !ly) $('#game-title').textContent = 'Quelle est cette chanson ?';
   if (G.cfg.mode === 'type') {
     $('#type-box').hidden = false;
     $('#type-input').value = '';
@@ -1791,24 +1900,29 @@ async function startRound() {
 
   $('#tonearm').classList.add('is-on');
   sfx.needle();
-  if (G.cfg.mode === 'stems') { await startRapidRound(token, song, pv); return; }
-  let playing = false;
-  const go = url => tw ? playTwisted(tw, url, player, () => token === G.token) : playPreview(url);
-  if (pv) playing = await go(pv.url);
-  if (!playing && pv?.catalog && token === G.token) {
-    const lv = await livePreview(song);
-    if (token !== G.token) return;
-    if (lv) { G.pv = lv; playing = await go(lv.url); }
+  if (rapid) { await startRapidRound(token, song, pv, retry); return; }
+  const wait = setTimeout(() => { if (still() && G.phase === 'loading') $('#stage-status').textContent = 'La musique charge…'; }, 2500);
+  let res = pv ? await playSong(player, song, pv, tw, still) : 'ko', cut = 0;
+  while (res !== 'ok' && !player.muted && still()) {   // muet : c'est la télé qui joue
+    if (res === 'stop' && !cut++) { await seen(); if (still()) res = await playSong(player, song, pv, G.tw, still); continue; }
+    if (res === 'tap') { await tapPlay('tap', still); if (!still()) break; res = await playSong(player, song, pv, G.tw, still); if (res === 'tap') res = 'slow'; continue; }
+    if (G.cfg.multi) break;   // les autres attendent : on joue avec les indices
+    if (res === 'ko' && retry < 2 && G.spares.length && navigator.onLine !== false) { clearTimeout(wait); G.songs[G.i] = G.spares.shift(); return startRound(retry + 1); }   // extrait introuvable : une autre chanson
+    await tapPlay('net', still); if (!still()) break;
+    pv = G.pv = pv || await freshPreview(song).catch(() => null); res = pv && still() ? await playSong(player, song, pv, G.tw, still) : 'ko'; retry = 9;
   }
-  if (token !== G.token) return;
-  if (!playing) {
-    // Pas d'extrait (hors ligne, bloqué…) : on joue avec des indices et un beat au bon tempo.
-    startBeat(song.bpm);
+  clearTimeout(wait);
+  if (!still()) return;
+  G.mute = res !== 'ok' && !player.muted;
+  if (G.mute) {
+    // À plusieurs et sans musique : on joue avec des indices et un beat au bon tempo.
+    hush(player); startBeat(song.bpm);
     $('#clues').hidden = false;
     $('#clues').innerHTML = G.cfg.mode === 'year' ? `<span class="clue"><b>${esc(song.title)}</b> · ${esc(song.artist)}</span>` : cluesOf(song);
     $('#stage-status').textContent = 'Pas d’extrait : aide-toi des indices';
   } else {
     $('#stage-status').textContent = '';
+    setTimeout(() => { if (still()) prepareNext(); }, 900);
   }
 
   G.phase = 'playing';
@@ -1838,7 +1952,8 @@ function setTimer(frac, secs) {
 
 function loop(token) {
   if (token !== G.token || G.phase !== 'playing') return;
-  const left = G.dur - (performance.now() - G.t0) / 1000;
+  if (G.stall && performance.now() - G.stall > 8000) unstall();
+  const left = G.dur - (clock() - G.t0) / 1000;
   setTimer(left / G.dur, left);
   const sec = Math.ceil(left);
   if (sec !== G.lastSec) {
@@ -1857,7 +1972,7 @@ function loop(token) {
 function points() {
   if (G.cfg.mode === 'stems') return rapidPoints();
   if (G.cfg.mode === 'year') return yearPoints();
-  const left = Math.max(0, G.dur - (performance.now() - G.t0) / 1000);
+  const left = Math.max(0, G.dur - (clock() - G.t0) / 1000);
   const base = 100 + 900 * (left / G.dur);
   const hintMult = G.hint ? .7 : 1;
   // Saisie : titre seul ×1, artiste seul ×0,6, les deux ×1,5
@@ -1870,7 +1985,7 @@ function finishRound(ok, reason, sourceEl) {
   G.phase = 'reveal';
   const rapid = G.cfg.mode === 'stems';
   if (rapid) holdEnd();
-  const song = G.song, elapsed = rapid ? G.heard : (performance.now() - G.t0) / 1000;
+  const song = G.song, elapsed = rapid ? G.heard : (clock() - G.t0) / 1000;
   let pts = 0;
   if (ok) {
     G.combo++;
@@ -1922,7 +2037,7 @@ function finishRound(ok, reason, sourceEl) {
   if (G.cfg.mode === 'lyrics' && G.ly) renderLyric(G.ly, true);
   if (G.cfg.mode === 'year') yearReveal(song.year);
   G.results.push({ song, ok, pts, time: elapsed, art: G.pv?.art || knownArt(song.id), guess: G.guess, gain: ok ? G.gain : 0 });
-  if (G.tw && !rapid && !player.muted && G.pv) { const u = G.pv.url, tk = G.token; fxStop(); setTimeout(() => { if (tk === G.token && G.phase === 'reveal') playPreview(u); }, 260); }   // récompense : la vraie chanson, enfin
+  if (G.tw && !rapid && !player.muted && G.pv) { const tk = G.token; fxStop(); setTimeout(() => { if (tk === G.token && G.phase === 'reveal') playUrl(player, urlOf(G.pv)); }, 260); }   // récompense : la vraie chanson, enfin
   $('#tw-tag').hidden = true;
   if (G.cfg.multi && MP.stolenBy && MP.stolenBy.round === G.i) {
     // Un voleur nous visait : s'il y a des points, ils partent chez lui
@@ -1950,8 +2065,8 @@ function finishRound(ok, reason, sourceEl) {
     renderStems();
     $('#rapid').hidden = true;
     // Récompense : on entend enfin le morceau complet
-    if (G.rapidSrc === 'stems') { setStemLevel(4); stemAudio.play().catch(() => {}); }
-    else if (G.rapidSrc === 'plain') player.play().catch(() => {});
+    if (G.rapidSrc === 'stems') { setStemLevel(4); stemAudio._hush = false; stemAudio.play().catch(() => {}); }
+    else if (G.rapidSrc === 'plain') { player._hush = false; player.play().catch(() => {}); }
     $('#disc').classList.remove('is-spinning');
   }
   $('#timer-num').classList.remove('is-low');
@@ -2056,7 +2171,7 @@ const STEMS = [
 ];
 const stemAudio = new Audio();
 stemAudio.crossOrigin = 'anonymous';
-stemAudio.preload = 'auto';
+stemAudio.preload = 'auto'; stemAudio.loop = true;
 let stemGraph = null;
 // Séparation approximative d'un mix stéréo. La voix est toujours au centre : avant l'étape « Voix »,
 // on ne fait entendre que les côtés (L − R, où la voix s'annule) et des graves très filtrés.
@@ -2109,25 +2224,31 @@ function loadStemAudio(url) {
     stemAudio.addEventListener('error', onErr);
     stemAudio.src = url;
     stemAudio.load();
-    setTimeout(() => finish(stemAudio.readyState >= 2), 4000);
+    setTimeout(() => finish(stemAudio.readyState >= 2), 10000);
   });
 }
-async function startRapidRound(token, song, pv) {
+async function startRapidRound(token, song, pv, retry) {
+  const still = () => token === G.token;
   G.heard = 0; G.stem = 0; G.holding = false; G.maxed = false;
   G.rapidSrc = null;
-  if (pv) {
-    unlockAudio();
-    let ok = await loadStemAudio(pv.url);
-    if (token !== G.token) return;
-    if (!ok && pv.catalog) {
-      const lv = await livePreview(song);
-      if (token !== G.token) return;
-      if (lv) { pv = G.pv = lv; ok = await loadStemAudio(pv.url); if (token !== G.token) return; }
-    }
-    if (ok && buildStemGraph()) { G.rapidSrc = 'stems'; setStemLevel(0); }
-    else { G.rapidSrc = 'plain'; player.src = pv.url; }
+  const wait = setTimeout(() => { if (still() && G.phase === 'loading') $('#stage-status').textContent = 'La musique charge…'; }, 2500);
+  let ok = false;
+  for (let n = 0; !ok; n++) {
+    for (const u of new Set([pv?.local, pv?.url])) if (u && !ok) { ok = await loadStemAudio(u); if (!still()) return; }
+    if (ok) break;
+    const neuf = await freshPreview(song).catch(() => null); if (!still()) return;
+    if (neuf && neuf.url !== pv?.url) { pv = G.pv = neuf; ok = await loadStemAudio(neuf.url); if (!still()) return; }
+    if (ok || G.cfg.multi) break;
+    if (retry < 2 && G.spares.length && navigator.onLine !== false) { clearTimeout(wait); G.songs[G.i] = G.spares.shift(); return startRound(retry + 1); }
+    await tapPlay('net', still); if (!still()) return;
   }
-  if (!G.rapidSrc) {
+  clearTimeout(wait);
+  if (ok) {
+    if (await awake() && buildStemGraph()) { G.rapidSrc = 'stems'; setStemLevel(0); }
+    else { G.rapidSrc = 'plain'; player.src = urlOf(pv); player.loop = true; }
+    if (!still()) return;
+    setTimeout(() => { if (still()) prepareNext(); }, 900);
+  } else {
     G.rapidSrc = 'beat';
     $('#clues').hidden = false;
     $('#clues').innerHTML = cluesOf(song);
@@ -2173,8 +2294,8 @@ function holdStart() {
   $('#disc').classList.add('is-spinning');
   $('#hold').classList.add('is-held');
   $('#hold-hint').textContent = 'Écoute… relâche pour réfléchir';
-  if (G.rapidSrc === 'stems') { wakeAudio(); stemAudio.play().catch(() => {}); }
-  else if (G.rapidSrc === 'plain') player.play().catch(() => {});
+  const el = G.rapidSrc === 'stems' ? stemAudio : G.rapidSrc === 'plain' ? player : null; wakeAudio();
+  if (el) { el._hush = false; el.play()?.then(() => ALLOWED.add(el), e => { if (e.name === 'NotAllowedError') G.needTap = el; }); }
   else startBeat(G.song.bpm);
 }
 function holdEnd() {
@@ -2183,9 +2304,10 @@ function holdEnd() {
   $('#disc').classList.remove('is-spinning');
   $('#hold').classList.remove('is-held');
   if (G.phase === 'playing') $('#hold-hint').textContent = G.maxed ? 'Plus d’écoute : choisis ta réponse !' : 'Maintiens le disque pour écouter';
-  try { stemAudio.pause(); } catch (e) {}
-  try { player.pause(); } catch (e) {}
+  hush(stemAudio); hush(player);
   stopBeat();
+  // L'iPhone a refusé de jouer pendant l'appui : il accepte quand on relève le doigt, l'appui suivant marchera
+  if (G.needTap) { const el = G.needTap; G.needTap = null; el.play()?.then(() => { ALLOWED.add(el); if (!G.holding) hush(el); toast('Réappuie sur le disque'); }, () => {}); }
 }
 function rapidLoop(token) {
   if (token !== G.token || G.phase !== 'playing') return;
@@ -3036,9 +3158,7 @@ async function boPreview(song) {
   if (!store.settings.sound || !song) return;
   const pv = await fetchPreview(song);
   if (t !== boPvToken || !BO || !pv) return;
-  listen.src = pv.url;
-  listen.currentTime = 0;
-  listen.play().catch(() => {});
+  playSong(listen, song, pv, null, () => t === boPvToken && !!BO);
 }
 function rarityImpact(c) {
   const bo = $('#booster'), r = c.rarity, [col, glow, ray] = tintOf(c);
@@ -3256,11 +3376,11 @@ async function toggleListen() {
   const pv = await fetchPreview(s);
   if (vsSong !== s) return;
   if (!pv) { btn.textContent = 'Écouter'; toast('Extrait indisponible pour ce vinyle'); return; }
-  listen.src = pv.url;
-  listen.currentTime = 0;
-  listen.play().then(() => { btn.textContent = 'Pause'; vis.classList.add('is-playing'); }, () => { btn.textContent = 'Écouter'; toast('Lecture impossible'); });
+  const r = await playSong(listen, s, pv, null, () => vsSong === s);
+  if (vsSong !== s) return;
+  if (r === 'ok') { btn.textContent = 'Pause'; vis.classList.add('is-playing'); } else if (r !== 'stop') { btn.textContent = 'Écouter'; toast(r === 'tap' ? 'Touche « Écouter » encore une fois' : 'La musique n’arrive pas : vérifie ta connexion'); }
 }
-listen.addEventListener('ended', () => { $('#vs-play').textContent = 'Écouter'; $('#vs-visual').classList.remove('is-playing'); });
+listen.addEventListener('pause', () => { $('#vs-play').textContent = 'Écouter'; $('#vs-visual').classList.remove('is-playing'); });   // coupée par nous ou par un appel
 
 /* ================= BOUTIQUE ================= */
 let shopTicker = null;
@@ -5039,7 +5159,10 @@ async function tvPlayRound() {
   if (wheel) await wheel;
   if (still()) await (radio || roadRadio());
   if (still()) { $('#disc').classList.add('is-spinning'); $('#tonearm').classList.add('is-on'); }
-  if (pv && still()) { if (tw) playTwisted(tw, pv.url, TVM.audio, still); else { TVM.audio.src = pv.url; TVM.audio.currentTime = 0; TVM.audio.play().catch(() => {}); } }
+  if (!pv || !still()) return;
+  settleAhead(s);
+  if (await playSong(TVM.audio, s, pv, tw, still) === 'tap') { TVM.unlocked = false; tvRender(); }   // le navigateur de la télé veut un clic : on montre le bouton du son
+  setTimeout(() => { if (still()) preload(SONG.get(g.songs[r + 1])); }, 900);
 }
 // Tout le monde a répondu à la manche en cours : on révèle, puis manche suivante (même rythme que les téléphones)
 function tvCheck() {
@@ -5047,7 +5170,7 @@ function tvCheck() {
   const ps = mpPeople();
   if (!ps.length || !ps.every(p => (p.i || 0) > TVM.round)) { tvRender(); return; }
   TVM.phase = 'reveal'; TVM.shown = TVM.round;
-  if (TVM.tw) { const u = TVM.audio.src, pv = previewCache?.get?.(TVM.game.songs[TVM.round]); fxStop(); Promise.resolve(pv).then(p => { if (TVM.phase !== 'play' && (p?.url || u)) { TVM.audio.src = p?.url || u; TVM.audio.play().catch(() => {}); } }); }   // la vraie chanson, enfin
+  if (TVM.tw) { const k = TVM.round, s = SONG.get(TVM.game.songs[k]); fxStop(); fetchPreview(s).then(p => { const still = () => TVM.round === k && TVM.phase !== 'play'; if (p && still()) playSong(TVM.audio, s, p, null, still); }); }   // la vraie chanson, enfin
   const found = new Set(ps.filter(p => (p.found || 0) > (TVM.base[p.id] || 0)).map(p => p.id)), art = knownArt(TVM.game.songs[TVM.round]), img = $('#disc-art');
   if (art) { img.onload = () => img.classList.add('has-src'); img.src = art; }
   $('#disc').classList.add('is-revealed'); $('#tw-tag').hidden = true; tvCrew(found); found.size ? roadWin() : roadFail(); roadHead(found.has(TVM.driver) ? 'grin' : 'sad');
@@ -5237,8 +5360,7 @@ $('#jk-steal').addEventListener('click', () => useJoker('steal'));
 $('#btn-replay-audio').addEventListener('click', () => {
   if (!G.pv || G.cfg?.mode === 'stems' || (G.phase !== 'playing' && G.phase !== 'reveal')) return;
   unlockAudio();
-  if (G.tw && G.phase === 'playing') playTwisted(G.tw, G.pv.url, player);
-  else try { player.currentTime = 0; player.play().catch(() => {}); } catch (e) {}
+  const tk = G.token; playSong(player, G.song, G.pv, G.phase === 'playing' ? G.tw : null, () => tk === G.token).then(r => { if (r === 'ok' && G.mute && tk === G.token) { G.mute = false; stopBeat(); $('#clues').hidden = true; $('#stage-status').textContent = ''; } });
   const b = $('#btn-replay-audio');
   b.classList.remove('is-playing'); void b.offsetWidth; b.classList.add('is-playing');
   setTimeout(() => b.classList.remove('is-playing'), 1600);
@@ -5545,28 +5667,30 @@ document.addEventListener('keydown', e => {
     const b = $$('.choice')[+e.key - 1]; if (b) onChoice(b);
   }
 });
-// On quitte le jeu : tout se tait. Au retour, seule la musique qui jouait vraiment reprend
-// (pas l'extrait fini d'une manche « Éclair », ni l'ancien morceau pendant une manche à effets).
-let wasPlaying = false;
+/* On quitte le jeu : tout se tait, et en solo le chrono s'arrête. Au retour, seule la musique qui jouait vraiment reprend
+   (pas l'extrait fini d'une manche « Éclair », ni l'ancien morceau pendant une manche à effets). */
+let away = null;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    try { listen.pause(); } catch (e) {}
-    wasPlaying = G.phase === 'playing' && !player.paused;
-    if (G.phase === 'playing') { try { player.pause(); } catch (e) {} stopBeat(); }
-    if (navigator.audioSession && actx?.state === 'running') actx.suspend().catch(() => {});
+    hush(listen);
+    away = { at: performance.now(), token: G.token, phase: G.phase, music: !player.paused && !player._hush, beat: !!beatTimer };
+    hush(player); stopBeat();
+    if ((navigator.audioSession || FX.src) && actx?.state === 'running') actx.suspend().catch(() => {});
   } else {
     wakeAudio();
-    if (wasPlaying && G.phase === 'playing' && G.pv) player.play().catch(() => {});
-    wasPlaying = false;
+    const a = away; away = null;
+    if (!a || a.token !== G.token || a.phase !== G.phase || !/^(playing|reveal)$/.test(G.phase)) return;
+    if (G.phase === 'playing' && !G.cfg.multi) { G.t0 += performance.now() - a.at; if (G.stall) G.stall = performance.now(); }
+    if (a.music) resumeMusic(); else if (a.beat && G.song) startBeat(G.song.bpm);
   }
 });
 document.addEventListener('pointerdown', wakeAudio, { passive: true });
 
-if (/[?&]debug\b/.test(location.search)) Object.assign(window, { __tvStart: tvStart, __tvCheck: tvCheck }), window.__PQ = { distractors, gamePool, spread, judge, SONG, TWISTS, twistPlan, runLv, audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, FX, MP, TVM, YR, yearShow, renderMulti, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements, show, askStop, answerStop, runOf, runChoices, runOrder, openVinyl, tearPack, revealCard, closeBooster, openAllBoosters, closeAllOpen,
+if (/[?&]debug\b/.test(location.search)) Object.assign(window, { __tvStart: tvStart, __tvCheck: tvCheck }), window.__PQ = { distractors, gamePool, spread, judge, SONG, TWISTS, twistPlan, runLv, actx: () => actx, stems: () => ({ joue: !stemAudio.paused, position: stemAudio.currentTime }), audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, FX, MP, TVM, YR, yearShow, renderMulti, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements, show, askStop, answerStop, runOf, runChoices, runOrder, openVinyl, tearPack, revealCard, closeBooster, openAllBoosters, closeAllOpen,
   boTap: () => (BO?.state === 'cards' ? revealCard() : nextCard()),
   testBooster(r) { store.boosters = Math.max(1, store.boosters); store.opened = Math.max(1, store.opened); openBooster(); const l = BY_RARITY[r]; BO.cards = [0, 1, 2].map(k => ({ song: l[k + 3], rarity: r, art: knownArt(l[k + 3].id) })); BO.best = r; } };
-// Le son se débloque au tout premier toucher, quel que soit l'endroit (iOS / WebView)
-['pointerdown', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { once: true, passive: true }));
+// Le son se débloque au tout premier toucher, quel que soit l'endroit (iPhone, app), avant même que le bouton touché n'agisse
+['pointerup', 'touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { capture: true, passive: true }));
 ensureMissions();
 applySkins();
 renderCoins();
