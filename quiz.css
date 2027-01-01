@@ -481,8 +481,8 @@ button.counter:active { background: var(--polar); }
 .screen-game.is-reveal .answer { padding-bottom: 200px; }
 
 /* Partie rapide : maintenir pour écouter + stems */
-.is-rapid #hold { cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: transform .15s; }
-.is-rapid #hold.is-held { transform: scale(.96); }
+.is-rapid #hold { cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: scale .15s; }
+.is-rapid #hold.is-held { scale: .96; }
 .is-rapid #hold::after { content: ''; position: absolute; inset: -4%; border-radius: 50%; box-shadow: 0 0 0 0 rgba(28,176,246,.5); animation: ring-pulse 1.8s ease-out infinite; pointer-events: none; }
 .is-rapid #hold.is-held::after { animation: none; box-shadow: 0 0 40px 6px rgba(28,176,246,.45); }
 @keyframes ring-pulse { 0% { box-shadow: 0 0 0 0 rgba(28,176,246,.45); } 70%, 100% { box-shadow: 0 0 0 16px rgba(28,176,246,0); } }
@@ -1652,7 +1652,7 @@ button.counter:active { transform: translateY(3px); box-shadow: none; background
 .mp-settings { display: flex; flex-direction: column; gap: 10px; }
 .mp-wait { margin: 0; text-align: center; font: 700 14px var(--text); color: var(--ink-2); }
 /* Classement en direct pendant la partie */
-.mp-live { display: flex; gap: 6px; padding: 8px 14px 0; overflow-x: auto; scrollbar-width: none; }
+.mp-live { flex: 0 0 auto; display: flex; gap: 6px; padding: 8px 14px 0; overflow-x: auto; scrollbar-width: none; }
 .mpl { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 3px; border-radius: 99px; background: #fff; border: 2px solid var(--edge); font: 800 12px var(--text); white-space: nowrap; }
 .mpl.is-me { border-color: var(--violet); background: #F1EAFF; }
 .mpl i { font-style: normal; width: 18px; text-align: center; color: var(--ink-3); }
@@ -1896,6 +1896,9 @@ button.counter:active { transform: translateY(3px); box-shadow: none; background
 .rm-v { min-width: 0; }
 .rm-v-cover .cover, .rm-slot .cover { font-size: 7px; }
 .mp-react { padding: 4px 14px 0; }
+/* petit écran : les joueurs et les réactions tiennent sur une seule ligne */
+.mp-top { flex: 0 0 auto; }
+@media (max-height: 700px) { .mp-top { display: flex; align-items: center; padding-top: 4px; } .mp-top .mp-live { flex: 1 1 0; min-width: 0; padding: 0 0 0 14px; } .mp-top .mp-react { flex: none; padding: 0 14px 0 8px; } .mp-top .mp-react-bar { gap: 4px; } .mp-top .mp-emo { width: 29px; } }
 .mp-react-bar .mp-emo { width: 32px; height: 30px; font-size: 16px; border-radius: 9px; box-shadow: 0 2px 0 var(--edge); }
 
 /* ================= JETONS EN VRAI ARGENT (Stripe) ================= */
@@ -3028,6 +3031,12 @@ body.has-sv { overflow: hidden; }
 @media (max-height: 760px) { .road .disc-wrap { width: 33.6%; } #screen-game .choice { min-height: 50px; padding: 6px 12px; } #screen-game .answer { gap: 7px; padding-top: 10px; padding-bottom: calc(10px + var(--safe-b)); } .road { margin-top: 8px; padding-top: 0; min-height: 176px; } .game-meta { padding-top: 5px; } #screen-game .choice-title { font-size: 16.5px; } #screen-game .choice-artist { font-size: 13.5px; } }
 @media (max-height: 620px) { #screen-game:not(.is-lyrics) .choices { grid-template-columns: 1fr 1fr; } #screen-game .choice { min-height: 64px; gap: 8px; padding: 6px 9px; } #screen-game .choice-title { font-size: 14.5px; line-height: 1.12; white-space: normal; } #screen-game .choice-artist { font-size: 12.5px; } }
 @media (prefers-reduced-motion: reduce) { .road .bus { animation: none !important; } }
+/* l'indice et ce qu'il coûte : côte à côte en solo, l'un sous l'autre quand le Voleur est là */
+#hint-label small { font: inherit; } .is-multi .answer-foot:has(.jk-steal:not([hidden])) #hint-label { display: flex; flex-direction: column; align-items: center; line-height: 1.1; } .is-multi .answer-foot:has(.jk-steal:not([hidden])) #hint-label small { font-size: 11.5px; letter-spacing: 0; opacity: .85; }
+@media (max-width: 340px) { #screen-game .game-title { font-size: 19px; } .is-multi .answer-foot .btn-hint .ico, .mp-top .mp-emo:nth-child(4) { display: none; } }
+/* Crescendo a cinq instruments en plus : sur un petit écran, les réponses passent deux par deux */
+@media (max-height: 700px) { .under .rapid { gap: 7px; padding-top: 9px; } .stem { padding: 5px 2px 4px; gap: 1px; } .stem .ico { width: 20px; height: 20px; } #screen-game.is-rapid .choices { grid-template-columns: 1fr 1fr; } #screen-game.is-rapid .choice { min-height: 60px; gap: 8px; padding: 5px 9px; } #screen-game.is-rapid .choice-title { font-size: 15px; line-height: 1.12; white-space: normal; } #screen-game.is-rapid .choice-artist { font-size: 12.5px; } }
+@media (max-height: 620px) { #screen-game.is-rapid .road { min-height: 150px; } #screen-game.is-multi .road { min-height: 132px; } #screen-game.is-rapid .choice { min-height: 54px; } .under .hold-hint { font-size: 11.5px; } .is-rapid .answer { padding-top: 8px; } }
 /* aperçu d'un camping-car (boutique, fiche) */
 .bus-prev { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1.12; padding: 0 0 5%; border-radius: 12px; overflow: hidden; background: linear-gradient(transparent 80%, #5B5468 80% 81.5%, #6A6278 81.5%), linear-gradient(#8FD0F2, #E6F6FB 80%); }
 .bus-prev .bus { width: 99%; margin-top: 2%; }

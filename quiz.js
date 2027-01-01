@@ -1312,14 +1312,12 @@ function startGame(cfg) {
   tripAt(0);
   updateGameGauge();
   applySkins();
+  $('#screen-game').classList.toggle('is-multi', !!cfg.multi);
   $('#screen-game').classList.toggle('is-rapid', cfg.mode === 'stems');
   $('#screen-game').classList.toggle('is-type', cfg.mode === 'type');
   $('#screen-game').classList.toggle('is-lyrics', cfg.mode === 'lyrics');
   $('#screen-game').classList.toggle('is-year', cfg.mode === 'year');
-  // Une télé est branchée : le téléphone devient une manette (pas de son, grosses réponses)
-  const tvCtl = !!(cfg.multi && mpHasTv());
-  $('#screen-game').classList.toggle('is-tv', tvCtl);
-  player.muted = tvCtl;
+  player.muted = false; $('#screen-game').classList.remove('is-tv'); mpSound();
   show('game');
   roadStart(cfg);
   if (!cfg.multi) setTimeout(() => sfx.honk(), 120);
@@ -1799,6 +1797,7 @@ const cluesOf = s => s.genre === 'Pub' ? `<span class="clue">${esc(byOf(s))}</sp
 async function startRound(retry = 0) {
   const token = ++G.token, still = () => token === G.token;
   G.phase = 'loading'; G.stall = 0; G.mute = false;
+  if (G.cfg.multi) { mpReport(false); mpSound(); }
   G.hint = 0;
   G.tries = 0;
   stopMusic();
@@ -1843,7 +1842,7 @@ async function startRound(retry = 0) {
   hintBtn.hidden = !!G.cfg.daily || G.cfg.mode === 'stems';
   hintBtn.disabled = true;
   renderJokers();
-  $('#hint-label').textContent = G.cfg.mode === 'type' ? 'Indice −30 %' : G.cfg.mode === 'year' ? 'Titre −30 %' : G.cfg.endless ? '50/50' : '50/50 −30 %';
+  $('#hint-label').innerHTML = `${G.cfg.mode === 'type' ? 'Indice' : G.cfg.mode === 'year' ? 'Titre' : '50/50'}${G.cfg.endless ? '' : ' <small>−30\u00A0%</small>'}`;
 
   $('#lyric').hidden = true;
   $('#year-box').hidden = true; G.guess = G.gap = null;
@@ -2065,7 +2064,8 @@ function finishRound(ok, reason, sourceEl) {
     renderStems();
     $('#rapid').hidden = true;
     // Récompense : on entend enfin le morceau complet
-    if (G.rapidSrc === 'stems') { setStemLevel(4); stemAudio._hush = false; stemAudio.play().catch(() => {}); }
+    if (G.cfg.multi && mpTvPlays()) hush(stemAudio);   // la télé s'en charge
+    else if (G.rapidSrc === 'stems') { setStemLevel(4); stemAudio._hush = false; stemAudio.play().catch(() => {}); }
     else if (G.rapidSrc === 'plain') { player._hush = false; player.play().catch(() => {}); }
     $('#disc').classList.remove('is-spinning');
   }
@@ -2130,7 +2130,8 @@ function nextRound() {
   clearTimeout(G.autoNext);
   if (isLast()) { if (G.cfg.endless) G.out = 'panne'; return endGame(); }
   if (G.cfg.endless && (G.i + 1) % STATION === 0 && G.station !== G.i) return askStop('station');
-  G.i++;
+  const there = G.cfg.multi ? Math.min(mpAhead(), G.songs.length - 1) : 0;
+  while (++G.i < there) G.results.push({ song: G.songs[G.i], ok: false, pts: 0, time: 0, art: knownArt(G.songs[G.i].id), gain: 0 });
   runMore();
 }
 const isLast = () => G.cfg.endless ? G.lives <= 0 : G.i >= G.songs.length - 1;
@@ -2544,9 +2545,9 @@ function mpMaybeNext() {
   next.disabled = !all;
   next.querySelector('span').textContent = all ? (G.i >= G.songs.length - 1 ? 'Voir les résultats' : 'Musique suivante…') : `En attente des autres (${done}/${list.length})`;
   if (!all || G.mpNextT) return;
-  const showBoard = G.cfg.board && !(G.i >= G.songs.length - 1);
+  const late = mpAhead() > G.i, showBoard = G.cfg.board && !late && !(G.i >= G.songs.length - 1);
   if (showBoard) setTimeout(() => { if (G.phase === 'reveal') mpShowBoard(); }, Math.max(0, 1800 - (Date.now() - (G.mpRevealAt || 0))));
-  const token = G.token, wait = showBoard ? Math.max(8600, 9000 - (Date.now() - (G.mpRevealAt || 0))) : Math.max(1200, 2600 - (Date.now() - (G.mpRevealAt || 0)));
+  const token = G.token, since = Date.now() - (G.mpRevealAt || 0), wait = late ? 1200 : showBoard ? Math.max(8600, 9000 - since) : mpHasTv() ? 3200 : Math.max(1200, 2600 - since);   // avec une télé, le temps de lire la réponse
   const bar = $('#next-progress');
   bar.style.transition = 'none'; bar.style.width = '0'; void bar.offsetWidth;
   bar.style.transition = `width ${wait}ms linear`; bar.style.width = '100%';
@@ -2765,6 +2766,7 @@ function quitGame() {
   }
   if (G.cfg?.endless && G.pot) { const n = G.lives > 0 ? G.pot : Math.floor(G.pot / 2); G.pot = 0; store.coins += n; save(); renderCoins(true); setTimeout(() => toast(`Cagnotte encaissée : +${fmt(n)} jetons`), 300); }
   $('#quit-sheet').hidden = true;
+  if (G.cfg?.multi && MP.code && !MP.pub) { MP.inGame = false; Object.assign(MP.me, { gid: null, ready: false }); mpTellMe(); return show('multi'); }   // retour dans la salle : les autres ne m'attendent plus
   show('home');
 }
 
@@ -4645,6 +4647,21 @@ const newCode = () => Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math
 // Joueurs (la télé n'est pas un joueur)
 const mpPeople = () => [...MP.players.values()].filter(p => !p.tv);
 const mpHasTv = () => [...MP.players.values()].some(p => p.tv);
+/* Avec une télé, c'est elle qui joue la musique et les téléphones se taisent. Si elle part ou si elle n'a pas de son, ils prennent
+   le relais aussitôt. En Crescendo, chacun écoute ses instruments sur son téléphone : la télé ne dévoile rien. */
+const mpTvPlays = () => [...MP.players.values()].some(p => p.tv && p.son !== false);
+function mpSound() {
+  if (MP.isTv || !G.cfg?.multi || !MP.code || G.cfg.mode === 'stems') return;
+  const mute = mpTvPlays(), tk = G.token; $('#screen-game').classList.toggle('is-tv', mpHasTv());
+  if (player.muted === mute) return;
+  player.muted = mute;
+  if (mute) return fxStop();
+  if (G.pv && !document.hidden && (G.phase === 'playing' || G.phase === 'reveal') && (player.paused || G.tw)) playSong(player, G.song, G.pv, G.phase === 'playing' ? G.tw : null, () => tk === G.token);
+}
+// La manche où en sont les autres
+const mpAhead = () => Math.max(0, ...mpPlayers().filter(p => p.id !== MP.me?.id && !p.done).map(p => p.at || 0));
+// Quelqu'un arrive, part ou ne répond plus : la partie en tient compte tout de suite
+function mpMoved() { if (MP.isTv) return tvFollow(); if (!MP.inGame) return; mpSound(); renderLive(); mpMaybeNext(); }
 // L'hôte peut passer la main (MP.cfg.hostId) ; sinon c'est le premier arrivé
 // À bord du camping-car (lobby.js) : chacun entre par la porte du fond et s'assoit. Le même salon sert au téléphone et à la télé
 const mpIsMe = p => p.id === MP.me?.id, BORD = {
@@ -4696,7 +4713,7 @@ function mpTransport(code, onMsg, onNet) {
   });
   return { ready, joined: () => ch.state === 'joined', send: m => ch.send({ type: 'broadcast', event: 'm', payload: m }), close: () => { try { window.PompeAuth.client.removeChannel(ch); } catch (e) {} } };
 }
-function mpSelf() { return { id: MP.me.id, name: displayName(), skin: store.equip.skin, joined: MP.me.joined, score: MP.me.score || 0, found: MP.me.found || 0, i: MP.me.i || 0, done: !!MP.me.done, ready: !!MP.me.ready, place: MP.me.place ?? null, bus: MP.isTv ? null : busOf(), disc: store.equip.disc, photo: MP.isTv ? null : store.photoSmall || null, tv: !!MP.isTv, gid: MP.me.gid || null }; }
+function mpSelf() { return { id: MP.me.id, name: displayName(), skin: store.equip.skin, joined: MP.me.joined, score: MP.me.score || 0, found: MP.me.found || 0, i: MP.me.i || 0, done: !!MP.me.done, ready: !!MP.me.ready, place: MP.me.place ?? null, bus: MP.isTv ? null : busOf(), disc: store.equip.disc, photo: MP.isTv ? null : store.photoSmall || null, tv: !!MP.isTv, son: MP.isTv ? TVM.unlocked && !TVM.ko : undefined, at: MP.me.at || 0, gid: MP.me.gid || null }; }
 // Coupure de réseau dans une salle : un bandeau reste affiché, et au retour on se signale aux autres.
 // Supabase se reconnecte tout seul ; on lit son état et celui de l'appareil.
 function mpNet(ok) {
@@ -4731,7 +4748,7 @@ async function mpOpen(code) {
     const now = Date.now();
     let changed = false;
     MP.players.forEach((p, id) => { if (id !== MP.me.id && now - p.seen > 13000) { MP.players.delete(id); changed = true; } });
-    if (changed) { renderMulti(); mpMaybeNext(); }
+    if (changed) { renderMulti(); mpMoved(); }
   }, 4000);
   clearInterval(PUB.tick);
   if (MP.pub) { dirOpen(); PUB.tick = setInterval(pubTick, 1000); }
@@ -4762,9 +4779,11 @@ function mpOnMsg(m) {
     MP.tx.send({ t: 'here', p: mpSelf() });
     if (iAmHost()) MP.tx.send({ t: 'cfg', cfg: MP.cfg });
     if (MP.pub && iAmHost() && MP.pubSt) MP.tx.send({ t: 'pubst', from: MP.me.id, st: pubWire(MP.pubSt) });
+    if (m.p.tv && MP.inGame && mpPlayers().filter(p => p.gid === MP.game?.id).sort((a, b) => a.joined - b.joined)[0]?.id === MP.me.id) MP.tx.send({ t: 'tvgame', game: MP.game, at: G.i });   // une télé arrive en pleine partie : elle la prend en route
     if (isNew && !MP.isTv && !(MP.pub && currentScreen() === 'game')) { toast(m.p.tv ? 'La télé est connectée 📺' : `${m.p.name} a rejoint la salle`); sfx.pop(); }
-  } else if (m.t === 'here') mpUpsert(m.p);
-  else if (m.t === 'bye') { const p = MP.players.get(m.id); MP.players.delete(m.id); if (p && !MP.inGame && !MP.pub) toast(`${p.name} a quitté la salle`); }
+  } else if (m.t === 'here') { const was = MP.players.get(m.p?.id), moved = !was || was.gid !== m.p.gid || was.son !== m.p.son || was.at !== m.p.at; mpUpsert(m.p); if (moved) mpMoved(); else if (!MP.isTv && MP.inGame) mpSound(); }
+  else if (m.t === 'tvgame') { if (MP.isTv && TVM.game?.id !== m.game?.id) tvStart(m.game, m.at); return; }
+  else if (m.t === 'bye') { const p = MP.players.get(m.id); MP.players.delete(m.id); if (p && !MP.inGame && !MP.pub) toast(`${p.name} a quitté la salle`); else if (p?.tv && MP.inGame) toast('Télé déconnectée : la musique revient ici'); mpMoved(); }
   else if (m.t === 'pubst') { if (MP.pub && m.from && m.from === mpHost()?.id && !iAmHost()) { const t = m.st || {}; MP.pubSt = { phase: t.phase, at: t.go ? Date.now() + (t.left || 0) : 0, gid: t.gid, tot: t.tot, startedAt: Date.now() - (t.el || 0) }; } return; }
   else if (m.t === 'cfg' && MP.pub) return;   // salon public : règles fixes
   else if (m.t === 'cfg') { const was = iAmHost(); MP.cfg = m.cfg; if (!was && iAmHost()) toast('Tu es maintenant l’hôte : c’est toi qui règles la partie 👑'); }
@@ -4775,7 +4794,7 @@ function mpOnMsg(m) {
   else if (m.t === 'steal' || m.t === 'stolen') { mpOnSteal(m); return; }
   else if (m.t === 'chat') { mpAddChat(m); return; }
   else if (m.t === 'react') { mpFloat(m.e, m.name); return; }
-  else if (m.t === 'score') { const p = MP.players.get(m.id); if (p) Object.assign(p, { score: m.score, found: m.found, i: m.i, done: m.done, seen: Date.now() }, m.gid ? { gid: m.gid } : {}, 'y' in m ? { y: m.y } : {}); renderLive(); mpMaybeNext(); if (MP.isTv) tvCheck(); if (currentScreen() === 'results' && G.cfg?.multi) renderRank(); return; }
+  else if (m.t === 'score') { const p = MP.players.get(m.id); if (p) Object.assign(p, { score: m.score, found: m.found, i: m.i, done: m.done, at: m.at || 0, seen: Date.now() }, m.gid ? { gid: m.gid } : {}, 'y' in m ? { y: m.y } : {}); renderLive(); mpMaybeNext(); if (MP.isTv) tvFollow(); if (currentScreen() === 'results' && G.cfg?.multi) renderRank(); return; }
   if (MP.isTv) tvRender();
   else if (currentScreen() === 'multi') renderMulti();
 }
@@ -4799,8 +4818,8 @@ function mpPlay(game) {
   }
   MP.inGame = true; MP.game = game; MP.stolenBy = null;
   clearTimeout(MP.countdown); MP.countdown = null;
-  Object.assign(MP.me, { score: 0, found: 0, i: 0, done: false, ready: false, gid: game.id });
-  MP.players.forEach(p => Object.assign(p, { score: 0, found: 0, i: 0, done: false, ready: false }));
+  Object.assign(MP.me, { score: 0, found: 0, i: 0, at: 0, done: false, ready: false, gid: game.id });
+  MP.players.forEach(p => Object.assign(p, { score: 0, found: 0, i: 0, at: 0, done: false, ready: false }));
   const meP = MP.players.get(MP.me.id); if (meP) Object.assign(meP, mpSelf());
   MP.tx?.send({ t: 'here', p: mpSelf() });   // les autres savent tout de suite qu'on joue cette partie
   MP.prevScores = {};
@@ -4809,9 +4828,9 @@ function mpPlay(game) {
 }
 function mpReport(done) {
   if (!MP.tx || !MP.me) return;
-  Object.assign(MP.me, { score: G.score, found: G.results.filter(r => r.ok).length, i: G.results.length, done });
+  Object.assign(MP.me, { score: G.score, found: G.results.filter(r => r.ok).length, i: G.results.length, at: G.i, done });
   const me = MP.players.get(MP.me.id); if (me) Object.assign(me, mpSelf());
-  MP.tx.send(Object.assign({ t: 'score' }, { id: MP.me.id, score: MP.me.score, found: MP.me.found, i: MP.me.i, done, gid: MP.me.gid || null }, G.cfg?.mode === 'year' ? { y: G.guess } : {}));
+  MP.tx.send(Object.assign({ t: 'score' }, { id: MP.me.id, score: MP.me.score, found: MP.me.found, i: MP.me.i, at: MP.me.at, done, gid: MP.me.gid || null }, G.cfg?.mode === 'year' ? { y: G.guess } : {}));
   renderLive();
 }
 const mpRanked = () => mpPlayers().sort((a, b) => (b.score || 0) - (a.score || 0));
@@ -5141,7 +5160,7 @@ async function tvJoin(code) {
   if (MP.code) tvRender();
 }
 // Décor de la télé : le campement entre les parties, la route pendant
-const tvLeader = () => { const r = mpPeople().sort((a, b) => (b.score || 0) - (a.score || 0)); return (r[0]?.score ? r[0] : mpHost()) || r[0] || null; };
+const tvLeader = () => { const r = tvPeople().sort((a, b) => (b.score || 0) - (a.score || 0)); return (r[0]?.score ? r[0] : mpHost()) || r[0] || null; };
 function tvCamp() { const p = tvLeader(); campFill($('#tv-camp'), busSafe(p?.bus), COSMETICS.disc.some(d => d.id === p?.disc) ? p.disc : 'classic'); }
 function tvScene(road) { if ($('#tv-road').hidden === !road) return; $('#tv-road').hidden = !road; $('#tv-camp').hidden = road; $('#tv-screen').classList.toggle('is-road', road); if (road) roadLayout(); }
 function tvDrive() {   // le premier du classement prend le volant de son propre camping-car
@@ -5151,45 +5170,66 @@ function tvDrive() {   // le premier du classement prend le volant de son propre
 }
 // Les autres dansent sur le toit ; ils sautent quand ils ont répondu, et on voit qui a trouvé
 function tvCrew(found) {
-  const ps = mpPeople().sort((a, b) => a.joined - b.joined).filter(p => p.id !== TVM.driver).slice(0, 7), sig = ps.map(p => p.id + p.skin).join(), box = $('#crew');
+  const ps = tvPeople().sort((a, b) => a.joined - b.joined).filter(p => p.id !== TVM.driver).slice(0, 7), sig = ps.map(p => p.id + p.skin).join(), box = $('#crew');
   if (box.dataset.sig !== sig) { box.dataset.sig = sig; box.innerHTML = ps.map(p => crewOne(window.PompeChar.byId(p.skin), `<b class="cw-n">${esc(p.name)}</b>`, ` data-id="${p.id}"`)).join(''); crewPlace(box); $$('.cw', box).forEach(e => e.classList.add('is-here')); }
   $$('.cw', box).forEach(e => { const p = MP.players.get(e.dataset.id); e.classList.toggle('is-done', !found && (p?.i || 0) > TVM.round); e.classList.toggle('is-win', !!found?.has(e.dataset.id)); e.classList.toggle('is-sad', !!found && !found.has(e.dataset.id)); });
 }
-function tvStart(game) {
-  MP.inGame = true; TVM.game = game; TVM.round = 0; TVM.shown = -1; TVM.phase = 'play';
+// Les joueurs de la partie affichée : quelqu'un qui entre dans la salle en cours de route n'est pas attendu
+function tvPeople() { const l = mpPeople(), p = TVM.game && TVM.phase !== 'lobby' ? l.filter(q => q.gid === TVM.game.id) : l; return p.length ? p : l; }
+/* La télé suit les téléphones : ils ont changé de chanson, quelqu'un est parti, ou elle a raté le départ. */
+function tvFollow() {
+  const g = TVM.game, ps = mpPeople(), on = /^(play|reveal|board)$/.test(TVM.phase);
+  if (ps.some(p => p.gid && p.gid !== g?.id && !p.done) && Date.now() - (TVM.ask || 0) > 3000) { TVM.ask = Date.now(); MP.tx?.send({ t: 'hello', p: mpSelf() }); }   // une partie tourne sans moi : je demande à la prendre en route
+  if (!g || !on) return tvRender();
+  const mine = ps.filter(p => p.gid === g.id), at = Math.min(g.songs.length - 1, Math.max(0, ...mine.map(p => p.at || 0)));
+  if (!ps.length || (mine.length && mine.every(p => p.done) && TVM.phase === 'play')) {   // tout le monde est parti, ou a déjà fini
+    clearTimeout(TVM.t); clearTimeout(TVM.tb); TVM.phase = ps.length ? 'end' : 'lobby'; if (!ps.length) TVM.game = null; MP.inGame = false; fxStop(); hush(TVM.audio); return tvRender();
+  }
+  if (at > TVM.round) { clearTimeout(TVM.t); clearTimeout(TVM.tb); TVM.round = at; return tvPlayRound(); }
+  tvCheck();
+}
+function tvStart(game, at = 0) {
+  clearTimeout(TVM.t); clearTimeout(TVM.tb);
+  MP.inGame = true; TVM.game = game; TVM.round = Math.min(at || 0, game.songs.length - 1); TVM.shown = -1; TVM.phase = 'play'; TVM.boardDone = -1;
   TVM.plan = twistPlan({ fixed: game.songs, mode: game.mode || 'choice', folie: game.folie }, game.songs.length);
-  mpPeople().forEach(p => Object.assign(p, { score: 0, found: 0, i: 0, done: false, ready: false }));
-  Object.assign(G, { phase: 'tv', songs: game.songs.map(id => SONG.get(id)).filter(Boolean), cfg: { multi: true, fixed: game.songs }, i: 0, fever: false, tw: null, x2: false, lastX2: false, hikeAt: -1, combo: 0 }); TVM.driver = null;
+  if (!at) mpPeople().forEach(p => Object.assign(p, { score: 0, found: 0, i: 0, at: 0, done: false, ready: false }));
+  Object.assign(G, { phase: 'tv', songs: game.songs.map(id => SONG.get(id)).filter(Boolean), cfg: { multi: true, fixed: game.songs }, i: TVM.round, fever: false, tw: null, x2: false, lastX2: false, hikeAt: -1, combo: 0 }); TVM.driver = null;
   tvScene(true); tvDrive(); roadStart(G.cfg);
   tvPlayRound();
 }
 async function tvPlayRound() {
   const g = TVM.game, s = SONG.get(g.songs[TVM.round]);
   TVM.phase = 'play';
-  TVM.base = Object.fromEntries(mpPeople().map(p => [p.id, p.found || 0]));
-  TVM.prevScore = Object.fromEntries(mpPeople().map(p => [p.id, p.score || 0]));
+  TVM.base = Object.fromEntries(tvPeople().map(p => [p.id, p.found || 0]));
+  TVM.prevScore = Object.fromEntries(tvPeople().map(p => [p.id, p.score || 0]));
   TVM.tw = TVM.plan?.[TVM.round] || null; G.i = TVM.round; if (TVM.round) say(TVM.round === g.songs.length - 1 && g.folie !== false ? 'La dernière compte double !' : HOST_LINES.start(TVM.round + 1)); roadRound(TVM.round); $('#disc').classList.remove('is-revealed', 'is-spinning'); $('#disc-art').classList.remove('has-src'); $('#tonearm').classList.remove('is-on'); $('#tw-tag').hidden = true;
   $('#disc-label').style.background = s?.color || 'var(--orange)'; tvDrive(); tvCrew();
   tvRender();
-  fxStop(); try { TVM.audio.pause(); } catch (e) {}
+  fxStop(); hush(TVM.audio);
   const r = TVM.round, still = () => TVM.game === g && TVM.round === r && TVM.phase === 'play', tw = TVM.tw;
   const wheel = tw ? twistShow($('#tv-tw'), tw, still) : null;
   const radio = wheel ? null : roadRadio(), pv = s && await fetchPreview(s);
   if (wheel) await wheel;
   if (still()) await (radio || roadRadio());
   if (still()) { $('#disc').classList.add('is-spinning'); $('#tonearm').classList.add('is-on'); }
-  if (!pv || !still()) return;
+  if (!still() || g.mode === 'stems') return;   // Crescendo : les instruments s'écoutent sur les téléphones, la chanson arrive avec la réponse
   settleAhead(s);
-  if (await playSong(TVM.audio, s, pv, tw, still) === 'tap') { TVM.unlocked = false; tvRender(); }   // le navigateur de la télé veut un clic : on montre le bouton du son
+  tvSon(pv ? await playSong(TVM.audio, s, pv, tw, still) : 'ko');
   setTimeout(() => { if (still()) preload(SONG.get(g.songs[r + 1])); }, 900);
+}
+// La télé n'a pas le droit de jouer (il lui faut un clic : on montre le bouton du son) ou la chanson n'arrive pas : les téléphones prennent le relais
+function tvSon(res) {
+  if (res === 'stop') return;
+  const was = TVM.unlocked && !TVM.ko; TVM.unlocked = res !== 'tap' && (TVM.unlocked || res === 'ok'); TVM.ko = res === 'ko' || res === 'slow'; if (TVM.ko) hush(TVM.audio);
+  if (was !== (TVM.unlocked && !TVM.ko) || TVM.told !== TVM.game?.id) { TVM.told = TVM.game?.id; mpTellMe(); tvRender(); }
 }
 // Tout le monde a répondu à la manche en cours : on révèle, puis manche suivante (même rythme que les téléphones)
 function tvCheck() {
   if (!TVM.game || TVM.phase !== 'play') return;
-  const ps = mpPeople();
+  const ps = tvPeople();
   if (!ps.length || !ps.every(p => (p.i || 0) > TVM.round)) { tvRender(); return; }
   TVM.phase = 'reveal'; TVM.shown = TVM.round;
-  if (TVM.tw) { const k = TVM.round, s = SONG.get(TVM.game.songs[k]); fxStop(); fetchPreview(s).then(p => { const still = () => TVM.round === k && TVM.phase !== 'play'; if (p && still()) playSong(TVM.audio, s, p, null, still); }); }   // la vraie chanson, enfin
+  if (TVM.tw || TVM.game.mode === 'stems') { const k = TVM.round, s = SONG.get(TVM.game.songs[k]); fxStop(); fetchPreview(s).then(p => { const still = () => TVM.round === k && TVM.phase !== 'play'; if (p && still()) playSong(TVM.audio, s, p, null, still).then(tvSon); }); }   // la vraie chanson, enfin
   const found = new Set(ps.filter(p => (p.found || 0) > (TVM.base[p.id] || 0)).map(p => p.id)), art = knownArt(TVM.game.songs[TVM.round]), img = $('#disc-art');
   if (art) { img.onload = () => img.classList.add('has-src'); img.src = art; }
   $('#disc').classList.add('is-revealed'); $('#tw-tag').hidden = true; tvCrew(found); found.size ? roadWin() : roadFail(); roadHead(found.has(TVM.driver) ? 'grin' : 'sad');
@@ -5198,9 +5238,9 @@ function tvCheck() {
   const boardOn = TVM.game.board !== false && TVM.round < TVM.game.songs.length - 1;
   if (boardOn) TVM.tb = setTimeout(() => { if (TVM.phase === 'reveal') { TVM.phase = 'board'; tvRender(); } }, 3000);
   TVM.t = setTimeout(() => {
-    if (TVM.round >= TVM.game.songs.length - 1) { TVM.phase = 'end'; MP.inGame = false; try { TVM.audio.pause(); } catch (e) {} tvRender(); return; }
+    if (TVM.round >= TVM.game.songs.length - 1) { TVM.phase = 'end'; MP.inGame = false; fxStop(); hush(TVM.audio); tvRender(); return; }
     TVM.round++; tvPlayRound();
-  }, boardOn ? 9000 : 2600);
+  }, boardOn ? 9000 : 3200);
 }
 // Le salon d'attente en grand : l'intérieur du camping-car de l'hôte
 function tvBord(ps) {
@@ -5212,7 +5252,7 @@ function tvBord(ps) {
 const tvGuest = (p, mood, sub, cls = '', rank) => `<div class="tv-g${cls}"><span class="tv-gc">${charHTML(window.PompeChar.byId(p.skin), { mood })}</span><b>${esc(p.name)}</b><small>${sub}</small>${rank ? `<i>${rank}</i>` : ''}</div>`;
 function tvRender() {
   if (!MP.isTv) return;
-  const ps = mpPeople().sort((a, b) => a.joined - b.joined), ranked = mpPeople().sort((a, b) => (b.score || 0) - (a.score || 0));
+  const ps = (TVM.phase === 'end' ? mpPeople() : tvPeople()).sort((a, b) => a.joined - b.joined), ranked = tvPeople().sort((a, b) => (b.score || 0) - (a.score || 0));
   const av = p => `<span class="tv-av">${headHTML(p)}</span>`;
   $('#tv-hint').innerHTML = MP.code ? `Rejoins sur ton téléphone : Multijoueur → code <b>${MP.code}</b>` : '';
   $('#tv-sound').hidden = TVM.unlocked;
@@ -5262,7 +5302,7 @@ function tvRender() {
 </div></div>`;
     return;
   }
-  body.innerHTML = `<div class="tv-play">${TVM.tw ? `<div class="tv-twist" style="--c:${TWISTS[TVM.tw].c}">${ico(TWISTS[TVM.tw].icon)}${TWISTS[TVM.tw].name} · points ×2</div>` : TVM.round && TVM.round === g.songs.length - 1 && g.folie !== false ? '<div class="tv-twist" style="--c:#E5484D">Dernière chanson · points ×2</div>' : ''}<h1>${s && themeOf(s) ? themeOf(s)[g.mode === 'year' ? 'when' : 'ask'] : `${g.mode === 'year' ? 'C’est sorti en quelle année' : 'Quelle est cette chanson'}&nbsp;?`}</h1><p class="tv-status">${answered}/${ps.length} ont répondu</p></div>`;
+  body.innerHTML = `<div class="tv-play">${TVM.tw ? `<div class="tv-twist" style="--c:${TWISTS[TVM.tw].c}">${ico(TWISTS[TVM.tw].icon)}${TWISTS[TVM.tw].name} · points ×2</div>` : TVM.round && TVM.round === g.songs.length - 1 && g.folie !== false ? '<div class="tv-twist" style="--c:#E5484D">Dernière chanson · points ×2</div>' : ''}<h1>${s && themeOf(s) ? themeOf(s)[g.mode === 'year' ? 'when' : 'ask'] : `${g.mode === 'year' ? 'C’est sorti en quelle année' : 'Quelle est cette chanson'}&nbsp;?`}</h1>${g.mode === 'stems' ? '<p class="tv-status">Écoute les instruments sur ton téléphone</p>' : ''}<p class="tv-status">${answered}/${ps.length} ont répondu</p></div>`;
 }
 
 /* Chat & réactions du salon */
@@ -5519,8 +5559,12 @@ $('#mp-react').addEventListener('click', e => { const b = e.target.closest('[dat
 $('#mp-ready').addEventListener('click', toggleReady);
 $('#mp-cast').addEventListener('click', castToTv);
 $('#cast-ok').addEventListener('click', () => { $('#cast-sheet').hidden = true; });
-$('#tv-form').addEventListener('submit', e => { e.preventDefault(); const c = $('#tv-code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length === 5) tvJoin(c); });
-$('#tv-sound').addEventListener('click', () => { TVM.unlocked = true; unlockAudio(); TVM.audio.play().catch(() => {}); tvRender(); });
+$('#tv-form').addEventListener('submit', e => { e.preventDefault(); const c = $('#tv-code').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length === 5) { TVM.unlocked = true; unlockAudio(); tvJoin(c); } });
+$('#tv-sound').addEventListener('click', () => {
+  TVM.unlocked = true; TVM.ko = false; unlockAudio(); mpTellMe(); tvRender();
+  const g = TVM.game, k = TVM.round, s = g && SONG.get(g.songs[k]), still = () => TVM.game === g && TVM.round === k && /^(play|reveal|board)$/.test(TVM.phase);
+  if (s && still() && !(g.mode === 'stems' && TVM.phase === 'play')) fetchPreview(s).then(p => { if (p && still()) playSong(TVM.audio, s, p, TVM.phase === 'play' ? TVM.tw : null, still).then(tvSon); });
+});
 $('#steal-list').addEventListener('click', e => { const b = e.target.closest('.steal-p'); if (b && !b.disabled) chooseSteal(b.dataset.id); });
 $('#steal-cancel').addEventListener('click', () => { $('#steal-sheet').hidden = true; });
 $('#mp-cats').addEventListener('click', e => { const b = e.target.closest('.rf'); if (!b || !iAmHost()) return; MP.cfg.cat = b.dataset.cat; MP.tx?.send({ t: 'cfg', cfg: MP.cfg }); renderMulti(); });
