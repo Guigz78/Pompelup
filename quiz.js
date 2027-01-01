@@ -695,7 +695,7 @@ async function preload(song) {
     job.pv = await fetchPreview(song); if (!job.pv || job.stop.signal.aborted) throw 0;
     const r = await fetch(job.pv.url, { mode: 'cors', signal: job.stop.signal }); if (!r.ok) { dead = true; throw 0; }
     const b = await r.blob(); if (b.size < 40000) throw 0;
-    job.pv.local = URL.createObjectURL(b.type ? b : new Blob([b], { type: 'audio/mp4' }));
+    job.pv.local = URL.createObjectURL(/mpeg|mp3|wav/.test(b.type) ? b : new Blob([b], { type: 'audio/mp4' }));   // iTunes annonce « audio/x-m4p » : on donne le nom que tous les lecteurs connaissent
   } catch (e) { if (ahead.get(song.id) === job) ahead.delete(song.id); if (dead) freshPreview(song); }   // lien mort : le neuf sera prêt à temps
   for (const [id, j] of ahead) { if (ahead.size <= 4) break; if (id === G.song?.id || id === song.id) continue; dropAhead(id, j); }
 }
@@ -942,6 +942,7 @@ const seen = () => !document.hidden ? Promise.resolve() : new Promise(r => { con
 /* Joue une adresse et attend d'entendre vraiment quelque chose.
    Renvoie 'ok', 'tap' (le téléphone veut un toucher), 'slow' (rien n'arrive), 'ko' (lien mort) ou 'stop' (on a coupé entre-temps). */
 function playUrl(el, url, ms = 12000) {
+  url = new URL(url, location.href).href;   // « el.src » est toujours une adresse complète
   return new Promise(done => {
     let t = 0, end = false;
     const fin = r => { if (end) return; end = true; clearTimeout(t); el.removeEventListener('playing', ok); el.removeEventListener('error', ko); if (r === 'ok') ALLOWED.add(el); done(r); };
@@ -957,9 +958,9 @@ function playUrl(el, url, ms = 12000) {
 }
 // Joue la chanson pour de vrai : le fichier déjà téléchargé, sinon le lien du catalogue, sinon un lien neuf
 async function playSong(el, song, pv, tw, still = () => true) {
-  const go = u => tw ? playTwisted(tw, u, el, still) : playUrl(el, u);
+  const go = u => tw ? playTwisted(tw, u, el, still) : playUrl(el, u, u === pv.local ? 4000 : 12000);
   let r = 'ko';
-  for (const u of new Set([pv.local, pv.url])) if (u && r === 'ko' && still()) r = await go(u);
+  for (const u of new Set([pv.local, pv.url])) if (u && r === 'ko' && still()) { r = await go(u); if (r === 'slow' && u === pv.local) r = 'ko'; }   // un fichier déjà dans le téléphone part tout de suite, sinon on prend le lien
   if (r !== 'ko' || !still()) return r;
   const neuf = await freshPreview(song).catch(() => null), other = neuf && neuf.url !== pv.url; if (!still()) return 'stop';
   if (other) Object.assign(pv, { url: neuf.url, local: null }); else await nap(700);   // même lien : simple hoquet du réseau, on insiste une fois
@@ -977,7 +978,8 @@ function tapPlay(kind, still) {
     $('#tp-t').textContent = kind === 'tap' ? 'Touche pour écouter' : 'La musique n’arrive pas';
     $('#tp-s').textContent = kind === 'tap' ? 'Ton téléphone attend ton accord' : 'Vérifie ta connexion, puis touche pour réessayer';
     b.hidden = false;
-    const end = () => { clearInterval(iv); b.hidden = true; b.onclick = null; done(); }, iv = setInterval(() => { if (!still()) end(); }, 250);
+    const end = () => { clearInterval(iv); removeEventListener('online', end); b.hidden = true; b.onclick = null; done(); }, iv = setInterval(() => { if (!still() || (kind === 'net' && !player.paused && player.readyState > 2 && player.currentTime > .05)) end(); }, 250);   // la musique a fini par arriver : on y va
+    if (kind === 'net') addEventListener('online', end);   // le réseau revient : on réessaie tout seul
     b.onclick = () => { unlockAudio(); player._hush = false; player.play()?.then(() => ALLOWED.add(player), () => {}); end(); };
   });
 }
@@ -1069,13 +1071,18 @@ function nextToast() {
   const ms = toastQueue.length > 1 ? 1700 : 2300;
   const msg = toastQueue.shift();
   const t = $('#toast');
-  t.classList.toggle('is-up', currentScreen() === 'game' && G.phase === 'reveal');
-  t.classList.toggle('is-top', currentScreen() === 'home' || document.body.classList.contains('has-sv') || !$('#share-sheet').hidden);   // jamais par-dessus le verdict
   if (!msg) { toastBusy = false; return; }
   toastBusy = true;
-  t.textContent = msg;
+  t.textContent = msg; placeToast();
   t.classList.add('is-on');
   setTimeout(() => { t.classList.remove('is-on'); setTimeout(nextToast, 220); }, ms);
+}
+// Jamais par-dessus les réponses ni le verdict : pendant une chanson, le message se pose en bas de la scène (ou tout en haut si la scène est sur la télé)
+function placeToast() {
+  const t = $('#toast'), game = currentScreen() === 'game', s = game && G.phase !== 'reveal' ? $('#stage').getBoundingClientRect() : null;
+  t.classList.toggle('is-up', game && G.phase === 'reveal');
+  t.classList.toggle('is-top', currentScreen() === 'home' || !!(s && !s.height) || document.body.classList.contains('has-sv') || !$('#share-sheet').hidden);
+  t.classList.toggle('is-jeu', !!s?.height); t.style.bottom = s?.height ? `${Math.max(0, innerHeight - s.bottom) + 7}px` : '';
 }
 function winFx(el) {
   if (REDUCED) return;
@@ -1414,7 +1421,7 @@ function roadWin() { const st = $('#stage'); st.classList.remove('is-hurry', 'is
 function roadFail() { const st = $('#stage'); st.classList.remove('is-hurry', 'is-boost'); st.classList.add('is-fail'); roadHead('sad'); clearTimeout(ROAD.t); roadSpeed(0, 420); puffs('smoke'); setTimeout(sfx.putt, 160); }
 function puffs(kind) { if (REDUCED) return; const b = $('#bus-puff'); for (let k = 0; k < 6; k++) { const i = document.createElement('i'); i.className = `pf pf-${kind}`; i.style.setProperty('--d', `${k * .09}s`); i.style.setProperty('--y', `${-20 - Math.random() * 46}px`); i.style.setProperty('--x', `${-30 - Math.random() * 60}px`); if (kind === 'note') i.innerHTML = ico(['g-note', 'g-star', 'g-heart'][k % 3]); b.appendChild(i); setTimeout(() => i.remove(), 1500); } }
 // Le cadre change de taille (réponses qui arrivent, clavier, rotation) : le bus suit
-if (window.ResizeObserver) new ResizeObserver(() => roadLayout()).observe($('#stage')); else window.addEventListener('resize', () => { if (currentScreen() === 'game') roadLayout(); });
+if (window.ResizeObserver) new ResizeObserver(() => { roadLayout(); placeToast(); }).observe($('#stage')); else window.addEventListener('resize', () => { if (currentScreen() === 'game') roadLayout(); });
 
 /* ================= LE GRAIN DE FOLIE =================
    Fièvre : 3 bonnes réponses d'affilée, points doublés jusqu'à la prochaine erreur.
@@ -1805,7 +1812,7 @@ const cluesOf = s => s.genre === 'Pub' ? `<span class="clue">${esc(byOf(s))}</sp
 // « retry » : l'extrait n'a pas joué, on relance la manche avec une autre chanson
 async function startRound(retry = 0) {
   const token = ++G.token, still = () => token === G.token;
-  G.phase = 'loading'; G.stall = 0; G.mute = false;
+  G.phase = 'loading'; G.stall = 0; G.mute = false; placeToast();
   if (G.cfg.multi) { mpReport(false); mpSound(); }
   G.hint = 0;
   G.tries = 0;
@@ -2097,7 +2104,7 @@ function finishRound(ok, reason, sourceEl) {
   }
   $('#reveal').className = `feedback ${ok ? 'is-ok' : 'is-ko'}`;
   $('#reveal').hidden = false;
-  $('#screen-game').classList.add('is-reveal');
+  $('#screen-game').classList.add('is-reveal'); placeToast();
   tripAt(G.cfg.endless ? (G.i % STATION + 1) / STATION : (G.i + 1) / G.songs.length);
   $('#clues').hidden = true;
   $('#stage-status').textContent = '';
@@ -2224,17 +2231,16 @@ function setStemLevel(stage) {
   set(stemGraph.bass, !fullOn && on.has('bass') ? 1.3 : 0);
   set(stemGraph.full, fullOn ? 1 : 0);
 }
-// Charge l'extrait pour les stems ; si le serveur refuse le CORS, on retombe sur l'écoute complète.
-function loadStemAudio(url) {
+// Charge l'extrait pour les stems. Prêt dès qu'un peu de son est là ; certains téléphones ne chargent que le début tant qu'on n'a pas
+// appuyé (aucun « canplay ») : au bout de 2,5 secondes, savoir que la chanson existe suffit, le reste arrive pendant l'appui.
+function loadStemAudio(url, ms = 10000) {
   return new Promise(resolve => {
-    let done = false;
-    const finish = ok => { if (done) return; done = true; stemAudio.removeEventListener('canplay', onOk); stemAudio.removeEventListener('error', onErr); resolve(ok); };
-    const onOk = () => finish(true), onErr = () => finish(false);
-    stemAudio.addEventListener('canplay', onOk);
-    stemAudio.addEventListener('error', onErr);
+    const t0 = performance.now();
+    const finish = ok => { clearInterval(iv); stemAudio.removeEventListener('error', ko); resolve(ok); }, ko = () => finish(false);
+    const iv = setInterval(() => { const t = performance.now() - t0, r = stemAudio.readyState; if (r >= 2 || (r && t > 2500)) finish(true); else if (t > ms) finish(false); }, 60);
+    stemAudio.addEventListener('error', ko);
     stemAudio.src = url;
     stemAudio.load();
-    setTimeout(() => finish(stemAudio.readyState >= 2), 10000);
   });
 }
 async function startRapidRound(token, song, pv, retry) {
@@ -2244,7 +2250,7 @@ async function startRapidRound(token, song, pv, retry) {
   const wait = setTimeout(() => { if (still() && G.phase === 'loading') $('#stage-status').textContent = 'La musique charge…'; }, 2500);
   let ok = false;
   for (let n = 0; !ok; n++) {
-    for (const u of new Set([pv?.local, pv?.url])) if (u && !ok) { ok = await loadStemAudio(u); if (!still()) return; }
+    for (const u of new Set([pv?.local, pv?.url])) if (u && !ok) { ok = await loadStemAudio(u, u === pv.local ? 3000 : 10000); if (!still()) return; }
     if (ok) break;
     const neuf = await freshPreview(song).catch(() => null); if (!still()) return;
     if (neuf && neuf.url !== pv?.url) { pv = G.pv = neuf; ok = await loadStemAudio(neuf.url); if (!still()) return; }
@@ -2322,7 +2328,9 @@ function holdEnd() {
 function rapidLoop(token) {
   if (token !== G.token || G.phase !== 'playing') return;
   const now = performance.now();
-  if (G.holding) {
+  const src = G.rapidSrc === 'stems' ? stemAudio : G.rapidSrc === 'plain' ? player : null;
+  if (G.holding && src && src.readyState < 3) $('#stage-status').textContent = 'La musique charge…';   // on ne compte que ce qu'on entend
+  else if (G.holding) {
     G.heard = Math.min(RAPID_MAX, G.heard + (now - G.lastTick) / 1000);
     const left = RAPID_MAX - G.heard;
     setTimer(left / RAPID_MAX, left);
@@ -3043,9 +3051,10 @@ function onPackUp() {
 function autoTear(from = 0) {
   if (BO?.state !== 'pack') return;
   BO.state = 'autotear';
-  const pack = $('#pack'), t0 = performance.now(), dur = 380 * (1 - from) + 80;
+  const pack = $('#pack'), t0 = performance.now(), dur = 380 * (1 - from) + 80, me = BO;
   let lastStep = -1;
   const step = t => {
+    if (BO !== me) return;   // fermé entre-temps
     const k = Math.min(1, (t - t0) / dur), p = from + (1 - from) * k;
     pack.style.setProperty('--tear', p.toFixed(3));
     const s = Math.floor(p * 8);
@@ -3067,7 +3076,7 @@ function tearPack() {
   bo.style.setProperty('--glow', glow);
   $('#bo-hint').textContent = '';
   burst(RANK[BO.best] >= 2 ? 30 : 16, col, '44%');
-  setTimeout(() => { pack.classList.add('is-out'); sfx.whoosh(); dealCards(); }, 700);
+  const me = BO; setTimeout(() => { if (BO !== me) return; pack.classList.add('is-out'); sfx.whoosh(); dealCards(); }, 700);
 }
 
 function cardHTML(c, i) {
@@ -3120,8 +3129,9 @@ function dealCards() {
   void stack.offsetWidth;
   stackPositions();
   els.slice().reverse().forEach((el, i) => setTimeout(() => el.classList.remove('is-entering'), 60 + i * 110));
+  const me = BO;
   setTimeout(() => {
-    if (!BO) return;
+    if (BO !== me) return;
     BO.state = 'cards';
     $('#pack').hidden = true;
     $('#bo-hint').textContent = 'Tape sur le vinyle pour le révéler';
@@ -3134,7 +3144,7 @@ function refreshCardArt(el, c) {
 }
 function revealCard() {
   if (BO?.state !== 'cards') return;
-  const c = BO.cards[BO.idx], el = $$('#vstack .vc')[BO.idx];
+  const c = BO.cards[BO.idx], el = $$('#vstack .vc')[BO.idx], me = BO;
   BO.state = 'revealing';
   $('#bo-hint').textContent = '';
   refreshCardArt(el, c);
@@ -3146,15 +3156,15 @@ function revealCard() {
     buzz(c.rarity === 'legendary' ? [40, 60, 40, 60, 40, 60, 120] : [30, 50, 30]);
   }
   setTimeout(() => {
-    if (!BO) return;
+    if (BO !== me) return;
     el.classList.remove('is-charging');
     el.classList.add('is-flipped');
     sfx.whoosh();
-    setTimeout(() => { if (BO) rarityImpact(c); }, 280);
+    setTimeout(() => { if (BO === me) rarityImpact(c); }, 280);
     setTimeout(() => {
-      if (!BO) return;
+      if (BO !== me) return;
       el.classList.add('is-open');   // le disque glisse hors de la pochette, vers le bas
-      if (c.song) { sfx.slide(); if (c.rarity !== 'common') setTimeout(() => { if (!BO || !el.classList.contains('is-open')) return; sfx.stamp(); buzz(c.rarity === 'legendary' ? [30, 30, 90] : 35); burst(12, tintOf(c)[0], '64%'); }, REDUCED ? 0 : 640); }
+      if (c.song) { sfx.slide(); if (c.rarity !== 'common') setTimeout(() => { if (BO !== me || !el.classList.contains('is-open')) return; sfx.stamp(); buzz(c.rarity === 'legendary' ? [30, 30, 90] : 35); burst(12, tintOf(c)[0], '64%'); }, REDUCED ? 0 : 640); }
       BO.state = 'revealed';
       boPreview(c.song);
       $('#bo-hint').textContent = BO.idx < BO.cards.length - 1 ? 'Tape pour le vinyle suivant' : 'Tape pour voir ton butin';
@@ -3220,7 +3230,7 @@ function nextCard() {
   bo.style.setProperty('--glow', 'rgba(206,130,255,.28)');
   bo.style.setProperty('--ray', 'rgba(255,255,255,.05)');
   bo.classList.remove('is-hot');
-  if (BO.idx >= BO.cards.length) { BO.state = 'summary'; setTimeout(showSummary, 380); return; }
+  if (BO.idx >= BO.cards.length) { const me = BO; BO.state = 'summary'; setTimeout(() => { if (BO === me) showSummary(); }, 380); return; }
   stackPositions();
   BO.state = 'cards';
   $('#bo-hint').textContent = 'Tape sur le vinyle pour le révéler';
@@ -5741,22 +5751,34 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (!$('#skin-view').hidden && !$('#skin-view').classList.contains('is-reveal') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { svStep(e.key === 'ArrowLeft' ? -1 : 1); return; }
-  if (e.key === 'Escape') {
-    if (!$('#skin-view').hidden) { closeSkin(); return; }
-    if (!$('#vinyl-sheet').hidden) { closeVinyl(); return; }
-    if (!$('#item-sheet').hidden) { closeItem(); return; }
-    if (!$('#missions-sheet').hidden) { $('#missions-sheet').hidden = true; return; }
-    if (!$('#reset-sheet').hidden) { $('#reset-sheet').hidden = true; return; }
-    if (!$('#reward-overlay').hidden) { closeReward(false); return; }
-  }
-  if (currentScreen() !== 'game') return;
-  if (e.key === 'Escape' && !$('#sto').hidden) { answerStop(false); return; }
-  if (e.key === 'Escape') { $('#quit-sheet').hidden ? $('#btn-quit').click() : ($('#quit-sheet').hidden = true); return; }
+  if (e.key === 'Escape') { if (!$('#sto').hidden && !openLayer()) answerStop(false); else if (openLayer() || currentScreen() === 'game') goBack(); return; }
+  if (currentScreen() !== 'game' || openLayer()) return;
   if (G.phase === 'reveal' && (e.key === 'Enter' || e.key === ' ') && document.activeElement?.id !== 'type-input') { e.preventDefault(); nextRound(); return; }
   if (G.phase === 'playing' && G.cfg.mode !== 'type' && /^[1-4]$/.test(e.key)) {
     const b = $$('.choice')[+e.key - 1]; if (b) onChoice(b);
   }
 });
+/* « Retour » (bouton d'Android, glissement depuis le bord de l'écran sur iPhone) : on recule d'un cran dans le jeu au lieu de quitter
+   le site en pleine partie. Un cran d'avance est posé dans l'historique dès qu'on n'est plus sur l'accueil. */
+const LAYERS = ['reward-overlay', 'streak-overlay', 'photo-sheet', 'titles-sheet', 'cast-sheet', 'invite-sheet', 'steal-sheet', 'room-sheet', 'reset-sheet', 'delete-sheet', 'quit-sheet', 'share-sheet', 'vinyl-sheet', 'item-sheet', 'missions-sheet', 'skin-view', 'all-open'];
+const openLayer = () => LAYERS.find(id => !$(`#${id}`).hidden) || null;
+function goBack() {
+  const id = openLayer(), el = id && $(`#${id}`);
+  if (BO) return closeBooster();
+  if (id === 'reward-overlay') return closeReward(false);
+  if (id === 'streak-overlay') return $('#streak-ok').click();
+  if (id === 'skin-view') { if (!el.classList.contains('is-reveal')) closeSkin(); return; }
+  if (id === 'all-open') return closeAllOpen();
+  if (id) return el.dispatchEvent(new MouseEvent('click', { bubbles: true }));   // comme un toucher à côté du volet
+  if (!$('#sto').hidden) return;   // STOP ou ENCORE : il faut choisir
+  if (currentScreen() === 'game') return $('#btn-quit').click();
+  const b = $('.screen.is-active [aria-label="Retour"]'); if (b) b.click(); else show('home');
+}
+let backStep = false;
+const canBack = () => !!BO || !!openLayer() || currentScreen() !== 'home';
+function armBack() { if (backStep || MP.isTv || window.PompeNative || !canBack()) return; try { history.pushState({ jeu: 1 }, ''); backStep = true; } catch (e) {} }
+document.addEventListener('click', () => setTimeout(armBack, 0));
+window.addEventListener('popstate', () => { if (!backStep) return; backStep = false; if (canBack()) { goBack(); armBack(); } });
 /* On quitte le jeu : tout se tait, et en solo le chrono s'arrête. Au retour, seule la musique qui jouait vraiment reprend
    (pas l'extrait fini d'une manche « Éclair », ni l'ancien morceau pendant une manche à effets). */
 let away = null;

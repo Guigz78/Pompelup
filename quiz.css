@@ -864,7 +864,7 @@ button.counter:active { background: var(--polar); }
 .toast {
   position: fixed; left: 50%; bottom: calc(var(--tab-h) + 20px + var(--safe-b)); z-index: 90; transform: translate(-50%, 20px);
   background: var(--ink); color: #fff; font: 800 14px var(--text); padding: 12px 18px; border-radius: 14px;
-  opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s var(--ease-back); max-width: calc(100% - 36px); text-align: center;
+  opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s var(--ease-back); width: max-content; max-width: min(420px, calc(100% - 36px)); text-align: center; text-wrap: balance;
 }
 .toast.is-on { opacity: 1; transform: translate(-50%, 0); }
 .fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 85; overflow: hidden; }
@@ -1813,7 +1813,7 @@ button.counter:active { transform: translateY(3px); box-shadow: none; background
 .vshop { display: flex; flex-direction: column; gap: 10px; }
 .vshop-search { position: relative; display: flex; align-items: center; }
 .vshop-search .ico { position: absolute; left: 14px; width: 20px; height: 20px; color: var(--ink-3); pointer-events: none; }
-.vshop-search input { width: 100%; height: 48px; padding: 0 14px 0 42px; border-radius: 16px; border: 2px solid var(--edge); box-shadow: 0 3px 0 var(--edge); background: #fff; font: 700 15px var(--text); color: var(--ink); outline: none; -webkit-appearance: none; }
+.vshop-search input { width: 100%; height: 48px; padding: 0 14px 0 42px; border-radius: 16px; border: 2px solid var(--edge); box-shadow: 0 3px 0 var(--edge); background: #fff; font: 700 16px var(--text); color: var(--ink); outline: none; -webkit-appearance: none; }
 .vshop-search input:focus { border-color: var(--violet); }
 .vshop-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .vsi { --rc: var(--r-common); position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 10px; border-radius: 18px; border: 2px solid var(--edge); box-shadow: 0 4px 0 var(--edge); background: #fff; text-align: left; transition: transform .1s, box-shadow .1s; }
@@ -1878,7 +1878,7 @@ button.counter:active { transform: translateY(3px); box-shadow: none; background
 .mp-emo { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 12px; border: 2px solid var(--edge); box-shadow: 0 3px 0 var(--edge); background: #fff; font-size: 21px; line-height: 1; transition: transform .1s; }
 .mp-emo:active { transform: translateY(3px) scale(1.15); box-shadow: none; }
 .mp-send { display: flex; gap: 8px; }
-.mp-send input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; border-radius: 14px; border: 2px solid var(--edge); background: #fff; font: 700 15px var(--text); color: var(--ink); outline: none; }
+.mp-send input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; border-radius: 14px; border: 2px solid var(--edge); background: #fff; font: 700 16px var(--text); color: var(--ink); outline: none; }
 .mp-send input:focus { border-color: var(--violet); }
 .mp-send .btn { flex: 0 0 52px; min-height: 46px; padding: 0; }
 .mp-send .btn .ico { width: 22px; height: 22px; }
@@ -2939,6 +2939,7 @@ body.has-sv { overflow: hidden; }
 .b-sheet-art .b-trio-art { inset: 0 -50px; } .b-sheet-art .b-trio-art span { height: 168px; }
 
 /* Messages : en haut sur l'accueil et dans le vestiaire, pour ne jamais cacher JOUER ni les prix */
+.toast.is-jeu { padding: 7px 14px; font-size: 13px; line-height: 1.2; }   /* petit, pour laisser voir le chrono */
 .toast.is-top { bottom: auto; top: calc(74px + var(--safe-t)); }
 
 /* ================= LA ROUTE : écran de jeu « camping-car » ================= */
@@ -3016,7 +3017,7 @@ body.has-sv { overflow: hidden; }
 .pf-smoke { background: radial-gradient(circle at 40% 35%, #8A8398, #5B5468); } .pf-note { color: #fff; } .pf-note .ico { width: 24px; height: 24px; filter: drop-shadow(0 2px 0 rgba(42,27,77,.35)); }
 .pf-note:nth-child(3n) { color: #FFD23F; } .pf-note:nth-child(3n+1) { color: #FF8AC4; }
 @keyframes pf-go { 0% { transform: scale(.3); opacity: 0; } 20% { opacity: .95; } 100% { transform: translate(var(--x), var(--y)) scale(1.5); opacity: 0; } }
-.under { padding: 0 16px; } .under .rapid { padding-top: 12px; } .under .clues { padding-top: 10px; } .under .hold-hint { color: var(--ink-2); }
+.under { flex: 0 0 auto; padding: 0 16px; } .under .rapid { padding-top: 12px; } .under .clues { padding-top: 10px; } .under .hold-hint { color: var(--ink-2); }
 #screen-game .answer { flex: 0 0 auto; gap: 8px; padding-top: 12px; }
 #screen-game .choices { gap: 8px; }
 #screen-game .choice { min-height: 58px; }
