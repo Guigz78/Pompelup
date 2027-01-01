@@ -145,7 +145,7 @@ window.PompeCamp = (() => {
       <div class="bus" id="bus">
         <span class="bus-cab" id="bus-cab" aria-hidden="true"></span><img class="bus-body" id="bus-body" alt="" draggable="false">
         <img class="bus-w w1" alt="" draggable="false"><img class="bus-w w2" alt="" draggable="false">
-        <span class="bus-puff" id="bus-puff" aria-hidden="true"></span><span class="bus-fire" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="bus-puff" id="bus-puff" aria-hidden="true"></span>
         <span class="crew" id="crew" aria-hidden="true"></span>
         <div class="disc-wrap" id="hold">
           <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
@@ -235,18 +235,6 @@ window.PompeCamp = (() => {
       <div class="shs-card"><img id="sh-img" alt="Ta carte de résultat"></div>
       <button class="btn btn-block btn-yellow" id="sh-go" type="button"><svg class="ico"><use href="#i-g-share"/></svg>Partager</button>
       <div class="shs-row"><button class="btn btn-outline" id="sh-save" type="button">Enregistrer</button><button class="btn btn-outline" id="sh-copy" type="button">Copier le lien</button></div>
-    </div>
-  </div>
-
-  <!-- ================= QUITTE OU DOUBLE ================= -->
-  <div class="qod" id="qod" role="dialog" aria-modal="true" aria-labelledby="qod-t" hidden>
-    <div class="qod-in">
-      <div class="qod-art" aria-hidden="true"><i class="qod-land"></i><span class="qod-bus" id="qod-bus"></span></div>
-      <h2 class="qod-t gv" id="qod-t">Quitte ou double ?</h2>
-      <p class="qod-p">Plus qu’une chanson ! Tu tentes le coup ?</p>
-      <div class="qod-rows"><span class="is-win"><small>Tu la trouves</small><b id="qod-win">0</b></span><span class="is-lose"><small>Tu la rates</small><b id="qod-lose">0</b></span></div>
-      <button class="btn btn-block btn-gold qod-go" id="qod-go" type="button">Je double !</button>
-      <button class="btn btn-block btn-outline" id="qod-no" type="button">Non, je garde mes <b id="qod-keep">0</b> points</button>
     </div>
   </div>
 
@@ -473,7 +461,7 @@ window.PompeCamp = (() => {
           <div class="mp-opt"><b>Temps pour répondre</b><div class="seg" id="mp-dur"><button type="button" data-v="10">10 s</button><button type="button" data-v="20">20 s</button><button type="button" data-v="30">30 s</button></div></div>
           <label class="mp-opt mp-switch"><span><b>Classement après chaque manche</b><small>Avec des piques : qui est le boss, qui est le gros bolosse…</small></span><input type="checkbox" id="mp-board" class="switch" checked></label>
           <div class="mp-opt" id="mp-tone-row"><b>Ton des piques</b><div class="seg" id="mp-tone"><button type="button" data-v="soft">😇 Gentil</button><button type="button" data-v="trash">🤡 Trash</button></div></div>
-          <label class="mp-opt mp-switch"><span><b>Manches folles</b><small>Des chansons à l’envers, sous l’eau, accélérées… points doublés</small></span><input type="checkbox" id="mp-folie" class="switch" checked></label>
+          <label class="mp-opt mp-switch"><span><b>Manches folles</b><small>Des chansons à l’envers, au ralenti, accélérées… points doublés</small></span><input type="checkbox" id="mp-folie" class="switch" checked></label>
           <label class="mp-opt mp-switch"><span><b>Jokers autorisés</b><small>Points doublés et Voleur</small></span><input type="checkbox" id="mp-jokers" class="switch" checked></label>
           <div class="mp-opt" id="mp-heir" hidden><b>Donner le rôle d’hôte à…</b><div class="chips-row" id="mp-heirs"></div></div>
         </div>
@@ -636,7 +624,7 @@ window.PompeCamp = (() => {
       <div class="pf-panel" id="pf-settings" hidden>
         <div class="panel set-list">
           <label class="set-row"><span><b>Effets sonores</b><small>Bips, jingles et fanfares</small></span><input type="checkbox" id="set-sound" class="switch"></label>
-          <label class="set-row"><span><b>Manches folles</b><small>Des chansons à l’envers, accélérées, sous l’eau…</small></span><input type="checkbox" id="set-folie" class="switch"></label>
+          <label class="set-row"><span><b>Manches folles</b><small>Des chansons à l’envers, accélérées, au ralenti…</small></span><input type="checkbox" id="set-folie" class="switch"></label>
           <label class="set-row"><span><b>Vibrations</b><small>Retour haptique sur mobile</small></span><input type="checkbox" id="set-haptics" class="switch"></label>
           <div class="set-row" id="set-account"><span><b id="acc-title">Compte</b><small id="acc-sub">Non connecté</small></span><button class="btn btn-sm btn-outline" id="acc-btn" type="button">Se connecter</button></div>
         <button class="set-row" id="set-tuto" type="button"><span><b>Revoir le tutoriel</b><small>Comment marche Pompelup</small></span><svg class="ico" aria-hidden="true"><use href="#i-g-chevron"/></svg></button>

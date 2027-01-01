@@ -808,7 +808,6 @@ const sfx = {
   timeout: () => [67, 63, 60].forEach((m, i) => bell(m, i * .14, .07, 1)),
   fever: () => { [60, 64, 67, 72, 76, 79, 84, 88].forEach((m, i) => bell(m, i * .05, .085, 1.4)); pad([60, 64, 67, 70], .1, .04, 2.4); noise(.8, 300, 5200, .07, 'bandpass'); },
   scratch: () => { noise(.15, 900, 3400, .15, 'bandpass'); noise(.17, 2800, 700, .13, 'bandpass', .14); },
-  bubbles: () => [0, .09, .16, .27, .36].forEach((t, k) => tone(300 + k * 70, .09, 'sine', .06, t, 620 + k * 90)),
   heart: () => { tone(62, .16, 'sine', .3, 0, 44); tone(56, .2, 'sine', .22, .22, 40); },
   tap: () => mallet(79, 0, .05, .18),
   pop: () => { mallet(84, 0, .06); mallet(91, .06, .05); },
@@ -906,7 +905,7 @@ function currentScreen() { return $('.screen.is-active')?.id.replace('screen-', 
 const TAB_SCREENS = ['home', 'boosters', 'pass', 'collection', 'shop', 'profile', 'multi'];
 /* Appli iPhone : l'heure et la batterie restent lisibles, quel que soit l'écran ou le volet ouvert.
    Volets du plus haut au plus bas ; 1 = fond sombre ou coloré (heure en blanc), 0 = fond clair (heure en noir). */
-const BAR_LAYERS = [['onboard', 0], ['all-open', 1], ['mp-board-ov', 1], ['share-sheet', 1], ['qod', 1], ['auth-screen', 0], ['booster', 1], ['skin-view', 1], ['streak-overlay', 0], ['reward-overlay', 0]];
+const BAR_LAYERS = [['onboard', 0], ['all-open', 1], ['mp-board-ov', 1], ['share-sheet', 1], ['sto', 1], ['auth-screen', 0], ['booster', 1], ['skin-view', 1], ['streak-overlay', 0], ['reward-overlay', 0]];
 let barWas = null;
 function syncBar() {
   if (!window.PompeNative) return;
@@ -1216,10 +1215,9 @@ function startGame(cfg) {
     songs: pool.slice(0, rounds), spares: cfg.fixed ? [] : pool.slice(rounds, rounds + (cfg.mode === 'lyrics' ? 40 : 12)),
     i: 0, score: 0, combo: 0, bestCombo: 0, results: [], boostersWon: 0, hintUsed: false, jkUsed: {}, x2: false,
     dur: cfg.dur || (cfg.daily ? 30 : cfg.mode === 'type' || cfg.mode === 'year' ? 25 : 20),
-    fever: false, tw: null, lastX2: false, qod: false, qodAsked: false, qodBonus: 0, hiker: null, rider: null, crew: [], fares: 0, lives: LIVES, pot: 0, gain: 0, out: null, station: -1,
+    fever: false, tw: null, lastX2: false, hiker: null, rider: null, crew: [], fares: 0, lives: LIVES, pot: 0, gain: 0, out: null, station: -1,
     plan: solo && (store.settings.folie === false || store.games < 1) ? {} : twistPlan(cfg, rounds),   // la toute première partie reste simple
     hikeAt: !solo ? -1 : cfg.endless ? (store.games ? HIKES[0] : -1) : store.games < 2 ? -1 : rounds >= 15 ? 6 : rounds >= 10 ? 4 : rounds >= 5 ? 1 : -1,
-    qodOk: solo && !cfg.endless && rounds >= 5 && store.games >= 1,
   });
   if (cfg.daily) { store.daily = { date: dayKey(), won: false, tries: 0, done: false }; save(); }
   $('#game-score').textContent = '0';
@@ -1228,7 +1226,7 @@ function startGame(cfg) {
   $('.game-score').hidden = !!cfg.daily;
   $('#screen-game').classList.toggle('is-survie', !!cfg.endless); $('#sto').hidden = $('#btn-stop').hidden = $('#btn-stop2').hidden = true; potShow(true); runWeather(null);
   $('#lives').hidden = !cfg.endless; if (cfg.endless) { $('#game-gauge').hidden = true; $('#lives').innerHTML = Array.from({ length: LIVES }, () => `<img src="${SCN}roue-${busOf()}.webp" alt="">`).join(''); }
-  $('#hiker').hidden = $('#tw').hidden = $('#tw-tag').hidden = $('#qod').hidden = true;
+  $('#hiker').hidden = $('#tw').hidden = $('#tw-tag').hidden = true;
   paintFever();
   tripAt(0);
   updateGameGauge();
@@ -1274,33 +1272,22 @@ function roadDriver(id, sk, accs) {
 }
 const CAB_FACES = ['happy', 'grin', 'sad', 'press'];
 function cabFace(m) { $$('#bus-cab [data-m]').forEach(s => { const on = s.dataset.m === m; if (on && !s.firstChild) s.innerHTML = ROAD.face(m); s.hidden = !on; }); }
-/* Nouvelle chanson : la caméra s'approche de la cabine et le conducteur appuie sur l'autoradio.
+/* Nouvelle chanson : le conducteur appuie sur l'autoradio.
    La promesse est tenue juste après le « clic » : la musique peut partir. */
-function roadRadio(zoom = true) {
-  const st = $('#stage'), cam = $('#rd-cam'), key = ++ROAD.key, wait = ms => new Promise(r => setTimeout(r, ms)), mine = () => key === ROAD.key;
+async function roadRadio() {
+  const key = ++ROAD.key, wait = ms => new Promise(r => setTimeout(r, ms)), mine = () => key === ROAD.key;
   const click = () => {
     if (!mine()) return;
     sfx.radio();
     if (!REDUCED) for (let k = 0; k < 3; k++) { const i = document.createElement('i'); i.className = 'cab-note'; i.innerHTML = ico(['g-note', 'g-star', 'g-note'][k]); i.style.setProperty('--k', k); $('#bus').appendChild(i); setTimeout(() => i.remove(), 1300); }
   };
-  const press = async () => {
-    if (!mine()) return;
-    if (ROAD.live?.on && ROAD.live.press(click)) return wait(430);
-    cabFace('press'); await wait(130); click(); await wait(300);
-    if (mine() && !$('#bus-cab [data-m="press"]').hidden) cabFace('happy');
-  };
-  if (REDUCED || !zoom) return press();
-  cam.style.transform = '';
-  const a = st.getBoundingClientRect(), c = $('#bus-cab').getBoundingClientRect(), k = 2.15, clamp = (v, l) => Math.min(0, Math.max(l, v)), ox = c.left + c.width / 2 - a.left, oy = c.top + c.height / 2 - a.top;
-  if (!a.width || !c.width) return press();
-  st.classList.add('is-cab'); cam.style.transform = `translate(${clamp(a.width / 2 - k * ox, a.width * (1 - k))}px, ${clamp(a.height / 2 - k * oy, a.height * (1 - k))}px) scale(${k})`;
-  clearTimeout(ROAD.zt); ROAD.zt = setTimeout(roadBack, 1080);
-  return wait(260).then(press);
+  if (ROAD.live?.on && ROAD.live.press(click)) return wait(430);
+  cabFace('press'); await wait(130); click(); await wait(300);
+  if (mine() && !$('#bus-cab [data-m="press"]').hidden) cabFace('happy');
 }
-function roadBack() { clearTimeout(ROAD.zt); $('#rd-cam').style.transform = ''; ROAD.zt = setTimeout(() => $('#stage').classList.remove('is-cab'), 480); }
 function roadStart(cfg) {
   if (!MP.isTv) roadDriver(busOf(), mySkin(), myAccs());
-  $('#stage').classList.remove('is-cab'); $('#rd-cam').style.transform = ''; if (!MP.isTv) { $('#crew').innerHTML = ''; $('#stage').classList.remove('has-crew'); }
+  if (!MP.isTv) { $('#crew').innerHTML = ''; $('#stage').classList.remove('has-crew'); }
   // Voyage différent à chaque partie ; la dernière étape se passe toujours sur la Lune
   const seed = cfg.fixed ? hashStr(cfg.fixed.join('')) : Math.floor(Math.random() * 1e6), all = ['foret', 'canyon', 'neige', 'plage', 'ville'];
   ROAD.order = all.map((d, k) => [d, hashStr(d + seed)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
@@ -1345,17 +1332,14 @@ if (window.ResizeObserver) new ResizeObserver(() => roadLayout()).observe($('#st
    Fièvre : 3 bonnes réponses d'affilée, points doublés jusqu'à la prochaine erreur.
    Manches folles : une roue tire un effet, la chanson rapporte double.
    Auto-stoppeur : un skin attend au bord de la route ; si on trouve, il danse sur le toit.
-   Quitte ou double : avant la dernière chanson, en solo.
-   Survie : 3 roues de secours et une route sans fin. */
+   Survie : 3 roues de secours, une route sans fin, et c'est le seul jeu où l'on peut dire STOP. */
 const FEVER_AT = 3, LIVES = 3, STATION = 5;
 const TWISTS = {
   or: { name: 'Chanson en or', txt: 'Celle-là rapporte gros !', icon: 'g-vinyl', c: '#F2A413' },
   vite: { name: 'En accéléré', txt: 'Le disque tourne trop vite !', icon: 'g-fwd', c: '#FF4F7B', rate: 1.5 },
   lent: { name: 'Au ralenti', txt: 'Le disque est tout ramolli…', icon: 'g-snail', c: '#4FA65B', rate: .7 },
   envers: { name: 'À l’envers', txt: 'La chanson part de la fin !', icon: 'g-rew', c: '#7B5CFF', fx: 1, alt: 'lent' },
-  eau: { name: 'Sous l’eau', txt: 'Plouf ! Le son est tout étouffé.', icon: 'g-wave', c: '#1C9FE0', fx: 1, alt: 'vite' },
-  radio: { name: 'Vieille radio', txt: 'Comme sur le poste de mamie.', icon: 'g-radio', c: '#A9692F', fx: 1, alt: 'panne' },
-  panne: { name: 'Faux contact', txt: 'Le son se coupe sans arrêt !', icon: 'g-plug', c: '#E8652B' },
+  radio: { name: 'Vieille radio', txt: 'Comme sur le poste de mamie.', icon: 'g-radio', c: '#A9692F', fx: 1, alt: 'vite' },
   eclair: { name: 'Éclair', txt: 'Trois secondes de musique, pas plus !', icon: 'g-bolt', c: '#2A9D8F' },
 };
 // À plusieurs, la graine vient de la liste des chansons : même tirage sur tous les téléphones et sur la télé
@@ -1363,7 +1347,7 @@ function twistPlan(cfg, n) {
   if (cfg.daily || cfg.mode === 'stems' || cfg.folie === false) return {};
   const seed = cfg.fixed ? cfg.fixed.join('') : String(Math.random()), ids = Object.keys(TWISTS).filter(k => (cfg.mode !== 'lyrics' && cfg.mode !== 'year') || (k !== 'envers' && k !== 'eclair')).map(k => [k, hashStr(seed + k)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
   if (cfg.endless) {
-    const wet = ids.filter(k => ['panne', 'eau', 'radio', 'eclair'].includes(k)), at = [[3], [2], [1, 3], [0, 2]], plan = {}; let k = 0;
+    const wet = ids.filter(k => ['radio', 'eclair', 'envers'].includes(k)), at = [[3], [2], [1, 3], [0, 2]], plan = {}; let k = 0;
     for (let i = 0; i < 300; i++) { const lv = runLv(i); if (!at[lv] || at[lv].includes(i % STATION)) { const l = lv === 4 ? wet : ids; plan[i] = l[k++ % l.length]; } }
     return plan;
   }
@@ -1387,20 +1371,20 @@ function twistShow(box, tw, still) {
 }
 // Ambiance de la manche : le décor, le disque et la vitesse suivent l'effet
 function twistScene(tw) {
-  const T = TWISTS[tw]; twistClass(tw); $('#rd-fx').innerHTML = tw === 'eau' ? Array.from({ length: 12 }, (_, k) => `<i style="left:${4 + k * 8}%;--d:${(k * .37 % 2.2).toFixed(2)}s;--s:${8 + k * 7 % 15}px"></i>`).join('') : '';
+  const T = TWISTS[tw]; twistClass(tw);
   roadSpeed({ vite: 3.1, lent: .4, envers: -1 }[tw] ?? cruise(), 700);
   const t = $('#tw-tag'); t.innerHTML = `${ico(T.icon)}${T.name}`; t.style.setProperty('--c', T.c); t.hidden = false; paintMult();
-  if (tw === 'eau') sfx.bubbles(); else if (tw === 'envers' || tw === 'vite') sfx.scratch();
+  if (tw === 'envers' || tw === 'vite') sfx.scratch();
 }
 /* --- le son trafiqué --- */
-const FX = { src: null, nodes: [], t: 0, el: null, mute: null };
+const FX = { src: null, nodes: [], t: 0, el: null };
 const setRate = (el, r) => { try { el.preservesPitch = el.webkitPreservesPitch = el.mozPreservesPitch = r === 1; el.defaultPlaybackRate = el.playbackRate = r; } catch (e) {} };
 function fxStop() {
   clearTimeout(FX.t); FX.t = 0;
   if (FX.src) { try { FX.src.stop(); } catch (e) {} FX.src = null; }
   FX.nodes.forEach(n => { try { n.disconnect(); } catch (e) {} }); FX.nodes = [];
-  if (FX.el) { setRate(FX.el, 1); if (FX.mute != null) FX.el.muted = FX.mute; FX.el = FX.mute = null; }
-  $('#stage').classList.remove('is-cut', 'is-dark');
+  if (FX.el) { setRate(FX.el, 1); FX.el = null; }
+  $('#stage').classList.remove('is-dark');
 }
 async function fxBuffer(url) {
   const r = await fetch(url, { mode: 'cors' }); if (!r.ok) throw new Error('extrait');
@@ -1421,7 +1405,6 @@ async function playTwisted(tw, url, el, still = () => true) {
       let last = s; const to = x => { last.connect(x); last = x; };
       s.buffer = b;
       if (tw === 'envers') for (let c = 0; c < b.numberOfChannels; c++) b.getChannelData(c).reverse();
-      if (tw === 'eau') { const lp = f('lowpass', 520, 1.4), lfo = actx.createOscillator(), lg = actx.createGain(); lfo.frequency.value = .55; lg.gain.value = 190; lfo.connect(lg).connect(lp.frequency); lfo.start(); N.push(lfo, lg); to(lp); to(f('lowpass', 900)); g.gain.value = 1.7; }
       if (tw === 'radio') {
         to(f('highpass', 520)); to(f('highpass', 420)); to(f('lowpass', 2300)); to(f('peaking', 1400, 1.2, 9)); g.gain.value = .95;
         const L = actx.sampleRate * 2, nb = actx.createBuffer(1, L, actx.sampleRate), d = nb.getChannelData(0), ns = actx.createBufferSource(), ng = actx.createGain(); for (let i = 0; i < L; i++) d[i] = (Math.random() * 2 - 1) * .05 + (Math.random() < .0007 ? (Math.random() * 2 - 1) * .9 : 0);
@@ -1435,12 +1418,11 @@ async function playTwisted(tw, url, el, still = () => true) {
       return playTwisted(T.alt, url, el, still);
     }
   }
-  FX.el = el; FX.mute = null;
+  FX.el = el;
   if (T.rate) el.defaultPlaybackRate = T.rate;
   const ok = await playEl(el, url);
   if (!ok || !still()) return ok;
   if (T.rate) setRate(el, T.rate);
-  if (tw === 'panne') { FX.mute = false; const P = [950, 420, 620, 520, 1100, 380, 480, 600]; let k = 0; const step = () => { if (FX.el !== el) return; const cut = k % 2 === 1; el.muted = cut; if (el === player) $('#stage').classList.toggle('is-cut', cut); FX.t = setTimeout(step, P[k++ % P.length]); }; step(); }
   if (tw === 'eclair') FX.t = setTimeout(() => { if (FX.el !== el) return; try { el.pause(); } catch (e) {} if (el === player) { $('#stage').classList.add('is-dark'); sfx.scratch(); say('C’est tout !'); } }, 3300);
   return true;
 }
@@ -1491,14 +1473,6 @@ function hikerHop() {
   setTimeout(() => { if (el.isConnected && G.token >= tk) land(); }, D * .87);
 }
 function hikerBye() { const sk = G.hiker, h = $('#hiker'); G.hiker = null; hikerNext(); h.querySelector('.hk-in').innerHTML = charHTML(sk, { mood: 'sad' }); h.classList.add('is-bye'); setTimeout(() => { h.hidden = true; }, 1700); }
-/* --- quitte ou double --- */
-function askQod() {
-  G.qodAsked = true; const keep = fmt(G.score);
-  $('#qod-bus').innerHTML = busHTML(busOf(), { cab: meCab({ mood: 'grin' }), crew: G.crew });
-  $('#qod-win').textContent = `${fmt(G.score * 2)} pts`; $('#qod-lose').textContent = `${fmt(Math.round(G.score / 20) * 10)} pts`; $('#qod-keep').textContent = keep;
-  $('#reveal').hidden = true; $('#qod').hidden = false; stopMusic(); sfx.heart(); clearInterval(askQod.t); askQod.t = setInterval(() => { if ($('#qod').hidden) clearInterval(askQod.t); else sfx.heart(); }, 1100); kbFocus($('#qod-go'));
-}
-function answerQod(yes) { if ($('#qod').hidden) return; clearInterval(askQod.t); $('#qod').hidden = true; G.qod = yes; yes ? (sfx.honk(), buzz([30, 30, 80])) : sfx.tap(); G.i++; startRound(); }
 /* --- Survie : stop ou encore ? ---
    Chaque chanson trouvée remplit la cagnotte. STOP à tout moment : on garde tout. Trois erreurs : la panne, et la moitié est perdue.
    Toutes les 5 chansons, une station-service : elle répare une roue, puis le niveau monte (moins de temps, réponses pièges, météo). */
@@ -1749,7 +1723,7 @@ async function startRound() {
   const radio = roulette || G.hiker ? null : roadRadio();   // il change de station pendant que la chanson se prépare
   $('#game-title').textContent = G.cfg.daily ? 'Chanson mystère du jour' : G.cfg.mode === 'type' ? 'Trouve le titre et l’artiste' : G.cfg.mode === 'stems' ? 'Maintiens le disque pour écouter' : G.cfg.mode === 'lyrics' ? 'Trouve le mot qui manque' : G.cfg.mode === 'year' ? 'En quelle année\u00A0?' : 'Quelle est cette chanson ?';
   G.holding = false;
-  if (!G.cfg.daily) say(G.hiker ? 'Trouve, et il monte !' : G.qod ? 'Quitte ou double !' : G.lastX2 ? 'La dernière compte double !' : isLast() && G.i > 0 && !G.cfg.endless ? HOST_LINES.last() : HOST_LINES.start(G.i + 1));
+  if (!G.cfg.daily) say(G.hiker ? 'Trouve, et il monte !' : G.lastX2 ? 'La dernière compte double !' : isLast() && G.i > 0 && !G.cfg.endless ? HOST_LINES.last() : HOST_LINES.start(G.i + 1));
   else say('3 essais, pas un de plus !');
   $('#game-round').textContent = G.cfg.daily ? 'Défi du jour' : `Manche ${G.i + 1}/${G.songs.length}`;
   if (G.cfg.endless) {
@@ -1771,7 +1745,7 @@ async function startRound() {
   $('#year-box').hidden = true; G.guess = G.gap = null;
   const { song, pv, ly } = await resolveRound(G.i);
   if (roulette) await roulette;   // la roue va au bout avant que la musique parte
-  if (token === G.token) await (radio || roadRadio(false));
+  if (token === G.token) await (radio || roadRadio());
   if (token !== G.token) return;
   G.song = song;
   G.pv = pv;
@@ -1945,10 +1919,6 @@ function finishRound(ok, reason, sourceEl) {
     buzz([50, 40, 50]);
   }
   G.x2 = false;
-  if (G.qod) {   // quitte ou double : tout se joue ici
-    const was = G.score; G.score = ok ? G.score * 2 : Math.round(G.score / 20) * 10; G.qodBonus = G.score - was; animateScore();
-    setTimeout(() => { popCombo(ok ? `DOUBLÉ !<small>${fmt(G.score)} points</small>` : 'AÏE !<small>Moitié perdue…</small>', true); ok ? (sfx.fanfare(), confetti(90)) : sfx.putt(); }, 500);
-  }
   if (G.cfg.mode === 'lyrics' && G.ly) renderLyric(G.ly, true);
   if (G.cfg.mode === 'year') yearReveal(song.year);
   G.results.push({ song, ok, pts, time: elapsed, art: G.pv?.art || knownArt(song.id), guess: G.guess, gain: ok ? G.gain : 0 });
@@ -2014,7 +1984,7 @@ function finishRound(ok, reason, sourceEl) {
   next.hidden = false;
   $('#btn-stop2').hidden = !G.cfg.endless || last || !G.pot;
   const bar = $('#next-progress');
-  const wait = G.cfg.daily || (last && G.qod) ? 4600 : 3600;
+  const wait = G.cfg.daily ? 4600 : 3600;
   bar.style.transition = 'none'; bar.style.width = '0';
   void bar.offsetWidth;
   bar.style.transition = `width ${wait}ms linear`; bar.style.width = '100%';
@@ -2045,7 +2015,6 @@ function nextRound() {
   clearTimeout(G.autoNext);
   if (isLast()) { if (G.cfg.endless) G.out = 'panne'; return endGame(); }
   if (G.cfg.endless && (G.i + 1) % STATION === 0 && G.station !== G.i) return askStop('station');
-  if (G.qodOk && !G.qodAsked && G.i === G.songs.length - 2 && G.score >= 800) return askQod();
   G.i++;
   runMore();
 }
@@ -2597,7 +2566,7 @@ function endGame() {
   $('#res-line').textContent = G.cfg.daily
     ? (found ? `Trouvé en ${plural(G.tries + 1, 'essai', 'essais')} !` : 'Pas cette fois… reviens demain !')
     : run ? `${G.out === 'panne' ? 'En panne ! La moitié de la cagnotte est restée sur la route' : 'Cagnotte encaissée'} · ${plural(found, 'chanson', 'chansons')}${record ? '' : ` (record : ${store.bestRun})`}`
-    : `${found}/${n} trouvée${found > 1 ? 's' : ''}${found === n && n > 0 ? ', sans faute !' : ''}${G.qod ? (G.qodBonus > 0 ? ' · score doublé !' : ' · quitte ou double raté') : ''}`;
+    : `${found}/${n} trouvée${found > 1 ? 's' : ''}${found === n && n > 0 ? ', sans faute !' : ''}`;
   $('#res-combo').textContent = `×${G.bestCombo}`;
   const okTimes = G.results.filter(r => r.ok).map(r => r.time), avg = okTimes.length ? okTimes.reduce((a, b) => a + b, 0) / okTimes.length : 0;
   $('#res-time').textContent = okTimes.length ? `${avg.toFixed(1).replace('.', ',')} s` : '–';
@@ -5068,7 +5037,7 @@ async function tvPlayRound() {
   const wheel = tw ? twistShow($('#tv-tw'), tw, still) : null;
   const radio = wheel ? null : roadRadio(), pv = s && await fetchPreview(s);
   if (wheel) await wheel;
-  if (still()) await (radio || roadRadio(false));
+  if (still()) await (radio || roadRadio());
   if (still()) { $('#disc').classList.add('is-spinning'); $('#tonearm').classList.add('is-on'); }
   if (pv && still()) { if (tw) playTwisted(tw, pv.url, TVM.audio, still); else { TVM.audio.src = pv.url; TVM.audio.currentTime = 0; TVM.audio.play().catch(() => {}); } }
 }
@@ -5320,8 +5289,6 @@ $('#btn-stop').addEventListener('click', () => { sfx.tap(); askStop('stop'); });
 $('#btn-stop2').addEventListener('click', () => { sfx.tap(); askStop('stop'); });
 $('#sto-stop').addEventListener('click', () => answerStop(true));
 $('#sto-go').addEventListener('click', () => answerStop(false));
-$('#qod-go').addEventListener('click', () => answerQod(true));
-$('#qod-no').addEventListener('click', () => answerQod(false));
 $('#res-pass').addEventListener('click', () => { if (G.rider) { unlockAudio(); sfx.tap(); openSkin(G.rider.id); } });
 $('#mp-folie').addEventListener('change', e => mpSetCfg('folie', e.target.checked));
 $('#rb-open').addEventListener('click', openBooster);
@@ -5595,7 +5562,7 @@ document.addEventListener('visibilitychange', () => {
 });
 document.addEventListener('pointerdown', wakeAudio, { passive: true });
 
-if (/[?&]debug\b/.test(location.search)) Object.assign(window, { __tvStart: tvStart, __tvCheck: tvCheck }), window.__PQ = { distractors, gamePool, spread, judge, SONG, audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, FX, MP, TVM, YR, yearShow, renderMulti, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements, show, askStop, answerStop, runOf, runChoices, runOrder, openVinyl, tearPack, revealCard, closeBooster, openAllBoosters, closeAllOpen,
+if (/[?&]debug\b/.test(location.search)) Object.assign(window, { __tvStart: tvStart, __tvCheck: tvCheck }), window.__PQ = { distractors, gamePool, spread, judge, SONG, TWISTS, twistPlan, runLv, audio: () => ({ ctx: actx?.state || null, src: player.currentSrc, paused: player.paused, time: player.currentTime }), G, FX, MP, TVM, YR, yearShow, renderMulti, store, save, openBooster, get BO() { return BO; }, RARITY, BY_RARITY, ACHS, achState, ensureMissions, checkAchievements, show, askStop, answerStop, runOf, runChoices, runOrder, openVinyl, tearPack, revealCard, closeBooster, openAllBoosters, closeAllOpen,
   boTap: () => (BO?.state === 'cards' ? revealCard() : nextCard()),
   testBooster(r) { store.boosters = Math.max(1, store.boosters); store.opened = Math.max(1, store.opened); openBooster(); const l = BY_RARITY[r]; BO.cards = [0, 1, 2].map(k => ({ song: l[k + 3], rarity: r, art: knownArt(l[k + 3].id) })); BO.best = r; } };
 // Le son se débloque au tout premier toucher, quel que soit l'endroit (iOS / WebView)
